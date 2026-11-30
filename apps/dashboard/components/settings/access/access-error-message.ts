@@ -8,10 +8,6 @@ const MESSAGES: Record<string, string> = {
   CONFLICT:
     "This changed since you loaded it, or it clashes with an existing entry. Reload and try again.",
   MANAGED_BY_SSO: "This is managed in Entra. Change it there.",
-  ALREADY_AFFILIATED:
-    "This person already belongs to a team. Use Move to change their team.",
-  ALREADY_INVITED:
-    "This address already has a pending invite. Approve or cancel it in the member list.",
   SSO_BOUND:
     "This user signs in with single sign-on (Entra), so password actions don't apply.",
   WEAK_PASSWORD: "That password is too weak. Choose a longer one.",
@@ -20,12 +16,26 @@ const MESSAGES: Record<string, string> = {
   REAUTH_REQUIRED: "Confirm it's you with a recent sign-in, then try again.",
 };
 
+// The server's own sentence names the person, the team or what is left, so it is shown as is.
+const SERVER_MESSAGE_CODES = new Set([
+  "ALREADY_AFFILIATED",
+  "ALREADY_INVITED",
+  "TEAM_NOT_EMPTY",
+]);
+
 export function isReauthRequired(error: unknown): boolean {
   return error instanceof ApiRequestError && error.code === "REAUTH_REQUIRED";
 }
 
+// Delete a created team, settle window: the server's sentence says to try again.
+const SETTLE_CONFLICT = "The team changed a moment ago. Try again.";
+
 export function accessErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
+    if (error.code === "CONFLICT" && error.message === SETTLE_CONFLICT) {
+      return error.message;
+    }
+    if (SERVER_MESSAGE_CODES.has(error.code)) return error.message;
     return MESSAGES[error.code] ?? error.message;
   }
   return "Request failed — try again";

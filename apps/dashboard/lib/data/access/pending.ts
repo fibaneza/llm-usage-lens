@@ -30,6 +30,7 @@ import {
 import type { AccessResult, AuditContext } from "./result";
 import { configuredTenant } from "./sso-binding";
 import { commitAudited, getItem } from "./store";
+import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Membership, admin scopes
 // and lifecycle" (Joiner: pre-staged items by email/UPN); contract R2 §2, §4.
@@ -81,8 +82,8 @@ export async function createPendingItem(
     createdAt: ctx.now.toISOString(),
     version: 1,
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -97,15 +98,24 @@ export async function createPendingItem(
         },
       },
     ],
+    value.kind === "affiliation"
+      ? value.teamId
+      : value.scopeType === "team"
+        ? value.scopeId
+        : "",
+    ctx.now,
+    { 0: value.kind === "affiliation" ? "ALREADY_INVITED" : "CONFLICT" },
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
     audit: {
       action: "pending.create",
       ...auditTarget(value),
       after: snapshot(value),
     },
     ctx,
-    conflictCodes: {
-      0: value.kind === "affiliation" ? "ALREADY_INVITED" : "CONFLICT",
-    },
+    conflictCodes: guarded.conflictCodes,
   });
   return result.ok ? { ok: true, value } : result;
 }
@@ -201,8 +211,8 @@ export async function acceptPendingInvite(
     updatedAt: now,
     createdBy: ctx.actor,
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Delete: {
           TableName: getTableName(),
@@ -222,6 +232,13 @@ export async function acceptPendingInvite(
         },
       },
     ],
+    input.teamId,
+    ctx.now,
+    { 1: "ALREADY_AFFILIATED" },
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
     audit: {
       action: "affiliation.invite.accept",
       target: { type: "identity", id: input.oid },
@@ -233,7 +250,7 @@ export async function acceptPendingInvite(
       },
     },
     ctx,
-    conflictCodes: { 1: "ALREADY_AFFILIATED" },
+    conflictCodes: guarded.conflictCodes,
   });
   return result.ok ? { ok: true, value } : result;
 }

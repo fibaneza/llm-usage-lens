@@ -1014,6 +1014,7 @@ the user 2026-11-15; Design System — *Settings Page*).
 | Read one person's global roles and usage identities on the user page (`GET /api/identities/[oid]`; unit US2, D-US11 — **the user's decision, 2026-11-23**; read only: the writes stay in the `internal-admin` rows; `internal-auditor` reads too) | ✓ | ✓ read only | ✗ | ✗ | ✗ (auditor ✓ read) |
 | Create an app team (`POST /api/teams`; management improvements D6, user, 2026-11-17) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Edit a created team: name, department (`PATCH /api/teams/[id]`; unit TP1, user, 2026-11-25) | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Delete a created team, only an empty one (`DELETE /api/teams/[id]`; unit TD1, user, 2026-11-27, Q-R4-2) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Create, approve or remove a person's LiteLLM user link (`litellmUserId`; never on their own identity; D16, user, 2026-11-17) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Create a LiteLLM user and link it (`POST /api/litellm/users`; D16; OSS only, and only when SSO is not enabled — user, 2026-11-18, unit LW1; with SSO enabled `403 OPERATION_UNAVAILABLE` after the permission check) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Preview and run the LiteLLM user sync (`GET`/`POST /api/identities/litellm-sync`; units SYNC1, SYNC2; user, 2026-11-18: "On demand and scheduled"; the scheduled run is actor `system`) | ✓ | ✓ | ✗ | ✗ | ✗ (`internal-auditor` ✗ `403`) |
@@ -1510,7 +1511,7 @@ can take members, admin scopes, visibility and a LiteLLM team link, and is
 covered by a department scope through its stored `departmentId` (live, not
 per day: it has no rollups). ~~Create only: rename and delete are in
 `docs/future-improvements.md`.~~ *Superseded 2026-11-25 (unit TP1): name and
-department are editable, below; delete stays in `docs/future-improvements.md`.*
+department are editable, below; ~~delete stays in `docs/future-improvements.md`~~ (superseded 2026-11-27: delete is *Delete a created team*, unit TD1).*
 
 ### Edit a created team (unit TP1, 2026-11-25)
 
@@ -1539,6 +1540,89 @@ Threats: T-items for a write route as for team creation — elevation by a
 lead or an auditor (the role check before parsing; T-TP2), a lost update
 (the version; T-TP3), and a stale name after the change (the cache refresh;
 T-TP4).
+
+### Delete a created team (unit TD1, 2026-11-27)
+
+The user, 2026-11-27: "delete app teams"; who may delete and the rule for
+members are the user's answer to Q-R4-2 (2026-11-27): `internal-admin` and
+`internal-org-admin`; only an empty team.
+
+- **Route.** `DELETE /api/teams/[id]`, body `{ version }`.
+  `internal-admin` or `internal-org-admin` (`matrixWrite`), `403` before
+  parsing with one `denied` record; registered in `test/route-registry.ts`.
+  No step-up (agent decision, 2026-11-27; reason: as create and edit).
+- **Created teams only.** A team from the configuration file or from an
+  Entra group answers as the edit route does for such a team.
+- **Only an empty team.** A team with a member, a pending invite, a team
+  admin or a LiteLLM team link answers `409 TEAM_NOT_EMPTY`; the message
+  names what is left ("2 members, 1 pending invite"). Reason: nobody loses
+  their team or their admin scope silently.
+- **One transaction** removes the team item, its name reservation and its
+  visibility settings, on the team's `version` (`409` when stale), with the
+  audit record `appteam.delete` (`before`: name, department). The name is
+  free again. Past audit records keep the team id. *Agent decision
+  (2026-12-01, unit TD1):* the action is `appteam.delete`, not the
+  `team.delete` of the plan; reason: the created-team actions are
+  `appteam.create` and `appteam.update` in the shared action list, and the
+  three name one entity.
+- **No orphan.** ~~A member, invite, admin or link write that runs while the
+  team is being deleted either lands before the emptiness check and blocks
+  the delete, or is refused; it never ends on a deleted team.~~ *Restated
+  2026-12-01 (unit TD1, review round 1, coordinator ruling B2), as
+  enforced:* every write that adds a member, an invite, a team admin, a
+  LiteLLM team link or a group mapping to a created team, including the
+  memberships and team scopes written at sign-in, carries a condition on the
+  team item in its own transaction: the team must exist and must not be
+  marked `deleting`. A write during the delete is therefore refused (sign-in
+  re-plans from fresh reads and completes without that team). A write
+  committed just before the mark is seen by the emptiness check through the
+  indexes, or, while they lag, through the 10-second settle window below;
+  index lag beyond that window is a residual risk (*Residual risks*).
+- **Behaviours of the guard (2026-12-01, unit TD1, review round 1, B4).**
+  Every add writes the team item, so two adds to one team at the same moment
+  can collide in DynamoDB. ~~Every audited write (`commitAudited`, which the
+  add paths use) retries once on such a transaction conflict (never on a
+  failed condition) and answers `409 CONFLICT` only if the retry collides
+  too.~~ *Superseded 2026-12-01 (unit TD1, review round 2, coordinator
+  ruling):* the retry is **opt-in** (`commitAudited` option
+  `retryOnConflict`) and only the add paths use it (member add, the
+  destination of a move, invite create and accept, team-admin grant, team
+  link write, group-mapping create); the sign-in sync commit is not a `commitAudited` call and keeps its own single re-plan and resend, after a consistent read of each team item; every other
+  audited write keeps its single send. For every `commitAudited` call, opted in or
+  not, a cancellation with mixed reasons (a failed condition and a conflict)
+  answers the failed condition's own code rather than `409 CONFLICT`
+  (2026-12-01, TD1 review round 3; both are 4xx). The write is sent again once only when
+  every cancellation reason is `TransactionConflict` or `None`; when any
+  reason is a failed condition it is not resent and answers that condition's
+  own code. A second collision answers `409 CONFLICT`. A sign-in skips a created team that is missing or marked `deleting`
+  (the invite stays pending) and completes; when a delete lands again before
+  its one re-plan commits, the sign-in fails closed as any failed
+  synchronisation does (no session, nothing written) and the person signs in
+  again (2026-12-01, review round 2). If the
+  process stops between the mark and the delete, the team keeps its
+  `deleting` mark and adds to it answer `404` until an admin retries
+  **Delete team** with the same version, which either deletes the empty team
+  or clears the mark and answers what is left.
+  *Agent decisions (2026-12-01, unit TD1):* (1) an Entra group mapping
+  whose target is the team also blocks the delete ("1 group mapping"), and
+  a mapping write for a created team is refused while it is being deleted or
+  after; reason: sign-in sync writes memberships from mappings, so a mapping
+  left on a deleted team would recreate an orphan at the next sign-in.
+  (2) Every write that adds to a created team stamps the team item
+  (`lastAddedAt`); an otherwise empty team that was added to in the last 10
+  seconds answers `409 CONFLICT` ("The team changed a moment ago. Try
+  again."); reason: the emptiness check reads global secondary indexes,
+  which DynamoDB updates asynchronously, so a write committed just before
+  the delete's mark could be missed without this settle window.
+- Nothing is written to LiteLLM. The department is authorization data and
+  is read per request, as for the edit.
+
+| Test | Proves |
+|---|---|
+| T-TD1 | The role table (`403` before parsing, one `denied` record); in the route registry; a team not created in the app is refused as the edit route refuses it; a stale version is `409` |
+| T-TD2 | `409 TEAM_NOT_EMPTY` for each of a member, an invite, a team admin and a LiteLLM link; an empty team goes with its name reservation and visibility; the name is free again; `appteam.delete` audited; no LiteLLM call |
+| T-TD3 | A member, invite, admin, link or group-mapping write that races the delete never leaves an item on a deleted team; a team added to in the last 10 seconds is `409 CONFLICT`; a group mapping on the team blocks the delete |
+| T-TD4 | The Delete panel: shown to the two roles on a created team; the dialog lists what blocks; after a delete the team list shows no such team |
 
 **Usage-identity mapping rules (D27, amended 2026-11-14, user).** Some
 Bedrock callers sign in with a session name that is not an email — for
@@ -1845,7 +1929,8 @@ password).
   LiteLLM user sync (`litellm.user.sync`, `identity.litellm-pending.set`,
   `identity.litellm-pending.remove`; units SYNC1 and SYNC2, 2026-11-18;
   *LiteLLM user sync* — *Records*), and created-team edits (`appteam.update`,
-  beside `appteam.create`; unit TP1, 2026-11-25). No snapshot holds a secret or a key value
+  beside `appteam.create`; unit TP1, 2026-11-25), and created-team deletes
+  (`appteam.delete`; unit TD1, 2026-11-27). No snapshot holds a secret or a key value
   (`createUser` sends `auto_create_key: false`).
 - **Atomicity:** a successful write's audit item is written **in the same
   `TransactWriteItems`** as the change, so neither exists without the
@@ -2088,6 +2173,7 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/identities/[oid]/litellm-link` | PUT `{ litellmUserId, mode: "match" \| "manual", reason?, version }`, DELETE `{ version }` | `internal-admin`, `internal-org-admin`; own `oid` `403`; rules in *LiteLLM user links* (D16) |
 | `/api/teams` | POST `{ name, departmentId }` | `internal-admin`, `internal-org-admin`; `201` with the `AppTeam`; rules in *Created app teams* (D5, D6). `GET /api/teams` stays the Bedrock team list (Data Model — *API Routes*) |
 | `/api/teams/[id]` | PATCH | `internal-admin`, `internal-org-admin`; created teams only; versioned; audited `appteam.update` (unit TP1, 2026-11-25) |
+| `/api/teams/[id]` | DELETE `{ version }` | `internal-admin`, `internal-org-admin`; created, empty teams only (`409 TEAM_NOT_EMPTY` otherwise); versioned; audited `appteam.delete`; rules in *Delete a created team* (unit TD1, 2026-11-27) |
 | `/api/governance/identity-map-rules` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin` (versioned, audited; D27) |
 | `/api/governance/identity-map-rules/suggestions` | GET | `internal-admin`/`internal-auditor`; read-only, not audited; confirming a suggestion is `PUT /api/identities/[oid]/links` (D27) |
 | `/api/password-users`, `/api/password-users/[email]` | GET, POST, PATCH, DELETE | `internal-admin` (GET also `internal-auditor`); POST returns the setup link once and also writes the identity record (unit UP2, 2026-11-27); POST and DELETE **re-auth**; DELETE takes the user's `version` (optimistic concurrency, *Enforcement* item 6; amended 2026-11-15); PATCH (enable or disable; and, from unit US2, 2026-11-23, `displayName` with the user's `version` — the name only, never the email, never an SSO-bound user, audited; a stale `version` is `409`, coordinator ruling Q-B1, 2026-11-24) not |
@@ -2315,8 +2401,18 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | T-R4-2 | Elevation: an identity written before sign-in gains access | The record grants nothing; the id is server-generated; creation needs `internal-admin` and recent authentication | UP2: T-UP10 |
 | T-R4-3 | Spoofing: the step-up return path is steered by the request | The fixed table only | UP2: T-UP12 |
 | T-R4-4 | Disclosure: the audit search returns snapshot fields or reads without bound | Named fields only; 2,000 records and 31 days per request; the view audited | AD1: T-AD1, T-AD2 |
+| T-R4-5 | Tampering / denial: a team is deleted with people in it, or by a Lead | The two roles; empty teams only; the no-orphan rule | TD1: T-TD1–T-TD3 |
 
 ## Residual risks
+
+- **Orphan after long index lag (unit TD1, 2026-12-01; coordinator ruling
+  B2).** The team-delete emptiness check reads global secondary indexes. A
+  member or admin write committed just before the delete's mark and still
+  not visible in the index after the 10-second settle window (or a clock skew
+  beyond it) can leave an affiliation or scope on a deleted team id. Impact
+  is low: created team ids are never reused, the item grants nothing on a
+  missing team, and it shows as a stale row. Remedy if needed: a per-team
+  member count on the team item, checked by the delete. Accepted for v1.
 
 - **Invite candidates read the identity list per dialog open (unit INV1,
   2026-11-18).** The candidate and directory reads scan the identities

@@ -243,12 +243,16 @@ describe("MembersSection", () => {
     expect(api.writes()).toEqual([]);
   });
 
-  it("maps 409 ALREADY_AFFILIATED to a message that points at Move", async () => {
+  it("shows the server sentence of a 409 ALREADY_AFFILIATED (error registry, TD1)", async () => {
     const user = userEvent.setup();
     stubAccessApi(
       routes({
         "POST /api/teams/team-pay/members": () =>
-          fail(409, "ALREADY_AFFILIATED"),
+          fail(
+            409,
+            "ALREADY_AFFILIATED",
+            "Dana is already a member of Payments. Use Move instead.",
+          ),
       }),
     );
     renderWithProviders(<MembersSection viewer={ADMIN} />);
@@ -258,7 +262,11 @@ describe("MembersSection", () => {
       "dana@example.com",
     );
     await user.click(screen.getByRole("button", { name: "Add member" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/move/i);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Dana is already a member of Payments. Use Move instead.",
+    );
+    expect(alert).not.toHaveTextContent("ALREADY_AFFILIATED");
   });
 
   it("removes a member only after confirming, sending the item's version", async () => {
@@ -943,11 +951,16 @@ describe("MembersSection after Add member (T-TM6, T-TM4)", () => {
     expect(api.to(MEMBERS_URL).length).toBeGreaterThan(membersBefore);
   });
 
-  it("a 409 ALREADY_INVITED says the person already has a pending invite, in the client's words, not the move hint", async () => {
+  it("a 409 ALREADY_INVITED shows the server sentence about the pending invite (error registry, TD1)", async () => {
     const user = userEvent.setup();
     stubAccessApi(
       inviteRoutes([invite()], {
-        "POST /api/teams/team-pay/members": () => fail(409, "ALREADY_INVITED"),
+        "POST /api/teams/team-pay/members": () =>
+          fail(
+            409,
+            "ALREADY_INVITED",
+            "new.hire@example.com already has a pending invite to Payments.",
+          ),
       }),
     );
     renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
@@ -958,9 +971,10 @@ describe("MembersSection after Add member (T-TM6, T-TM4)", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add member" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/already has a pending invite/i);
+    expect(alert).toHaveTextContent(
+      "new.hire@example.com already has a pending invite to Payments.",
+    );
     expect(alert).not.toHaveTextContent(/move/i);
-    expect(alert).not.toHaveTextContent("server text");
     expect(alert).not.toHaveTextContent("ALREADY_INVITED");
   });
 });

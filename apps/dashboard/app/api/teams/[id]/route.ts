@@ -1,5 +1,6 @@
 import {
   DateRangeQuerySchema,
+  DeleteAppTeamInputSchema,
   TeamDetailResponseSchema,
   UpdateAppTeamInputSchema,
   appTeamNameKey,
@@ -29,6 +30,7 @@ import { APP_TEAMS_TAG } from "@/lib/api/team-directory";
 import { can } from "@/lib/auth/policy";
 import { isMatrixWriter } from "@/lib/auth/write-policy";
 import {
+  deleteAppTeam,
   getAppTeam,
   hasAppTeamName,
   updateAppTeam,
@@ -123,5 +125,32 @@ export const PATCH = withRoute(
       return actor !== null && isMatrixWriter(actor.roles);
     },
     denied: { action: "appteam.update", pattern: "/api/teams/[id]" },
+  },
+);
+
+// Source: docs/specs/2026-11-10-access-control.md - "Delete a created team"
+// (unit TD1, Q-R4-2): internal-admin and internal-org-admin delete an empty
+// created team; 403 and its denied record come before parsing.
+export const DELETE = withRoute(
+  async (request, { params }, session) => {
+    const id = parseInput((await params).id, IdParamSchema);
+    const input = await parseJsonBody(request, DeleteAppTeamInputSchema);
+    if (
+      !isReservedTeamId(id) &&
+      (await getAllAccountsCached()).some((a) => a.teamId === id)
+    ) {
+      return jsonError(400, "BAD_REQUEST", "Edited in Settings → AWS accounts");
+    }
+    const result = await deleteAppTeam(id, input, auditContext(session));
+    if (!result.ok) return accessErrorResponse(result.code, result.message);
+    revalidateTag(APP_TEAMS_TAG, { expire: 0 });
+    return jsonData({ teamId: id });
+  },
+  {
+    permit: async (_request, session) => {
+      const actor = await loadManager(session);
+      return actor !== null && isMatrixWriter(actor.roles);
+    },
+    denied: { action: "appteam.delete", pattern: "/api/teams/[id]" },
   },
 );

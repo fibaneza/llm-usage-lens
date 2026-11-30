@@ -1049,6 +1049,16 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     validBody: { name: "Renamed Guild", departmentId: "dept-ops", version: 1 },
     successStatuses: [200],
   }),
+  // TD1 (Access Control - Delete a created team; T-TD1): admin and org-admin
+  // delete an empty created team; everyone else 403 before parsing with one
+  // `denied` record (action `appteam.delete`).
+  matrixWrite("DELETE", "teams/[id]/route.ts", {
+    action: "appteam.delete",
+    validParams: { id: EDIT_TEAM_ID },
+    seed: seedEditableTeam,
+    validBody: { version: 1 },
+    successStatuses: [200],
+  }),
   // ---- unit M4: budget reset requests (Access Control - Permission matrix ->
   // Budget reset requests). The request is the caller's own member-team write;
   // approve and deny are the `member` matrix write of the reset routes. ----

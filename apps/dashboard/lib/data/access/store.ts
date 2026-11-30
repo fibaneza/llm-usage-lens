@@ -25,9 +25,14 @@ import type { AccessErrorCode, AuditContext } from "./result";
 export async function getItem(
   PK: string,
   SK: string,
+  options: { consistent?: boolean } = {},
 ): Promise<Record<string, unknown> | null> {
   const res = await getDocumentClient().send(
-    new GetCommand({ TableName: getTableName(), Key: { PK, SK } }),
+    new GetCommand({
+      TableName: getTableName(),
+      Key: { PK, SK },
+      ...(options.consistent ? { ConsistentRead: true } : {}),
+    }),
   );
   return res.Item ?? null;
 }
@@ -59,38 +64,65 @@ function buildRecord(
   };
 }
 
+// Only a pure collision is resent: at least one TransactionConflict and no
+// failed condition (a ConditionalCheckFailed is never retried).
+function isPureTransactionConflict(error: unknown): boolean {
+  if (!(error instanceof TransactionCanceledException)) return false;
+  const reasons = error.CancellationReasons ?? [];
+  return (
+    reasons.some((r) => r.Code === "TransactionConflict") &&
+    reasons.every((r) => r.Code === "TransactionConflict" || r.Code === "None")
+  );
+}
+
 export type CommitResult = { ok: true } | { ok: false; code: AccessErrorCode };
 
 // `conflictCodes` maps a failed condition at an item index to its error code;
-// unlisted indexes default to CONFLICT.
+// unlisted indexes default to CONFLICT. `retryOnConflict` (add paths only)
+// resends once on a pure TransactionConflict.
 export async function commitAudited(args: {
   items: TransactItem[];
   audit: AuditSpec;
   ctx: AuditContext;
   conflictCodes?: Partial<Record<number, AccessErrorCode>>;
+  retryOnConflict?: boolean;
 }): Promise<CommitResult> {
-  const { items, audit, ctx, conflictCodes = {} } = args;
+  const {
+    items,
+    audit,
+    ctx,
+    conflictCodes = {},
+    retryOnConflict = false,
+  } = args;
   try {
     const record = buildRecord(audit, ctx, "success");
-    await getDocumentClient().send(
-      new TransactWriteCommand({
-        TransactItems: [...items, auditPutItem(record, ctx.sequence.next)],
-      }),
-    );
+    const command = new TransactWriteCommand({
+      TransactItems: [...items, auditPutItem(record, ctx.sequence.next)],
+    });
+    // Access Control spec - "Delete a created team", Behaviours of the guard:
+    // every add writes the team item, so two adds can collide. An add path opts
+    // in to one retry on a pure TransactionConflict (never on a failed
+    // condition); a second answers CONFLICT.
+    try {
+      await getDocumentClient().send(command);
+    } catch (first) {
+      if (!retryOnConflict || !isPureTransactionConflict(first)) throw first;
+      await getDocumentClient().send(command);
+    }
     ctx.sequence.next += 1;
     await deliverAuditLine(record);
     return { ok: true };
   } catch (error) {
     if (error instanceof TransactionCanceledException) {
       const reasons = error.CancellationReasons ?? [];
-      if (reasons.some((r) => r.Code === "TransactionConflict")) {
-        return { ok: false, code: "CONFLICT" };
-      }
       const index = reasons.findIndex(
         (r) => r.Code === "ConditionalCheckFailed",
       );
       if (index >= 0 && index < items.length) {
         return { ok: false, code: conflictCodes[index] ?? "CONFLICT" };
+      }
+      if (reasons.some((r) => r.Code === "TransactionConflict")) {
+        return { ok: false, code: "CONFLICT" };
       }
     }
     try {

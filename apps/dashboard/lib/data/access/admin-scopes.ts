@@ -10,6 +10,7 @@ import type { ScopeType } from "./keys";
 import { queryPage } from "./paging";
 import type { AccessResult, AuditContext, ListOptions, Page } from "./result";
 import { commitAudited, getItem } from "./store";
+import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Membership, admin scopes
 // and lifecycle"; contract R2 decision 8 (one item per scope key).
@@ -41,8 +42,8 @@ export async function grantAdminScope(
     createdAt: ctx.now.toISOString(),
     createdBy: ctx.actor,
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -57,6 +58,13 @@ export async function grantAdminScope(
         },
       },
     ],
+    input.scopeType === "team" ? input.scopeId : "",
+    ctx.now,
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
+    conflictCodes: guarded.conflictCodes,
     audit: {
       action: "adminscope.grant",
       ...auditTarget(input.oid, input),

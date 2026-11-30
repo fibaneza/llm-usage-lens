@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { Panel } from "@/components/display/Panel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AddMemberPanel } from "@/components/manage/team-edit/AddMemberPanel";
+import { DeleteTeamSection } from "@/components/manage/team-edit/DeleteTeamSection";
 import { TeamAdminsPanel } from "@/components/manage/team-edit/TeamAdminsPanel";
 import { TeamDetailsSection } from "@/components/manage/team-edit/TeamDetailsSection";
 import { VisibilityPanel } from "@/components/manage/team-edit/VisibilityPanel";
@@ -94,6 +95,11 @@ export default async function TeamEditPage({
             teamId={teamId}
             departmentId={entry.departmentId}
           />
+        </Panel>
+      ) : null}
+      {created && writer ? (
+        <Panel {...panel("Delete team")}>
+          <DeleteTeamSection entry={entry} global={access.global} />
         </Panel>
       ) : null}
     </div>

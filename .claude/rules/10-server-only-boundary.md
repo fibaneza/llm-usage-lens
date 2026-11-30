@@ -77,7 +77,10 @@ credentials must never reach the browser.
      otherwise `404`; the auditor resets nothing. Unit TP1 (user, 2026-11-25; Access Control — *Edit a created
      team*): `PATCH /api/teams/[id]` accepts `internal-admin` or
      `internal-org-admin` (`matrixWrite`), `403` before parsing; created
-     teams only. Unit SYNC1 (user,
+     teams only. Unit TD1 (user, 2026-11-27): `DELETE /api/teams/[id]`
+     accepts `internal-admin` or `internal-org-admin` (`matrixWrite`), `403`
+     before parsing; created, empty teams only (Access Control — *Delete a
+     created team*). Unit SYNC1 (user,
      2026-11-18; Access Control — *LiteLLM user sync*): `POST
      /api/identities/litellm-sync` and `DELETE /api/identities/pending-links`
      accept `internal-admin` or `internal-org-admin` (`403` before parsing,

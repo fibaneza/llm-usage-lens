@@ -348,7 +348,8 @@ describe("audit schemas", () => {
     // SYNC1 adds litellm.user.sync, identity.litellm-pending.set and
     // identity.litellm-pending.remove (Access Control - Audit log, Covered).
     // TP1 adds appteam.update (Access Control - Edit a created team; Audit log).
-    expect(AUDIT_ACTIONS).toHaveLength(79);
+    // TD1 adds appteam.delete (Access Control - Delete a created team; Audit log).
+    expect(AUDIT_ACTIONS).toHaveLength(80);
     for (const action of [
       "litellm.user.sync",
       "identity.litellm-pending.set",
@@ -361,6 +362,7 @@ describe("audit schemas", () => {
     for (const action of [
       "appteam.create",
       "appteam.update",
+      "appteam.delete",
       "budgetreset.request.create",
       "budgetreset.request.approve",
       "budgetreset.request.deny",

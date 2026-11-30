@@ -9,6 +9,7 @@ import { AFFILIATION_SK, adminScopeSk, identPk, membersGsi1pk } from "./keys";
 import { queryPage } from "./paging";
 import type { AccessResult, AuditContext, ListOptions, Page } from "./result";
 import { commitAudited, getItem } from "./store";
+import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Membership, admin scopes
 // and lifecycle" (Joiner/Mover/Leaver), threat T9; contract R2 decisions 9, 19.
@@ -49,8 +50,8 @@ export async function addMember(
     updatedAt: now,
     createdBy: ctx.actor,
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -59,6 +60,13 @@ export async function addMember(
         },
       },
     ],
+    input.teamId,
+    ctx.now,
+    { 0: "ALREADY_AFFILIATED" },
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
     audit: {
       action: "affiliation.add",
       target: { type: "identity", id: input.oid },
@@ -66,7 +74,7 @@ export async function addMember(
       after: affiliationSnapshot(value),
     },
     ctx,
-    conflictCodes: { 0: "ALREADY_AFFILIATED" },
+    conflictCodes: guarded.conflictCodes,
   });
   return result.ok ? { ok: true, value } : result;
 }
@@ -161,8 +169,8 @@ export async function moveMember(
   // T9: the source team's admin scope goes in the same transaction. The
   // condition pins what was read, so a concurrent grant cancels the move
   // instead of going unrecorded.
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -184,6 +192,13 @@ export async function moveMember(
         },
       },
     ],
+    input.toTeamId,
+    ctx.now,
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
+    conflictCodes: guarded.conflictCodes,
     audit: {
       action: "affiliation.move",
       target: { type: "identity", id: input.oid },

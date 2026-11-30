@@ -23,7 +23,6 @@ describe("accessErrorMessage", () => {
     [404, "NOT_FOUND", /not found|no longer exists|doesn't exist/i],
     [409, "CONFLICT", /reload/i],
     [409, "MANAGED_BY_SSO", /entra/i],
-    [409, "ALREADY_AFFILIATED", /move/i],
     [409, "SSO_BOUND", /(single sign-on|sso|entra)/i],
     [400, "WEAK_PASSWORD", /password/i],
     [403, "REAUTH_REQUIRED", /confirm|sign in again|re-?authenticat/i],
@@ -49,7 +48,6 @@ describe("accessErrorMessage", () => {
       "NOT_FOUND",
       "CONFLICT",
       "MANAGED_BY_SSO",
-      "ALREADY_AFFILIATED",
       "SSO_BOUND",
       "WEAK_PASSWORD",
       "REAUTH_REQUIRED",
@@ -57,6 +55,32 @@ describe("accessErrorMessage", () => {
     ];
     const messages = codes.map((c) => accessErrorMessage(err(409, c)));
     expect(new Set(messages).size).toBe(codes.length);
+  });
+
+  // Access Control - API routes (additions), error registry (D-R4-3, T-TM4;
+  // unit TD1 TEAM_NOT_EMPTY): these codes carry the server's message, which
+  // names the team or the counts the caller may see, so fixed copy would lose it.
+  it.each([
+    ["ALREADY_INVITED", "bob@company.com already has an invite to Payments"],
+    ["ALREADY_AFFILIATED", "bob@company.com is already a member of Payments"],
+    ["TEAM_NOT_EMPTY", "2 members, 1 pending invite"],
+  ])("%s returns the server's message, not fixed text", (code, message) => {
+    expect(accessErrorMessage(err(409, code, message))).toBe(message);
+  });
+
+  // Access Control - Delete a created team, Behaviours of the guard (B4): the
+  // settle-window 409 CONFLICT carries its own sentence and shows it; any other
+  // CONFLICT keeps the fixed reload text (rule: the server message is shown for
+  // CONFLICT only when it equals the settle-window sentence).
+  it("CONFLICT with the settle-window sentence shows the server's sentence", () => {
+    const sentence = "The team changed a moment ago. Try again.";
+    expect(accessErrorMessage(err(409, "CONFLICT", sentence))).toBe(sentence);
+  });
+
+  it("CONFLICT with any other server text keeps the fixed reload copy", () => {
+    expect(
+      accessErrorMessage(err(409, "CONFLICT", "version mismatch")),
+    ).toMatch(/reload/i);
   });
 
   it("falls back to the server message for an unmapped code", () => {

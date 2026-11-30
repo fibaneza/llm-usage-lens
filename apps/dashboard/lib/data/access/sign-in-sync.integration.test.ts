@@ -1,4 +1,4 @@
-import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { isAdminScopeSuspended } from "@llm-usage-lens/shared";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,10 +9,100 @@ import {
   testDoc,
 } from "@/test/support/test-support";
 
-vi.mock("@/lib/dynamodb", () =>
-  import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
-);
+// Commit seam for the TD1 guard (Access Control - Delete a created team, No
+// orphan): the sign-in's own transaction is the one carrying its
+// auth.signin.success record. `beforeCommit` runs after the plan (after the
+// dead-team filter) and before that transaction is sent; `afterRefused` runs
+// between a refused attempt and the next one. `commits` records each attempt's
+// outcome: "ok" or the cancellation reason codes.
+const wire = vi.hoisted(() => ({
+  beforeCommit: null as null | ((attempt: number) => Promise<void>),
+  afterRefused: null as null | ((attempt: number) => Promise<void>),
+  commits: [] as ("ok" | string[])[],
+}));
+vi.mock("@/lib/dynamodb", async () => {
+  const support = await import("@/test/support/access-test-support");
+  const faulty = await support.faultyDynamodb();
+  const isSignInCommit = (command: unknown) => {
+    const c = command as {
+      constructor: { name: string };
+      input?: { TransactItems?: { Put?: { Item?: { action?: unknown } } }[] };
+    };
+    return (
+      c.constructor.name === "TransactWriteCommand" &&
+      (c.input?.TransactItems ?? []).some(
+        (i) => i.Put?.Item?.action === "auth.signin.success",
+      )
+    );
+  };
+  return {
+    ...faulty,
+    getDocumentClient: () => {
+      const client = faulty.getDocumentClient();
+      return new Proxy(client, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target) as unknown;
+          if (prop !== "send") return value;
+          const send = value as (c: unknown) => Promise<unknown>;
+          return async (command: unknown) => {
+            if (!isSignInCommit(command)) return send(command);
+            const attempt = wire.commits.length;
+            await wire.beforeCommit?.(attempt);
+            try {
+              const out = await send(command);
+              wire.commits.push("ok");
+              return out;
+            } catch (error) {
+              const reasons =
+                (error as { CancellationReasons?: { Code?: string }[] })
+                  .CancellationReasons ?? [];
+              wire.commits.push(reasons.map((r) => r.Code ?? ""));
+              await wire.afterRefused?.(attempt);
+              throw error;
+            }
+          };
+        },
+      });
+    },
+  };
+});
 const bind = vi.hoisted(() => vi.fn());
+// Seams for the TD1 races: run a hook once, right after sign-in has read the
+// group mappings or the pending items and before it writes.
+const race = vi.hoisted(() => ({
+  afterMappings: null as null | (() => Promise<void>),
+  afterPending: null as null | (() => Promise<void>),
+}));
+vi.mock("./group-mappings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./group-mappings")>();
+  return {
+    ...actual,
+    listGroupMappings: async (
+      ...args: Parameters<typeof actual.listGroupMappings>
+    ) => {
+      const result = await actual.listGroupMappings(...args);
+      const hook = race.afterMappings;
+      race.afterMappings = null;
+      await hook?.();
+      return result;
+    },
+  };
+});
+vi.mock("./pending", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./pending")>();
+  return {
+    ...actual,
+    listPendingFor: async (
+      ...args: Parameters<typeof actual.listPendingFor>
+    ) => {
+      const result = await actual.listPendingFor(...args);
+      const hook = race.afterPending;
+      race.afterPending = null;
+      await hook?.();
+      return result;
+    },
+  };
+});
 vi.mock("./sso-binding", () => ({ bindPasswordUserOnEntraSignIn: bind }));
 
 import { upsertIdentity } from "@/lib/data/identity";
@@ -31,8 +121,14 @@ import {
 } from "@/test/support/access-test-support";
 import { listAdminScopes } from "./admin-scopes";
 import { addMember, getAffiliation } from "./affiliations";
-import { createGroupMapping } from "./group-mappings";
-import { createPendingItem, listPendingFor } from "./pending";
+import { createAppTeam, deleteAppTeam, getAppTeam } from "./app-teams";
+import { createGroupMapping, deleteGroupMapping } from "./group-mappings";
+import { appTeamPk } from "./keys";
+import {
+  createPendingItem,
+  deletePendingItem,
+  listPendingFor,
+} from "./pending";
 import { applySignInResolution } from "./sign-in-sync";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Identity, SSO mapping and
@@ -122,6 +218,11 @@ beforeEach(async () => {
   setupCtx = ctxAt(NOW, "req-setup");
   await clearTable();
   resetFaults();
+  race.afterMappings = null;
+  race.afterPending = null;
+  wire.beforeCommit = null;
+  wire.afterRefused = null;
+  wire.commits = [];
   bind.mockReset().mockResolvedValue({ bound: false });
 });
 
@@ -467,6 +568,301 @@ describe("applySignInResolution: password-user bind (D25, T26)", () => {
   it("fails the sign-in, writing no sign-in record, when the bind throws (fail closed)", async () => {
     bind.mockRejectedValue(new Error("reservation conflict"));
     await expect(signIn()).rejects.toThrow();
+    expect(await syncRecords()).toEqual([]);
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Delete a created team",
+// "No orphan" (T-TD3) and "Behaviours of the guard": a sign-in write that puts
+// an affiliation or an admin scope on a created team is guarded like every
+// other write on the team (it fails if the team is gone or marked `deleting`).
+// A sign-in racing a delete still succeeds: it re-plans from fresh reads and
+// the deleted team is simply not applied. A sign-in add stamps `lastAddedAt`.
+describe("applySignInResolution: created team being deleted (T-TD3)", () => {
+  const LATER = new Date(NOW.getTime() + 60_000);
+  const newTeam = async () =>
+    ok(
+      await createAppTeam(
+        { name: "Doomed", departmentId: "dept-eng", departmentName: "Eng" },
+        setupCtx,
+      ),
+    );
+  const markDeleting = (teamId: string) =>
+    testDoc().send(
+      new UpdateCommand({
+        TableName: TEST_TABLE_NAME,
+        Key: { PK: appTeamPk(teamId), SK: "META" },
+        UpdateExpression: "SET deleting = :t",
+        ExpressionAttributeValues: { ":t": true },
+      }),
+    );
+  const scopesOf = async () => ok(await listAdminScopes(OID_A, opts)).items;
+
+  it("a member mapping read before the mapping was removed and the team deleted writes no affiliation, and the sign-in completes", async () => {
+    const team = await newTeam();
+    const mapping = await mapMember("g-m", team.teamId);
+    race.afterMappings = async () => {
+      ok(
+        await deleteGroupMapping(
+          { groupId: "g-m", version: mapping.version },
+          setupCtx,
+        ),
+      );
+      ok(
+        await deleteAppTeam(
+          team.teamId,
+          { version: 1 },
+          ctxAt(LATER, "req-del"),
+        ),
+      );
+    };
+
+    await expect(signIn({ groups: ["g-m"] })).resolves.toBeDefined();
+
+    expect(await getAppTeam(team.teamId)).toBeNull();
+    expect(await getAffiliation(OID_A)).toBeNull();
+    expect((await syncRecords()).map((r) => r.action)).toContain(
+      "auth.signin.success",
+    );
+  });
+
+  it("an admin mapping to a team deleted between the read and the write writes no scope, and the sign-in completes", async () => {
+    const team = await newTeam();
+    const mapping = await mapAdmin("g-a", "team", team.teamId);
+    race.afterMappings = async () => {
+      ok(
+        await deleteGroupMapping(
+          { groupId: "g-a", version: mapping.version },
+          setupCtx,
+        ),
+      );
+      ok(
+        await deleteAppTeam(
+          team.teamId,
+          { version: 1 },
+          ctxAt(LATER, "req-del"),
+        ),
+      );
+    };
+
+    await expect(signIn({ groups: ["g-a"] })).resolves.toBeDefined();
+
+    expect(await scopesOf()).toEqual([]);
+  });
+
+  it("a pending member invite on a team marked deleting is not bound: no affiliation, the sign-in completes", async () => {
+    const team = await newTeam();
+    await pendingMember(UPN, team.teamId);
+    await markDeleting(team.teamId);
+
+    await expect(signIn()).resolves.toBeDefined();
+
+    expect(await getAffiliation(OID_A)).toBeNull();
+  });
+
+  it("a pending admin invite on a team marked deleting is not bound: no scope, the sign-in completes", async () => {
+    const team = await newTeam();
+    ok(
+      await createPendingItem(
+        {
+          kind: "adminScope",
+          emailOrUpn: UPN,
+          scopeType: "team",
+          scopeId: team.teamId,
+        },
+        setupCtx,
+      ),
+    );
+    await markDeleting(team.teamId);
+
+    await expect(signIn()).resolves.toBeDefined();
+
+    expect(await scopesOf()).toEqual([]);
+  });
+
+  it("a pending invite read before the invite was discarded and the team deleted binds nothing, and the sign-in completes", async () => {
+    const team = await newTeam();
+    const invite = await pendingMember(UPN, team.teamId);
+    race.afterPending = async () => {
+      ok(
+        await deletePendingItem(
+          { item: invite, version: invite.version },
+          setupCtx,
+        ),
+      );
+      ok(
+        await deleteAppTeam(
+          team.teamId,
+          { version: 1 },
+          ctxAt(LATER, "req-del"),
+        ),
+      );
+    };
+
+    await expect(signIn()).resolves.toBeDefined();
+
+    expect(await getAppTeam(team.teamId)).toBeNull();
+    expect(await getAffiliation(OID_A)).toBeNull();
+  });
+
+  it("a sign-in that adds a member to a live created team stamps lastAddedAt on the team item", async () => {
+    const team = await newTeam();
+    // Created an hour earlier, so only the sign-in can have stamped NOW.
+    ok(
+      await createGroupMapping(
+        {
+          groupId: "g-m",
+          target: { type: "team", id: team.teamId },
+          scopedRole: "member",
+        },
+        ctxAt(new Date(NOW.getTime() - 3_600_000), "req-early"),
+      ),
+    );
+
+    await signIn({ groups: ["g-m"] });
+
+    expect(await getAffiliation(OID_A)).toMatchObject({ teamId: team.teamId });
+    const item = await testDoc().send(
+      new GetCommand({
+        TableName: TEST_TABLE_NAME,
+        Key: { PK: appTeamPk(team.teamId), SK: "META" },
+      }),
+    );
+    expect(item.Item?.lastAddedAt).toBe(NOW.toISOString());
+  });
+});
+
+// Access Control - Delete a created team, "No orphan" and "Behaviours of the
+// guard" (T-TD3): the delete marks (or removes) the team AFTER the sign-in has
+// planned and filtered dead teams, so only the condition on the team item in
+// the sign-in's own transaction can refuse the bind. The refused attempt
+// re-plans from fresh reads and the sign-in completes without that team; one
+// retry only (contract R2 decision 11), so a sign-in never loops.
+describe("applySignInResolution: a delete that lands between the plan and the commit (T-TD3)", () => {
+  const LATER = new Date(NOW.getTime() + 60_000);
+  const newTeam = async (name = "Doomed") =>
+    ok(
+      await createAppTeam(
+        { name, departmentId: "dept-eng", departmentName: "Eng" },
+        setupCtx,
+      ),
+    );
+  const markDeleting = (teamId: string) =>
+    testDoc().send(
+      new UpdateCommand({
+        TableName: TEST_TABLE_NAME,
+        Key: { PK: appTeamPk(teamId), SK: "META" },
+        UpdateExpression: "SET deleting = :t",
+        ExpressionAttributeValues: { ":t": true },
+      }),
+    );
+  const markAt = (attempt: number, teamId: string) => {
+    const previous = wire.beforeCommit;
+    wire.beforeCommit = async (n) => {
+      await previous?.(n);
+      if (n === attempt) await markDeleting(teamId);
+    };
+  };
+  const scopesOf = async () => ok(await listAdminScopes(OID_A, opts)).items;
+  const refusedOnCondition = (outcome: "ok" | string[] | undefined) =>
+    Array.isArray(outcome) && outcome.includes("ConditionalCheckFailed");
+  const expectRefusedThenCompleted = async () => {
+    expect(wire.commits).toHaveLength(2);
+    expect(refusedOnCondition(wire.commits[0])).toBe(true);
+    expect(wire.commits[1]).toBe("ok");
+    const success = (await syncRecords()).filter(
+      (r) => r.action === "auth.signin.success",
+    );
+    expect(success).toHaveLength(1);
+  };
+
+  it("a member mapping: the first commit is refused, the retry re-plans and the sign-in completes with no affiliation", async () => {
+    const team = await newTeam();
+    await mapMember("g-m", team.teamId);
+    markAt(0, team.teamId);
+
+    await expect(signIn({ groups: ["g-m"] })).resolves.toBeDefined();
+
+    await expectRefusedThenCompleted();
+    expect(await getAffiliation(OID_A)).toBeNull();
+    expect(
+      (await actionsOf()).filter((a) => a.startsWith("affiliation")),
+    ).toEqual([]);
+  });
+
+  it("a team-scope admin mapping: the first commit is refused, the retry re-plans and the sign-in completes with no scope", async () => {
+    const team = await newTeam();
+    await mapAdmin("g-a", "team", team.teamId);
+    markAt(0, team.teamId);
+
+    await expect(signIn({ groups: ["g-a"] })).resolves.toBeDefined();
+
+    await expectRefusedThenCompleted();
+    expect(await scopesOf()).toEqual([]);
+    expect(
+      (await actionsOf()).filter((a) => a.startsWith("adminscope")),
+    ).toEqual([]);
+  });
+
+  it("a pending member invite: the first commit is refused, the retry completes, nothing is bound and the invite stays pending", async () => {
+    const team = await newTeam();
+    await pendingMember(UPN, team.teamId);
+    markAt(0, team.teamId);
+
+    await expect(signIn()).resolves.toBeDefined();
+
+    await expectRefusedThenCompleted();
+    expect(await getAffiliation(OID_A)).toBeNull();
+    expect(await listPendingFor([UPN])).toHaveLength(1);
+    expect(await actionsOf()).not.toContain("affiliation.bind");
+  });
+
+  it("a team deleted between the refused attempt and the retry: the retry completes without the team and nothing is left on it", async () => {
+    const team = await newTeam();
+    const mapping = await mapMember("g-m", team.teamId);
+    markAt(0, team.teamId);
+    // The delete finishes before the retry reads: the mapping goes first (it
+    // blocks the delete), then the admin retries Delete team on the marked team.
+    wire.afterRefused = async (attempt) => {
+      if (attempt !== 0) return;
+      ok(
+        await deleteGroupMapping(
+          { groupId: "g-m", version: mapping.version },
+          setupCtx,
+        ),
+      );
+      ok(
+        await deleteAppTeam(
+          team.teamId,
+          { version: 1 },
+          ctxAt(LATER, "req-del"),
+        ),
+      );
+    };
+
+    await expect(signIn({ groups: ["g-m"] })).resolves.toBeDefined();
+
+    await expectRefusedThenCompleted();
+    expect(await getAppTeam(team.teamId)).toBeNull();
+    expect(await getAffiliation(OID_A)).toBeNull();
+    expect(await scopesOf()).toEqual([]);
+  });
+
+  it("a second delete that also lands before the retry's commit: the one retry is spent, the sign-in fails closed after two attempts and writes nothing", async () => {
+    const memberTeam = await newTeam("Doomed A");
+    const adminTeam = await newTeam("Doomed B");
+    await mapMember("g-m", memberTeam.teamId);
+    await mapAdmin("g-a", "team", adminTeam.teamId);
+    markAt(0, memberTeam.teamId);
+    markAt(1, adminTeam.teamId);
+
+    await expect(signIn({ groups: ["g-m", "g-a"] })).rejects.toThrow();
+
+    expect(wire.commits).toHaveLength(2);
+    expect(refusedOnCondition(wire.commits[0])).toBe(true);
+    expect(refusedOnCondition(wire.commits[1])).toBe(true);
+    expect(await getAffiliation(OID_A)).toBeNull();
+    expect(await scopesOf()).toEqual([]);
     expect(await syncRecords()).toEqual([]);
   });
 });

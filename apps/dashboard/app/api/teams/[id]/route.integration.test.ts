@@ -2,6 +2,8 @@ import { AppTeamSchema } from "@llm-usage-lens/shared";
 import type { AppTeam } from "@llm-usage-lens/shared";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createPendingItem } from "@/lib/data/access/pending";
+import { putTeamLink } from "@/lib/data/litellm/team-links";
 import { resetDeniedAudit } from "@/lib/data/access/audit";
 import {
   createAppTeam,
@@ -23,6 +25,7 @@ import {
   PEOPLE,
   seedAdminScope,
   seedCtx,
+  seedMember,
   seedWorld,
   signInAs,
   type CallerName,
@@ -32,7 +35,7 @@ import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { GET as getOrgUnits } from "../../access/org-units/route";
 import { GET as getMembers, POST as postMember } from "./members/route";
-import { PATCH } from "./route";
+import { DELETE, PATCH } from "./route";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Edit a created team"
 // (unit TP1) and the Permission matrix row "Edit a created team": internal-admin
@@ -467,5 +470,193 @@ describe("a move changes department scope without a cache refresh (T-TP5, Rule 6
     expect((await members("deptAdminEng", team.teamId)).status).toBe(404);
     expect((await members("viewerNone", team.teamId)).status).toBe(200);
     expect((await add("viewerNone", team.teamId)).status).toBe(201);
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Delete a created team"
+// (unit TD1, user Q-R4-2) and the Permission matrix row "Delete a created team,
+// only an empty one": DELETE /api/teams/[id], body { version };
+// internal-admin and internal-org-admin only (`matrixWrite`), 403 before
+// parsing with one `denied` record (action `appteam.delete`, agent decision
+// 2026-12-01); a team from an AWS account answers as the edit route does (400
+// "Edited in Settings -> AWS accounts"); unknown team 404; stale version 409;
+// a team with a member, pending invite, team admin or LiteLLM team link is
+// 409 TEAM_NOT_EMPTY and the message names what is left. T-TD1, T-TD2. The
+// cross-cutting contract (401, 403 before parsing, 400 shape, no-store, denied
+// audit) is the registry entry "DELETE teams/[id]/route.ts" (Rule 60.23); this
+// block keeps the route-specific cases and the complete role table (security).
+// Guards planned: DELETE in app/api/teams/[id]/route.ts and deleteAppTeam in
+// lib/data/access/app-teams.ts.
+const del = (id: string, body: unknown) =>
+  invoke(DELETE, {
+    method: "DELETE",
+    path: `/api/teams/${encodeURIComponent(id)}`,
+    params: { id },
+    body,
+  });
+const gone = (t: AppTeam) => ({ version: t.version });
+
+describe("DELETE /api/teams/[id] - who may delete (Delete a created team; T-TD1, Q-R4-2)", () => {
+  it.each(["admin", "orgAdmin"] as CallerName[])(
+    "%s deletes an empty created team: 200, team and name reservation gone, no denied record",
+    async (caller) => {
+      signInAs(caller);
+      await expectData(await del(team.teamId, gone(team)));
+      expect(await getAppTeam(team.teamId)).toBeNull();
+      expect(await hasAppTeamName(team.name)).toBe(false);
+      expect(await listAppTeams()).toEqual([]);
+      expect(await deniedToday()).toEqual([]);
+    },
+  );
+
+  // Complete role matrix (security): 403 before parsing, one denied record
+  // naming appteam.delete, nothing written.
+  it.each([
+    "auditor",
+    "teamAdminA",
+    "deptAdminEng",
+    "viewerNone",
+    "memberA",
+  ] as CallerName[])(
+    "%s gets 403 FORBIDDEN before parsing, one denied record, nothing written",
+    async (caller) => {
+      signInAs(caller);
+      const stored = await nonAuditItems();
+      for (const body of ["{not json", { version: "x" }, gone(team)]) {
+        resetDeniedAudit();
+        const before = (await deniedToday()).length;
+        await expectError(await del(team.teamId, body), 403, "FORBIDDEN");
+        const denied = await deniedToday();
+        expect(denied).toHaveLength(before + 1);
+        expect(denied.at(-1)).toMatchObject({
+          action: "appteam.delete",
+          result: "denied",
+          category: "security",
+          code: "FORBIDDEN",
+          actor: CALLERS[caller].oid,
+          route: { method: "DELETE", pattern: PATTERN },
+        });
+      }
+      expect(await nonAuditItems()).toEqual(stored);
+      expect(await getAppTeam(team.teamId)).toEqual(team);
+    },
+  );
+});
+
+describe("DELETE /api/teams/[id] - targets and versions (T-TD1)", () => {
+  it("a team from an AWS account is 400 with the Settings message and writes nothing", async () => {
+    const stored = await nonAuditItems();
+    const res = await expectError(
+      await del("team-a", { version: 1 }),
+      400,
+      "BAD_REQUEST",
+    );
+    expect(res.error.message).toBe(REGISTRY_MESSAGE);
+    expect(await nonAuditItems()).toEqual(stored);
+  });
+
+  it("an unknown team id is 404 NOT_FOUND, echoes no id and writes nothing", async () => {
+    const stored = await nonAuditItems();
+    for (const id of [MISSING_APP_TEAM, "no-such-thing"]) {
+      const res = await expectError(
+        await del(id, { version: 1 }),
+        404,
+        "NOT_FOUND",
+      );
+      expect(res.error.message).toBe("Not found");
+      expect(JSON.stringify(res)).not.toContain(id);
+    }
+    expect(await nonAuditItems()).toEqual(stored);
+  });
+
+  it("a stale version is 409 CONFLICT and the team stays", async () => {
+    await expectData(await patch(team.teamId, change()));
+    const stored = await nonAuditItems();
+    resetFakeCache();
+    await expectError(await del(team.teamId, { version: 1 }), 409, "CONFLICT");
+    expect(await nonAuditItems()).toEqual(stored);
+    expect((await getAppTeam(team.teamId))?.version).toBe(2);
+  });
+
+  it.each([
+    ["a missing version", {}],
+    ["a fractional version", { version: 1.5 }],
+  ])("%s is 400 and the team stays", async (_l, body) => {
+    await expectError(await del(team.teamId, body), 400, "BAD_REQUEST");
+    expect(await getAppTeam(team.teamId)).toEqual(team);
+  });
+});
+
+describe("DELETE /api/teams/[id] - only an empty team (T-TD2)", () => {
+  it("a team with members and a pending invite is 409 TEAM_NOT_EMPTY, the message names the counts, nothing is removed", async () => {
+    await seedMember(PEOPLE.alice.oid, team.teamId);
+    await seedMember(PEOPLE.bob.oid, team.teamId);
+    ok(
+      await createPendingItem(
+        {
+          kind: "affiliation",
+          emailOrUpn: "new@company.com",
+          teamId: team.teamId,
+        },
+        seedCtx(),
+      ),
+    );
+    const stored = await nonAuditItems();
+    const res = await expectError(
+      await del(team.teamId, gone(team)),
+      409,
+      "TEAM_NOT_EMPTY",
+    );
+    expect(res.error.message).toContain("2 members");
+    expect(res.error.message).toContain("1 pending invite");
+    expect(await nonAuditItems()).toEqual(stored);
+    expect(await getAppTeam(team.teamId)).toEqual(team);
+    expect(
+      (await auditToday()).filter((r) => r.action === "appteam.delete"),
+    ).toEqual([]);
+  });
+
+  it("a team with a team admin is 409 TEAM_NOT_EMPTY", async () => {
+    await seedAdminScope(PEOPLE.alice.oid, "team", team.teamId);
+    await expectError(
+      await del(team.teamId, gone(team)),
+      409,
+      "TEAM_NOT_EMPTY",
+    );
+    expect(await getAppTeam(team.teamId)).toEqual(team);
+  });
+
+  it("a team with a LiteLLM team link is 409 TEAM_NOT_EMPTY", async () => {
+    ok(
+      await putTeamLink(
+        { teamId: team.teamId, litellmTeamId: "ll-team-1", version: null },
+        seedCtx(),
+      ),
+    );
+    await expectError(
+      await del(team.teamId, gone(team)),
+      409,
+      "TEAM_NOT_EMPTY",
+    );
+    expect(await getAppTeam(team.teamId)).toEqual(team);
+  });
+
+  it("an empty team is deleted: one appteam.delete record with the old name and department, the directory is refreshed, the name is free", async () => {
+    await expectData(await del(team.teamId, gone(team)));
+    const records = (await auditToday()).filter(
+      (r) => r.action === "appteam.delete",
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      result: "success",
+      category: "change",
+      actor: CALLERS.admin.oid,
+      target: { type: "team", id: team.teamId },
+      teamId: team.teamId,
+      before: { name: "Platform Guild", departmentId: "dept-eng" },
+    });
+    expect(revalidatedTags).toContain("app-teams");
+    const again = await seedTeam("Platform Guild");
+    expect(again.teamId).not.toBe(team.teamId);
   });
 });

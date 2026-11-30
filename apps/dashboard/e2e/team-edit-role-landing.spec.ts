@@ -82,6 +82,9 @@ test.describe("Team summary and the one button for a lead (T-TP1, T-TM5)", () =>
       await expect(panel(page, name)).toBeVisible();
     }
     await expect(panel(page, "Details")).toHaveCount(0);
+    // Delete team is for internal-admin and internal-org-admin (Access Control
+    // - Delete a created team, T-TD4).
+    await expect(panel(page, "Delete team")).toHaveCount(0);
   });
 
   test("a department lead opens the Edit page of a created team of the department: no Details panel (T-TP7)", async ({

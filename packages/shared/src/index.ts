@@ -370,6 +370,7 @@ export {
   AppTeamSchema,
   CreateAppTeamInputSchema,
   CreateAppTeamResponseSchema,
+  DeleteAppTeamInputSchema,
   UpdateAppTeamInputSchema,
   OrgUnitTeamSchema,
   OrgUnitsResponseSchema,

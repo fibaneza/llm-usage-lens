@@ -18,6 +18,7 @@ import { visibilityPk } from "./keys";
 import type { ScopeType } from "./keys";
 import type { AccessResult, AuditContext } from "./result";
 import { commitAudited, getItem } from "./store";
+import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Visibility" (defaults
 // apply when no item exists: team visible/own, department hidden/own; the
@@ -121,8 +122,8 @@ async function putVisibility<T extends { version: number }>(
     version: (before?.version ?? 0) + 1,
     updatedAt: ctx.now.toISOString(),
   });
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -136,6 +137,12 @@ async function putVisibility<T extends { version: number }>(
         },
       },
     ],
+    subject.scopeType === "team" ? subject.id : "",
+    null,
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    conflictCodes: guarded.conflictCodes,
     audit: {
       action: "visibility.update",
       target: { type: subject.scopeType, id: subject.id },

@@ -136,6 +136,10 @@ const visibility = vi.fn(stubPanel("visibility"));
 vi.mock("@/components/manage/team-edit/TeamDetailsSection", () => ({
   TeamDetailsSection: async (props: PanelProps) => details(props),
 }));
+vi.mock("@/components/manage/team-edit/DeleteTeamSection", () => ({
+  DeleteTeamSection: async (props: PanelProps) =>
+    stubPanel("delete-team")(props),
+}));
 vi.mock("@/components/manage/team-edit/AddMemberPanel", () => ({
   AddMemberPanel: (props: PanelProps) => stubPanel("add-member")(props),
 }));
@@ -222,7 +226,13 @@ async function settled(node: ReactNode): Promise<ReactNode> {
 const show = async (teamId = "t1") =>
   renderWithProviders(<>{await settled(await open(teamId))}</>);
 const panel = (name: string) => screen.queryByRole("region", { name });
-const PANELS = ["Details", "Add member", "Team admins", "Visibility"] as const;
+const PANELS = [
+  "Details",
+  "Add member",
+  "Team admins",
+  "Visibility",
+  "Delete team",
+] as const;
 const present = () => PANELS.filter((name) => panel(name) !== null);
 
 beforeEach(() => {
@@ -329,7 +339,16 @@ describe("TeamEditPage header (D-R4-4)", () => {
 // capabilities.ts), isMatrixWriter(roles) (lib/auth/write-policy.ts) and the
 // directory entry's hasAwsAccount (planned); the routes decide every write.
 describe("TeamEditPage panels by role (T-TM5)", () => {
-  const ALL = ["Details", "Add member", "Team admins", "Visibility"];
+  // Delete team (unit TD1; Design System - Delete team, Access Control - Delete
+  // a created team): internal-admin and internal-org-admin on a created team
+  // only, last on the page (T-TD4).
+  const ALL = [
+    "Details",
+    "Add member",
+    "Team admins",
+    "Visibility",
+    "Delete team",
+  ];
   const LEAD = ["Add member", "Team admins", "Visibility"];
 
   it.each([
@@ -407,6 +426,16 @@ describe("TeamEditPage panels by role (T-TM5)", () => {
         "visibility",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("the Delete team panel is the page's own region with the delete section inside, built for the team (T-TD4)", async () => {
+    as(["internal-admin"]);
+    await show(CREATED);
+    const region = screen.getByRole("region", { name: "Delete team" });
+    expect(within(region).getByTestId("delete-team")).toHaveAttribute(
+      "data-team",
+      CREATED,
+    );
   });
 
   it("gives every panel the route's team and Visibility the team's department", async () => {

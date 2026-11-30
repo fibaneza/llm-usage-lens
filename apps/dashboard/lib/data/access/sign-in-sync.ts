@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { trace } from "@opentelemetry/api";
-import { auditCategory } from "@llm-usage-lens/shared";
+import { auditCategory, isReservedTeamId } from "@llm-usage-lens/shared";
 import type {
   AdminScope,
   AuditRecord,
@@ -38,6 +38,7 @@ import {
   AFFILIATION_SK,
   adminScopeSk,
   adminsGsi1pk,
+  appTeamPk,
   identPk,
   membersGsi1pk,
   pendingPk,
@@ -50,6 +51,7 @@ import {
   ssoPendingKey,
 } from "./litellm-match";
 import { listPendingFor } from "./pending";
+import { withLiveTeam } from "./team-guard";
 import {
   getPendingLiteLLMLink,
   removePendingLiteLLMLink,
@@ -145,6 +147,11 @@ function buildChanges(
   const nowIso = now.toISOString();
   const target = { type: "identity", id: identity.oid };
   const changes: Planned[] = [];
+  // Access Control spec - "Delete a created team", No orphan (T-TD3): a bind on
+  // a created team fails the transaction when the team is gone or `deleting`;
+  // the retry re-plans without it. Stamps `lastAddedAt` with the sign-in time.
+  const guarded = (teamId: string | null, items: TransactItem[]) =>
+    teamId === null ? items : withLiveTeam(items, teamId, now).items;
 
   const op = plan.affiliation;
   if (op.op === "put") {
@@ -159,7 +166,7 @@ function buildChanges(
       createdBy: SYSTEM,
     };
     changes.push({
-      items: [
+      items: guarded(op.teamId, [
         {
           Put: {
             TableName: table,
@@ -173,7 +180,7 @@ function buildChanges(
             ...(prev ? versionGuard(prev.version) : createGuard),
           },
         },
-      ],
+      ]),
       record: {
         actor: SYSTEM,
         action: op.source === "ui" ? "affiliation.bind" : "affiliation.sso.set",
@@ -229,7 +236,7 @@ function buildChanges(
       createdBy: SYSTEM,
     };
     changes.push({
-      items: [
+      items: guarded(put.scopeType === "team" ? put.scopeId : null, [
         {
           Put: {
             TableName: table,
@@ -243,7 +250,7 @@ function buildChanges(
             ...(prev ? versionGuard(prev.version) : createGuard),
           },
         },
-      ],
+      ]),
       record: {
         actor: SYSTEM,
         action: put.source === "ui" ? "adminscope.bind" : "adminscope.sso.add",
@@ -363,6 +370,41 @@ function buildChanges(
     });
   }
   return changes;
+}
+
+// A bind on a created team that is gone or marked `deleting` is left out of the
+// plan (Access Control spec - Delete a created team, Behaviours of the guard):
+// the sign-in completes, the invite stays, nothing is bound.
+async function withoutDeadTeams(plan: SignInPlan): Promise<SignInPlan> {
+  const ids = new Set<string>();
+  if (plan.affiliation.op === "put") ids.add(plan.affiliation.teamId);
+  for (const put of plan.scopePuts) {
+    if (put.scopeType === "team") ids.add(put.scopeId);
+  }
+  const dead = new Set<string>();
+  for (const id of ids) {
+    if (!isReservedTeamId(id)) continue;
+    const team = await getItem(appTeamPk(id), "META", {
+      consistent: true,
+    });
+    if (team === null || team.deleting !== undefined) dead.add(id);
+  }
+  if (dead.size === 0) return plan;
+  const deadAffiliation =
+    plan.affiliation.op === "put" && dead.has(plan.affiliation.teamId);
+  const deadScope = (r: ScopeRef) =>
+    r.scopeType === "team" && dead.has(r.scopeId);
+  return {
+    ...plan,
+    affiliation: deadAffiliation ? { op: "keep" } : plan.affiliation,
+    scopePuts: plan.scopePuts.filter((p) => !deadScope(p)),
+    pendingDeletes: plan.pendingDeletes.filter(({ item, reason }) => {
+      if (reason !== "bound") return true;
+      return item.kind === "affiliation"
+        ? !dead.has(item.teamId)
+        : !deadScope(item);
+    }),
+  };
 }
 
 function isConditionFailure(error: unknown): boolean {
@@ -504,7 +546,7 @@ export async function applySignInResolution(input: {
       },
     };
 
-    const plan = inTenant
+    const resolved = inTenant
       ? resolveSignIn({
           oid: identity.oid,
           tid: identity.tid,
@@ -519,6 +561,7 @@ export async function applySignInResolution(input: {
           pending,
         })
       : { ...EMPTY_PLAN, flags: current.flags };
+    const plan = await withoutDeadTeams(resolved);
 
     const changes = buildChanges(identity, plan, current, now);
     const base = ctx.sequence.next;

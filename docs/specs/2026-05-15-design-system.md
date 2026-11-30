@@ -746,6 +746,12 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   member, admin or visibility capability, so those panels would be empty):* on
   the Edit page `internal-auditor` sees only a read-only **Details** panel, on
   a created team; the button on the Team page reads "Team settings".
+- **Delete team (unit TD1, 2026-11-27; Access Control — *Delete a created
+  team*).** The Edit page ends with a **Delete team** panel for
+  `internal-admin` and `internal-org-admin` on a created team: one
+  destructive outline button; the dialog reads "Delete <name>? This cannot
+  be undone." and, when the team is not empty, lists what is left and has no
+  confirm button. After a delete the browser opens the team list.
 - **Bulk reset** (agent decision, Slice B2, 2026-11-17): "Reset spend for all members" calls the existing per-member reset route once per member (each audited), shown only when `resetMemberSpend` is enabled; no new route and no LiteLLM call of the page's own.
 - **Scope line and date range:** every Management page a scope narrows shows the `ScopeLine` (*Layout* — *Page frame*); the global date range applies to every Management page.
 

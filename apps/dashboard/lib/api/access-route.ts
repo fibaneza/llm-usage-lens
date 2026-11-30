@@ -62,7 +62,10 @@ export function auditContext(session: Session): AuditContext {
 
 // Expected data-layer outcomes -> registry codes. A missing and an
 // out-of-scope target share one body (no id echoed; spec T15).
-export function accessErrorResponse(code: AccessErrorCode): Response {
+export function accessErrorResponse(
+  code: AccessErrorCode,
+  message?: string,
+): Response {
   switch (code) {
     case "NOT_FOUND":
       return jsonError(404, "NOT_FOUND", NOT_FOUND_MESSAGE);
@@ -86,8 +89,18 @@ export function accessErrorResponse(code: AccessErrorCode): Response {
         "ALREADY_INVITED",
         "This person already has a pending invite",
       );
+    case "TEAM_NOT_EMPTY":
+      return jsonError(
+        409,
+        "TEAM_NOT_EMPTY",
+        message ?? "The team still has members, invites, admins or a link",
+      );
     case "CONFLICT":
-      return jsonError(409, "CONFLICT", "The resource changed or conflicts");
+      return jsonError(
+        409,
+        "CONFLICT",
+        message ?? "The resource changed or conflicts",
+      );
     default: {
       const unreachable: never = code;
       throw new Error(`Unhandled access error code: ${String(unreachable)}`);

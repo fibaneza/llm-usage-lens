@@ -345,6 +345,7 @@ export const AUDIT_ACTIONS = [
   "litellm.gateway.update",
   "appteam.create",
   "appteam.update",
+  "appteam.delete",
   "budgetreset.request.create",
   "budgetreset.request.approve",
   "budgetreset.request.deny",

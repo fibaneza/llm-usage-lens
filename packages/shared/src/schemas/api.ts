@@ -25,6 +25,7 @@ export const API_ERROR_CODES = [
   "PLAN_CHANGED",
   "SYNC_RUNNING",
   "PLAN_TRUNCATED",
+  "TEAM_NOT_EMPTY",
 ] as const;
 
 export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);

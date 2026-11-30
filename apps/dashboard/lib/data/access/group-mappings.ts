@@ -12,6 +12,7 @@ import { GROUPMAPS_GSI1PK, groupMapPk } from "./keys";
 import { queryPage } from "./paging";
 import type { AccessResult, AuditContext, ListOptions, Page } from "./result";
 import { commitAudited, getItem } from "./store";
+import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Identity, SSO mapping and
 // defaults" (a mapping grants a scoped role only, never a global one; T4),
@@ -33,6 +34,9 @@ const snapshot = (m: GroupMapping) => ({
   scopedRole: m.scopedRole,
   version: m.version,
 });
+
+const guardedTeamId = (m: GroupMapping): string =>
+  m.target.type === "team" ? m.target.id : "";
 
 const auditTarget = (groupId: string) => ({
   type: "groupmap",
@@ -64,8 +68,8 @@ export async function createGroupMapping(
     version: 1,
     updatedAt: ctx.now.toISOString(),
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -74,6 +78,13 @@ export async function createGroupMapping(
         },
       },
     ],
+    guardedTeamId(value),
+    ctx.now,
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
+    conflictCodes: guarded.conflictCodes,
     audit: {
       action: "groupmap.create",
       target: auditTarget(value.groupId),
@@ -97,8 +108,8 @@ export async function updateGroupMapping(
     version: current.version + 1,
     updatedAt: ctx.now.toISOString(),
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -108,6 +119,12 @@ export async function updateGroupMapping(
         },
       },
     ],
+    guardedTeamId(value),
+    ctx.now,
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    conflictCodes: guarded.conflictCodes,
     audit: {
       action: "groupmap.update",
       target: auditTarget(value.groupId),

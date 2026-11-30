@@ -7,11 +7,12 @@ export type AccessErrorCode =
   | "ALREADY_AFFILIATED"
   | "ALREADY_INVITED"
   | "NOT_FOUND"
+  | "TEAM_NOT_EMPTY"
   | "BAD_CURSOR";
 
 export type AccessResult<T> =
   | { ok: true; value: T }
-  | { ok: false; code: AccessErrorCode };
+  | { ok: false; code: AccessErrorCode; message?: string };
 
 // `sequence.next` is the request's audit index ({nn}); records take it and
 // advance it only when a record is written.

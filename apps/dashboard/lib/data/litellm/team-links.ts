@@ -8,6 +8,7 @@ import { getDocumentClient, getTableName } from "@/lib/dynamodb";
 
 import type { AccessResult, AuditContext } from "../access/result";
 import { commitAudited, getItem } from "../access/store";
+import { withLiveTeam } from "../access/team-guard";
 
 import {
   LITELLM_CLAIM_OWNER_SK,
@@ -91,8 +92,8 @@ export async function putTeamLink(
         : { ConditionExpression: "attribute_not_exists(PK)" }),
     },
   };
-  const result = await commitAudited({
-    items: [
+  const guarded = withLiveTeam(
+    [
       {
         Put: {
           TableName: getTableName(),
@@ -128,6 +129,13 @@ export async function putTeamLink(
           ]
         : []),
     ],
+    value.teamId,
+    ctx.now,
+  );
+  const result = await commitAudited({
+    items: guarded.items,
+    retryOnConflict: true,
+    conflictCodes: guarded.conflictCodes,
     audit: {
       action: "litellm.teamlink.link",
       target: { type: "litellm-team-link", id: value.teamId },

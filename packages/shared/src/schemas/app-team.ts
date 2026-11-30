@@ -39,6 +39,12 @@ export const UpdateAppTeamInputSchema = z.strictObject({
   version: z.number().int().min(1),
 });
 
+// Strict: the id comes from the path (Access Control spec - "Delete a created
+// team", unit TD1).
+export const DeleteAppTeamInputSchema = z.strictObject({
+  version: z.number().int().min(1),
+});
+
 export const CreateAppTeamResponseSchema = AppTeamSchema;
 
 export const OrgUnitTeamSchema = OrgUnitsSchema.shape.teams.element.extend({
@@ -57,5 +63,6 @@ export const isReservedTeamId = (id: string): boolean =>
 
 export type AppTeam = z.infer<typeof AppTeamSchema>;
 export type CreateAppTeamInput = z.infer<typeof CreateAppTeamInputSchema>;
+export type DeleteAppTeamInput = z.infer<typeof DeleteAppTeamInputSchema>;
 export type UpdateAppTeamInput = z.infer<typeof UpdateAppTeamInputSchema>;
 export type OrgUnitsResponse = z.infer<typeof OrgUnitsResponseSchema>;

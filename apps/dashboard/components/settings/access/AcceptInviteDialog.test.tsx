@@ -235,7 +235,6 @@ describe("AcceptInviteDialog approve (T-TM2, T-R4-1)", () => {
   // T-INV3, T-INV4, T-INV6 and the matrix: 409 refusals stay inline, no change.
   it.each([
     ["CONFLICT", /reload/i],
-    ["ALREADY_AFFILIATED", /move/i],
     ["MANAGED_BY_SSO", /entra/i],
     ["PRIVILEGED_TARGET", /administrator|global role|privileged|cannot be/i],
   ])(
@@ -255,6 +254,29 @@ describe("AcceptInviteDialog approve (T-TM2, T-R4-1)", () => {
       expect(screen.getByRole("dialog")).toBeVisible();
     },
   );
+
+  // Access Control - API routes (additions) error registry (TD1): the server's
+  // own sentence for ALREADY_AFFILIATED names the person and the team; it is shown as is.
+  it("a 409 ALREADY_AFFILIATED shows the server's sentence inline, keeps the dialog and changes nothing", async () => {
+    const user = userEvent.setup();
+    const { onAccepted } = setup({
+      [CANDIDATES]: list(guest),
+      [ACCEPT]: () =>
+        fail(
+          409,
+          "ALREADY_AFFILIATED",
+          "Guest User is already a member of Platform. Move them instead.",
+        ),
+    });
+    await approveOne(user);
+    const message = await screen.findByRole("alert");
+    expect(message).toHaveTextContent(
+      "Guest User is already a member of Platform. Move them instead.",
+    );
+    expect(message).not.toHaveTextContent("ALREADY_AFFILIATED");
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
 
   // Q-W1 / T-INV5 / T-TM2: a 404 (key gone, out of scope, or a target that is
   // not a candidate) reads as "no longer exists", never the server text.
