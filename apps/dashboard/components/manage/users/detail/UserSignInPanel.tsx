@@ -8,7 +8,7 @@ import { AUTH_METHOD_LABELS } from "@/lib/auth/roles";
 
 // Design System - "The user page (unit US2)" D-US10, D-US12: how the person
 // signs in; a password user also shows the SSO reference read-only when the
-// response carries it (admin and auditor). Password reset, authenticator reset,
+// response carries it (admin and auditor). Password reset,
 // disable and delete stay in Settings.
 const PASSWORD_USERS_HREF = "/dashboard/settings/access/sign-in#password-users";
 

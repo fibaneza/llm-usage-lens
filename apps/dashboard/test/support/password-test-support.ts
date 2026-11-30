@@ -1,44 +1,43 @@
 // Test-only helpers for the R2b-2 password-user suites (not imported by
 // production code). Low-entropy fake values only (gitleaks).
-import { createHmac } from "node:crypto";
+import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+
+import { TEST_TABLE_NAME, testDoc } from "@/test/support/test-support";
+
+// Local copies of the key shapes: only lib/data/access/** may import access/keys (structure suite).
+const META_SK = "META";
+const localUserPk = (email: string): string =>
+  `LOCALUSER#${email.toLowerCase()}`;
 
 export const GOOD_PASSWORD = "correct horse battery staple";
 export const OTHER_PASSWORD = "another sturdy passphrase here";
-export const TOTP_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+// Legacy stored authenticator secret (Access Control D38: never read, removed at sign-in).
+export const LEGACY_TOTP_CIPHER = "ct:legacy-cipher-for-d38";
 export const TENANT = "11111111-1111-4111-8111-111111111111";
 export const FOREIGN_TENANT = "22222222-2222-4222-8222-222222222222";
 export const ENTRA_ISSUER = `https://login.microsoftonline.com/${TENANT}/v2.0`;
 
-const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-function b32(s: string): Buffer {
-  let bits = "";
-  for (const ch of s) bits += A.indexOf(ch).toString(2).padStart(5, "0");
-  const out: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8)
-    out.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(out);
+// Access Control D38: seeds the attributes an old enrolment left on the
+// LOCALUSER item, to prove they are ignored and then removed.
+export async function seedLegacyTotp(email: string): Promise<void> {
+  await testDoc().send(
+    new UpdateCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: localUserPk(email), SK: META_SK },
+      UpdateExpression: "SET totpCipher = :c, totpLastStep = :s",
+      ExpressionAttributeValues: { ":c": LEGACY_TOTP_CIPHER, ":s": 1 },
+    }),
+  );
 }
 
-// RFC 6238 code (SHA-1, 6 digits, 30 s step) computed independently of the
-// production module so the suites do not rely on it to verify itself.
-export function totpAt(at: Date, secret: string = TOTP_SECRET): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at.getTime() / 30000)));
-  const h = createHmac("sha1", b32(secret)).update(counter).digest();
-  const o = (h[19] ?? 0) & 0xf;
-  const n =
-    (((h[o] ?? 0) & 0x7f) << 24) |
-    (((h[o + 1] ?? 0) & 0xff) << 16) |
-    (((h[o + 2] ?? 0) & 0xff) << 8) |
-    ((h[o + 3] ?? 0) & 0xff);
-  return String(n % 1_000_000).padStart(6, "0");
+export async function readLocalUserItem(
+  email: string,
+): Promise<Record<string, unknown> | undefined> {
+  const out = await testDoc().send(
+    new GetCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: localUserPk(email), SK: META_SK },
+    }),
+  );
+  return out.Item;
 }
-
-// The KMS envelope boundary (`@/lib/auth/secret-envelope`) is mocked with this
-// reversible fake: ciphertext never contains the plaintext.
-export const fakeEnvelope = {
-  encryptSecret: async (plain: string): Promise<string> =>
-    `ct:${Buffer.from([...plain].reverse().join("")).toString("base64")}`,
-  decryptSecret: async (cipher: string): Promise<string> =>
-    [...Buffer.from(cipher.slice(3), "base64").toString()].reverse().join(""),
-};

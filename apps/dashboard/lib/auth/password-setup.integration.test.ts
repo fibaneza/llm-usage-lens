@@ -2,9 +2,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   GOOD_PASSWORD,
-  TOTP_SECRET,
-  fakeEnvelope,
-  totpAt,
+  LEGACY_TOTP_CIPHER,
+  readLocalUserItem,
 } from "@/test/support/password-test-support";
 import {
   NOW,
@@ -28,20 +27,16 @@ import { clearTable, ensureTestTable } from "@/test/support/test-support";
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
-vi.mock("@/lib/auth/secret-envelope", () => fakeEnvelope);
 
 import { completePasswordSetup } from "@/lib/auth/password-setup";
 import { authorizePasswordUser } from "@/lib/auth/password-credentials";
-import { isTotpRequired } from "@/lib/auth/totp-user";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Password users" (Setup
-// D22, Passwords, TOTP D23), threat T24, T27.
-// Assumed API: completePasswordSetup({ token, password, totp?: { secret, code } },
+// D22, Passwords), D38 (authenticator codes removed), threat T24.
+// Assumed API: completePasswordSetup({ token, password },
 //   { now?: () => Date }) -> { ok: true; identity: { oid; tid: "local"; email; authMethod: "password" } }
-//   | { ok: false; code: "INVALID_LINK" | "WEAK_PASSWORD" | "TOTP_REQUIRED" | "TOTP_INVALID" }
-//   isTotpRequired(oid) -> boolean (any global role other than internal-viewer, or any admin scope).
-// A failed attempt (weak password, TOTP) does not consume the token. Setup
-// enrolment confirms the code at `now`, so that step is spent (replay, T27).
+//   | { ok: false; code: "INVALID_LINK" | "WEAK_PASSWORD" }
+// A failed attempt (weak password) does not consume the token.
 // Argon2id runs at the master user's parameters, hence the timeouts.
 const ctx = ctxAt();
 const deps = { now: () => NOW };
@@ -234,101 +229,90 @@ describe("completePasswordSetup", { timeout: 30_000 }, () => {
   });
 });
 
-describe("TOTP at setup (D23, T27)", { timeout: 30_000 }, () => {
-  it("is not required without roles or scopes, nor for the default viewer (no grant needed)", async () => {
-    const { user, setupToken } = await newUser();
-    expect(await isTotpRequired(user.oid)).toBe(false);
-    expect(await isTotpRequired(user.oid)).toBe(false);
-    expect(
-      (
+// Access Control D38 / T-AU2: setup asks for a password only, whatever the role.
+describe(
+  "no authenticator code at setup (D38, T-AU2)",
+  { timeout: 30_000 },
+  () => {
+    it("completes with the password alone for an internal-admin grant", async () => {
+      const { user, setupToken } = await newUser();
+      ok(
+        await grantRole(
+          { oid: user.oid, role: "internal-admin", reason: "r" },
+          ctx,
+        ),
+      );
+      expect(
         await completePasswordSetup(
           { token: setupToken, password: GOOD_PASSWORD },
           deps,
-        )
-      ).ok,
-    ).toBe(true);
-  });
-
-  it.each(["internal-admin", "internal-org-admin"] as const)(
-    "is required for a %s grant",
-    async (role) => {
-      const { user } = await newUser();
-      ok(await grantRole({ oid: user.oid, role, reason: "r" }, ctx));
-      expect(await isTotpRequired(user.oid)).toBe(true);
-    },
-  );
-
-  it("is required for any admin scope", async () => {
-    const { user } = await newUser();
-    ok(
-      await grantAdminScope(
-        { oid: user.oid, scopeType: "team", scopeId: "t1" },
-        ctx,
-      ),
-    );
-    expect(await isTotpRequired(user.oid)).toBe(true);
-  });
-
-  it("refuses setup without enrolment, without consuming the token", async () => {
-    const { user, setupToken } = await newUser();
-    ok(
-      await grantRole(
-        { oid: user.oid, role: "internal-admin", reason: "r" },
-        ctx,
-      ),
-    );
-    expect(
-      await completePasswordSetup(
-        { token: setupToken, password: GOOD_PASSWORD },
-        deps,
-      ),
-    ).toEqual({
-      ok: false,
-      code: "TOTP_REQUIRED",
+        ),
+      ).toMatchObject({ ok: true, identity: { oid: user.oid } });
     });
-    expect(
-      await completePasswordSetup(
+
+    it("completes with the password alone for an internal-org-admin grant and for an admin scope", async () => {
+      const a = await newUser();
+      ok(
+        await grantRole(
+          { oid: a.user.oid, role: "internal-org-admin", reason: "r" },
+          ctx,
+        ),
+      );
+      expect(
+        (
+          await completePasswordSetup(
+            { token: a.setupToken, password: GOOD_PASSWORD },
+            deps,
+          )
+        ).ok,
+      ).toBe(true);
+      const b = ok(
+        await createPasswordUser(
+          { email: "bob@example.com", displayName: "Bob" },
+          ctx,
+        ),
+      );
+      ok(
+        await grantAdminScope(
+          { oid: b.user.oid, scopeType: "team", scopeId: "t1" },
+          ctx,
+        ),
+      );
+      expect(
+        (
+          await completePasswordSetup(
+            { token: b.setupToken, password: GOOD_PASSWORD },
+            deps,
+          )
+        ).ok,
+      ).toBe(true);
+    });
+
+    it("never returns TOTP_REQUIRED or TOTP_INVALID, even for a posted totp input, and writes no secret", async () => {
+      const { user, setupToken } = await newUser();
+      ok(
+        await grantRole(
+          { oid: user.oid, role: "internal-admin", reason: "r" },
+          ctx,
+        ),
+      );
+      const result = await completePasswordSetup(
         {
           token: setupToken,
           password: GOOD_PASSWORD,
-          totp: { secret: TOTP_SECRET, code: "000000" },
-        },
+          totp: { secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", code: "000000" },
+        } as never,
         deps,
-      ),
-    ).toEqual({ ok: false, code: "TOTP_INVALID" });
-    const done = await completePasswordSetup(
-      {
-        token: setupToken,
-        password: GOOD_PASSWORD,
-        totp: { secret: TOTP_SECRET, code: totpAt(NOW) },
-      },
-      deps,
-    );
-    expect(done.ok).toBe(true);
-  });
-
-  it("stores the secret as ciphertext only, never the base32 value", async () => {
-    const { user, setupToken } = await newUser();
-    ok(
-      await grantRole(
-        { oid: user.oid, role: "internal-admin", reason: "r" },
-        ctx,
-      ),
-    );
-    await completePasswordSetup(
-      {
-        token: setupToken,
-        password: GOOD_PASSWORD,
-        totp: { secret: TOTP_SECRET, code: totpAt(NOW) },
-      },
-      deps,
-    );
-    const dump = await dumpTable();
-    expect(dump).not.toContain(TOTP_SECRET);
-    expect(dump).toContain("ct:");
-    expect(JSON.stringify(await getPasswordUser(EMAIL))).not.toContain("ct:");
-  });
-});
+      );
+      expect(result.ok).toBe(true);
+      const item = await readLocalUserItem(EMAIL);
+      expect(item).not.toHaveProperty("totpCipher");
+      expect(item).not.toHaveProperty("totpLastStep");
+      expect(await dumpTable()).not.toContain("GEZDGNBVGY3TQOJQ");
+      expect(await dumpTable()).not.toContain(LEGACY_TOTP_CIPHER);
+    });
+  },
+);
 
 async function newUser2(): Promise<string> {
   const { setupToken } = ok(

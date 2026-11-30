@@ -4,7 +4,7 @@
 
 | Concern | Mechanism | Where it lives |
 |---|---|---|
-| Dashboard login (who the user is) | Auth.js v5 + Microsoft Entra ID; the break-glass master user (Argon2id hash in SSM, TOTP in `prod`); dev-only local login outside production and only without Entra; fail closed | `apps/dashboard/auth.ts` |
+| Dashboard login (who the user is) | Auth.js v5 + Microsoft Entra ID; the break-glass master user (Argon2id hash in SSM; no authenticator code since 2026-11-27, Access Control D38); dev-only local login outside production and only without Entra; fail closed | `apps/dashboard/auth.ts` |
 | AWS access (how the server reads DynamoDB / collector reads AWS) | AWS SDK default credential chain | Process environment (SSO + `AWS_PROFILE`) |
 
 ## Rules

@@ -16,27 +16,21 @@ import { mutateApi } from "@/lib/query/fetch-api";
 
 // Source: docs/specs/2026-11-10-access-control.md (D30)
 // - "Password users" (Passwords: 12-128 characters, no composition rules,
-// common list; TOTP D23), "API routes (additions)" (POST /api/account/password:
-// current password and, when enrolled, the TOTP code). Any refusal shows one
-// generic message that never echoes the server, so it cannot confirm which
-// factor was wrong.
+// common list), "API routes (additions)" (POST /api/account/password:
+// current password; D38: no authenticator code). Any refusal shows one
+// generic message that never echoes the server.
 const POLICY_MESSAGES = {
   "too-short": "Password must be at least 12 characters.",
   "too-long": "Password must be at most 128 characters.",
   common: "That password is too common. Choose another.",
 } as const;
 const REFUSED =
-  "Could not change the password. Check your current password and code, then try again.";
+  "Could not change the password. Check your current password, then try again.";
 
-export function ChangePasswordForm({
-  totpEnrolled,
-}: {
-  totpEnrolled: boolean;
-}) {
+export function ChangePasswordForm() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [pending, setPending] = useState(false);
@@ -47,9 +41,6 @@ export function ChangePasswordForm({
     const verdict = checkPassword(next);
     if (verdict !== "ok") return POLICY_MESSAGES[verdict];
     if (next !== confirm) return "The passwords do not match.";
-    if (totpEnrolled && !/^\d{6}$/.test(code.trim())) {
-      return "Enter the 6-digit code from your authenticator app.";
-    }
     return null;
   }
 
@@ -76,14 +67,12 @@ export function ChangePasswordForm({
         {
           currentPassword: current,
           newPassword: next,
-          ...(totpEnrolled ? { totp: code.trim() } : {}),
         },
         IgnoredSchema,
       );
       setCurrent("");
       setNext("");
       setConfirm("");
-      setCode("");
       setChanged(true);
     } catch {
       setError(REFUSED);
@@ -133,19 +122,6 @@ export function ChangePasswordForm({
           />
         )}
       </FormField>
-      {totpEnrolled ? (
-        <FormField label="Authenticator code">
-          {(props) => (
-            <Input
-              {...props}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => edit(setCode, e.target.value)}
-            />
-          )}
-        </FormField>
-      ) : null}
       {error ? <FormError>{error}</FormError> : null}
       {changed ? <FormStatus>Password changed.</FormStatus> : null}
       <div>

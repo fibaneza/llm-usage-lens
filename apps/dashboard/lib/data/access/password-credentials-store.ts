@@ -1,19 +1,18 @@
 import "server-only";
 
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
 import { getDocumentClient, getTableName } from "@/lib/dynamodb";
 
-import { OWNER_SK, identPk, setupLinkPk } from "./keys";
+import { OWNER_SK, setupLinkPk } from "./keys";
 import { userKey } from "./password-users";
 import type { AccessResult, AuditContext } from "./result";
 import { commitAudited, getItem } from "./store";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Password users" (Setup
-// D22, Passwords, TOTP D23, Sign-in lockout), threats T23, T24, T27. The only
-// module that reads or writes a password hash, a TOTP secret ciphertext or a
-// setup-token hash; lib/auth calls these and never sees a key or an item.
+// D22, Passwords, Sign-in lockout; no authenticator code, D38), threats T23, T24.
+// The only module that reads or writes a password hash or a setup-token hash; lib/auth calls these and never sees a key or an item.
 const LOCK_AFTER_FAILURES = 5;
 const LOCK_MS = 15 * 60_000;
 
@@ -23,8 +22,6 @@ export type PasswordCredential = {
   displayName: string;
   status: "enabled" | "disabled" | "sso-bound";
   passwordHash?: string;
-  totpCipher?: string;
-  totpLastStep?: number;
   // Spec - Password users, Credential version (D29): absent reads as 0.
   credentialVersion: number;
   selfChangeSignedInAt?: number;
@@ -35,17 +32,12 @@ const str = (v: unknown): string | undefined =>
 
 function toCredential(item: Record<string, unknown>): PasswordCredential {
   const passwordHash = str(item.passwordHash);
-  const totpCipher = str(item.totpCipher);
   return {
     email: String(item.email),
     oid: String(item.oid),
     displayName: String(item.displayName),
     status: item.status as PasswordCredential["status"],
     ...(passwordHash ? { passwordHash } : {}),
-    ...(totpCipher ? { totpCipher } : {}),
-    ...(typeof item.totpLastStep === "number"
-      ? { totpLastStep: item.totpLastStep }
-      : {}),
     credentialVersion:
       typeof item.credentialVersion === "number" ? item.credentialVersion : 0,
     ...(typeof item.selfChangeSignedInAt === "number"
@@ -84,7 +76,6 @@ export async function completePasswordSetupWrite(
     email: string;
     tokenHash: string;
     passwordHash: string;
-    totp?: { cipher: string; step: number };
   },
   ctx: AuditContext,
 ): Promise<AccessResult<void>> {
@@ -94,9 +85,7 @@ export async function completePasswordSetupWrite(
         Update: {
           TableName: getTableName(),
           Key: userKey(input.email),
-          UpdateExpression: `SET passwordHash = :p, updatedAt = :now${
-            input.totp ? ", totpCipher = :c, totpLastStep = :s" : ""
-          }, failedAttempts = :zero ADD version :one, credentialVersion :one REMOVE setupTokenHash, setupExpiresAt, lockedUntil, selfChangeSignedInAt`,
+          UpdateExpression: `SET passwordHash = :p, updatedAt = :now, failedAttempts = :zero ADD version :one, credentialVersion :one REMOVE setupTokenHash, setupExpiresAt, lockedUntil, selfChangeSignedInAt, totpCipher, totpLastStep`,
           ConditionExpression: "setupTokenHash = :h",
           ExpressionAttributeValues: {
             ":p": input.passwordHash,
@@ -104,9 +93,6 @@ export async function completePasswordSetupWrite(
             ":now": ctx.now.toISOString(),
             ":zero": 0,
             ":one": 1,
-            ...(input.totp
-              ? { ":c": input.totp.cipher, ":s": input.totp.step }
-              : {}),
           },
         },
       },
@@ -144,7 +130,7 @@ export async function changePasswordWrite(
             input.signedInAt !== undefined
               ? ", selfChangeSignedInAt = :sia"
               : ""
-          } ADD version :one, credentialVersion :one REMOVE lockedUntil${
+          } ADD version :one, credentialVersion :one REMOVE lockedUntil, totpCipher, totpLastStep${
             input.signedInAt === undefined ? ", selfChangeSignedInAt" : ""
           }`,
           ConditionExpression:
@@ -166,47 +152,6 @@ export async function changePasswordWrite(
     audit: {
       action: "localuser.update",
       target: { type: "identity", id: ctx.actor },
-    },
-    ctx,
-  });
-  return result.ok ? { ok: true, value: undefined } : result;
-}
-
-// Spec - Password users, TOTP D23: an admin reset clears the enrolment so the
-// user re-enrols at the next sign-in; the password hash is kept.
-export async function resetPasswordUserTotp(
-  emailInput: string,
-  ctx: AuditContext,
-): Promise<AccessResult<void>> {
-  const email = emailInput.toLowerCase();
-  const key = userKey(email);
-  const item = await getItem(key.PK, key.SK);
-  if (!item) return { ok: false, code: "NOT_FOUND" };
-  if (item.status === "sso-bound") return { ok: false, code: "CONFLICT" };
-  const version = Number(item.version);
-  const result = await commitAudited({
-    items: [
-      {
-        Update: {
-          TableName: getTableName(),
-          Key: key,
-          UpdateExpression:
-            "SET version = :next, updatedAt = :now ADD credentialVersion :one REMOVE totpCipher, totpLastStep, selfChangeSignedInAt",
-          ConditionExpression: "version = :v",
-          ExpressionAttributeValues: {
-            ":v": version,
-            ":next": version + 1,
-            ":now": ctx.now.toISOString(),
-            ":one": 1,
-          },
-        },
-      },
-    ],
-    audit: {
-      action: "localuser.update",
-      target: { type: "identity", id: String(item.oid) },
-      before: { version },
-      after: { version: version + 1 },
     },
     ctx,
   });
@@ -276,61 +221,12 @@ export async function resetPasswordFailures(email: string): Promise<void> {
     new UpdateCommand({
       TableName: getTableName(),
       Key: userKey(email),
-      UpdateExpression: "SET failedAttempts = :zero REMOVE lockedUntil",
+      // D38: a stored authenticator secret and last step are deleted at the
+      // next successful sign-in (REMOVE of an absent attribute is a no-op).
+      UpdateExpression:
+        "SET failedAttempts = :zero REMOVE lockedUntil, totpCipher, totpLastStep",
       ConditionExpression: "attribute_exists(PK)",
       ExpressionAttributeValues: { ":zero": 0 },
     }),
   );
-}
-
-// T27: a time step is accepted once; false means it was already used.
-export async function claimTotpStep(
-  email: string,
-  step: number,
-): Promise<boolean> {
-  try {
-    await getDocumentClient().send(
-      new UpdateCommand({
-        TableName: getTableName(),
-        Key: userKey(email),
-        UpdateExpression: "SET totpLastStep = :s",
-        ConditionExpression:
-          "attribute_exists(PK) AND (attribute_not_exists(totpLastStep) OR totpLastStep < :s)",
-        ExpressionAttributeValues: { ":s": step },
-      }),
-    );
-    return true;
-  } catch (error) {
-    if (error instanceof ConditionalCheckFailedException) return false;
-    throw error;
-  }
-}
-
-// What the TOTP requirement (D23) needs: the identity's in-app role grants and
-// whether it holds any admin scope. The decision itself lives in lib/auth.
-export async function getAccessSummary(
-  oid: string,
-): Promise<{ roles: string[]; hasAdminScope: boolean }> {
-  const roles: string[] = [];
-  let hasAdminScope = false;
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const page = await getDocumentClient().send(
-      new QueryCommand({
-        TableName: getTableName(),
-        KeyConditionExpression: "PK = :pk",
-        ExpressionAttributeValues: { ":pk": identPk(oid) },
-        ProjectionExpression: "SK",
-        ExclusiveStartKey: startKey,
-      }),
-    );
-    for (const item of page.Items ?? []) {
-      const sk = String(item.SK);
-      if (sk.startsWith("ROLEGRANT#"))
-        roles.push(sk.slice("ROLEGRANT#".length));
-      if (sk.startsWith("ADMINSCOPE#")) hasAdminScope = true;
-    }
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
-  return { roles, hasAdminScope };
 }

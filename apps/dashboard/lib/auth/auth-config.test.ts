@@ -296,10 +296,9 @@ describe("resolveSignInProviders", () => {
 describe("access mode and sign-in rules (Access Control spec - Environment, Sign-in methods; T7, T21)", () => {
   // Source: docs/specs/2026-11-10-access-control.md — Environment; Sign-in
   // methods; Threat model T7 (no dev login beside Entra) and T21 (APP_ENV
-  // required; open never in prod; prod needs Entra and TOTP for the master
-  // user). Contract R1 decisions 6-8. AuthEnvInput gains `appEnv`,
-  // `masterUsername`, `masterPasswordHash`, `masterTotpSecret`; the result gains
-  // `master: boolean`.
+  // required; open never in prod; prod needs Entra or the master user, D38: no
+  // authenticator code). Contract R1 decisions 6-8. AuthEnvInput gains `appEnv`,
+  // `masterUsername`, `masterPasswordHash`; the result gains `master: boolean`.
   const ENTRA = {
     entraId: "client-id",
     entraSecret: "client-secret",
@@ -355,7 +354,6 @@ describe("access mode and sign-in rules (Access Control spec - Environment, Sign
         appEnv: "prod",
         nodeEnv: "development",
         ...MASTER,
-        masterTotpSecret: "JBSWY3DPEHPK3PXP",
         devLogin: "true",
       };
       expect(() => resolve(prodWithMaster)).toThrow(AuthConfigError);
@@ -371,37 +369,24 @@ describe("access mode and sign-in rules (Access Control spec - Environment, Sign
       ).toThrow(AuthConfigError);
     });
 
-    // Access Control spec — Pre-SSO mode (D19): prod without Entra is valid
-    // only with the master user and TOTP.
-    it("T21: APP_ENV=prod without Entra needs the master user with TOTP", () => {
+    // Access Control spec — Pre-SSO mode (D19), D38 / T-AU4: prod without Entra
+    // is valid only with the master user (user name and hash); no code.
+    it("T21: APP_ENV=prod without Entra needs the master user (user name and hash), with no authenticator secret", () => {
       expect(
         resolve({
           appEnv: "prod",
           nodeEnv: "production",
           ...MASTER,
-          masterTotpSecret: "JBSWY3DPEHPK3PXP",
         }),
       ).toMatchObject({ entra: false, master: true, devLogin: false });
       expect(() => resolve({ appEnv: "prod", nodeEnv: "production" })).toThrow(
         AuthConfigError,
       );
-      expect(() =>
-        resolve({ appEnv: "prod", nodeEnv: "production", ...MASTER }),
-      ).toThrow(AuthConfigError);
     });
 
-    it("T21: prod with the master user requires a TOTP secret", () => {
-      expect(() =>
-        resolve({ appEnv: "prod", nodeEnv: "production", ...ENTRA, ...MASTER }),
-      ).toThrow(/AUTH_MASTER_TOTP_SECRET/);
+    it("T21: prod with Entra and the master user needs no authenticator secret (D38)", () => {
       expect(
-        resolve({
-          appEnv: "prod",
-          nodeEnv: "production",
-          ...ENTRA,
-          ...MASTER,
-          masterTotpSecret: "JBSWY3DPEHPK3PXP",
-        }),
+        resolve({ appEnv: "prod", nodeEnv: "production", ...ENTRA, ...MASTER }),
       ).toMatchObject({ entra: true, master: true, devLogin: false });
     });
 

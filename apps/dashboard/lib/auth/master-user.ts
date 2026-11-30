@@ -7,12 +7,11 @@ import { z } from "zod";
 import type { IdentityRecord } from "@llm-usage-lens/shared";
 
 import { MASTER_OID_PREFIX } from "@/lib/auth/master-oid";
-import { verifyTotp } from "@/lib/auth/totp";
 import { recordSecurityEvent } from "@/lib/auth/security-events";
 import type { SecurityEvent } from "@/lib/auth/security-events";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Sign-in methods" (master
-// user), "Threat model" T1, T20. Every failure is a generic null; one security
+// user), "Threat model" T1, T20; no authenticator code (D38). Every failure is a generic null; one security
 // event per attempt, id-only (Rule 50.6).
 
 export { MASTER_OID_PREFIX };
@@ -21,7 +20,6 @@ export const MASTER_USER_PROVIDER_ID = "master-user";
 export type MasterUserConfig = {
   username: string;
   passwordHash: string;
-  totpSecret?: string;
 };
 
 export type SignedInIdentity = {
@@ -49,7 +47,6 @@ export type MasterUserDeps = {
 const CredentialsSchema = z.object({
   username: z.string().min(1).max(128),
   password: z.string().min(1).max(256),
-  totp: z.string().max(16).optional(),
 });
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -103,7 +100,7 @@ export async function authorizeMasterUser(
     await emitFailure("auth.master.failure");
     return null;
   }
-  const { username, password, totp } = parsed.data;
+  const { username, password } = parsed.data;
 
   const reservation = await d.lockout.reserve(oid, d.now());
   if (!reservation.allowed) {
@@ -133,11 +130,8 @@ export async function authorizeMasterUser(
       );
     passwordOk = false;
   }
-  const totpOk = config.totpSecret
-    ? verifyTotp(config.totpSecret, totp ?? "", d.now())
-    : true;
 
-  if (!(userOk && passwordOk && totpOk)) {
+  if (!(userOk && passwordOk)) {
     await emitFailure(
       reservation.lockedNow ? "auth.master.lockout" : "auth.master.failure",
     );

@@ -67,7 +67,6 @@ export const enabledSignInProviders = isBuildPhase
       devLogin: env.AUTH_DEV_LOGIN,
       masterUsername: env.AUTH_MASTER_USERNAME,
       masterPasswordHash: env.AUTH_MASTER_PASSWORD_HASH,
-      masterTotpSecret: env.AUTH_MASTER_TOTP_SECRET,
     });
 
 // Fail closed: anything but an explicit dev keeps the legacy Admin alias off.
@@ -206,15 +205,12 @@ if (
   const config = {
     username: env.AUTH_MASTER_USERNAME,
     passwordHash: env.AUTH_MASTER_PASSWORD_HASH,
-    ...(env.AUTH_MASTER_TOTP_SECRET
-      ? { totpSecret: env.AUTH_MASTER_TOTP_SECRET }
-      : {}),
   };
   providers.push(
     Credentials({
       id: MASTER_USER_PROVIDER_ID,
       name: "Master user",
-      credentials: { username: {}, password: {}, totp: {} },
+      credentials: { username: {}, password: {} },
       authorize: async (credentials) => {
         const identity = await authorizeMasterUser(credentials, config);
         return identity ? { id: identity.oid, ...identity } : null;
@@ -525,7 +521,6 @@ export async function signInWithMasterUser(formData: FormData) {
   await signIn(MASTER_USER_PROVIDER_ID, {
     username: formData.get("username"),
     password: formData.get("password"),
-    totp: formData.get("totp"),
     redirectTo: "/dashboard",
   });
 }
@@ -533,7 +528,7 @@ export async function signInWithMasterUser(formData: FormData) {
 // Source: docs/specs/2026-11-10-access-control.md - "Password users" (Setup
 // D22). The token travels in the URL fragment, so the page reaches the server
 // only through these two actions. Read-only: shows whose account the link is
-// for and whether TOTP enrolment is mandatory; null is the one generic answer.
+// for; null is the one generic answer.
 export async function previewPasswordSetupLink(token: string) {
   "use server";
   if (typeof token !== "string") return null;
@@ -554,8 +549,6 @@ export async function signInWithPasswordSetup(
     await signIn(PASSWORD_SETUP_PROVIDER_ID, {
       token: text("token"),
       password: text("password"),
-      totpSecret: text("totpSecret"),
-      totpCode: text("totpCode"),
       redirectTo: "/dashboard",
     });
   } catch (error) {
@@ -574,23 +567,20 @@ export async function signInWithPasswordSetup(
 const PasswordSignInSchema = z.object({
   email: z.string().max(256).catch(""),
   password: z.string().max(256).catch(""),
-  totp: z.string().max(256).catch(""),
 });
 
 export async function signInWithPassword(
   formData: FormData,
 ): Promise<{ ok: false } | void> {
   "use server";
-  const { email, password, totp } = PasswordSignInSchema.parse({
+  const { email, password } = PasswordSignInSchema.parse({
     email: formData.get("email"),
     password: formData.get("password"),
-    totp: formData.get("totp"),
   });
   try {
     await signIn(PASSWORD_PROVIDER_ID, {
       email,
       password,
-      totp,
       redirectTo: "/dashboard",
     });
   } catch (error) {

@@ -20,7 +20,7 @@ import type { AccessViewer, StepUpActions } from "./types";
 // internal-admin grant cannot be revoked: 409), "Recent authentication" (D28:
 // the write answers 403 REAUTH_REQUIRED without a sign-in in the last 15
 // minutes; UI: 'Confirm it's you' with the control for session.user.authMethod
-// - a button for Entra, password and TOTP fields otherwise; it never replays
+// - a button for Entra, a password field otherwise; it never replays
 // the write; the unsent draft (target, role, reason; no secrets) is never in
 // the URL; a second REAUTH_REQUIRED straight after a step-up shows 'Your
 // sign-in could not be confirmed as recent' instead of another step-up; a
@@ -39,8 +39,8 @@ import type { AccessViewer, StepUpActions } from "./types";
 //   "Reason" textarea; submit "Grant".
 // - Step-up dialog (accessible name "Confirm it's you"): Entra -> button
 //   "Confirm with Microsoft" calling stepUp.entra(); password / master ->
-//   fields "Password" and "Authenticator code" and button "Confirm" calling
-//   stepUp.credentials(formData with `password`, `totp`; never an email or
+//   field "Password" (no authenticator code, D38) and button "Confirm" calling
+//   stepUp.credentials(formData with `password`; never an email or
 //   username - the server takes the identifier from the session).
 afterEach(() => {
   vi.restoreAllMocks();
@@ -388,7 +388,7 @@ describe("RoleGrantsSection - re-authentication (D28)", () => {
   });
 
   it.each(["password", "master"] as const)(
-    "a %s session re-enters password and authenticator code, sent without any identifier",
+    "a %s session re-enters the password only (D38), sent without any identifier",
     async (method) => {
       const user = userEvent.setup();
       const stepUp = stepUpMocks();
@@ -404,18 +404,14 @@ describe("RoleGrantsSection - re-authentication (D28)", () => {
       expect(password).toHaveAttribute("type", "password");
       expect(password).toHaveAttribute("autocomplete", "current-password");
       expect(
-        within(confirm).getByLabelText("Authenticator code"),
-      ).toHaveAttribute("autocomplete", "one-time-code");
+        within(confirm).queryByLabelText(/authenticator|one-time|totp/i),
+      ).toBeNull();
       expect(
         within(confirm).queryByRole("button", {
           name: "Confirm with Microsoft",
         }),
       ).toBeNull();
       await user.type(password, "correct horse battery staple");
-      await user.type(
-        within(confirm).getByLabelText("Authenticator code"),
-        "123456",
-      );
       await user.click(
         within(confirm).getByRole("button", { name: "Confirm" }),
       );
@@ -424,7 +420,7 @@ describe("RoleGrantsSection - re-authentication (D28)", () => {
       );
       const form = stepUp.credentials.mock.calls[0]?.[0];
       expect(form?.get("password")).toBe("correct horse battery staple");
-      expect(form?.get("totp")).toBe("123456");
+      expect(form?.has("totp")).toBe(false);
       expect(form?.has("email")).toBe(false);
       expect(form?.has("username")).toBe(false);
       expect(stepUp.entra).not.toHaveBeenCalled();
@@ -496,15 +492,10 @@ describe("RoleGrantsSection - re-authentication (D28)", () => {
       within(confirm).getByLabelText("Password"),
       "s3cret-passphrase-value",
     );
-    await user.type(
-      within(confirm).getByLabelText("Authenticator code"),
-      "654321",
-    );
     await user.click(within(confirm).getByRole("button", { name: "Confirm" }));
     expect(window.location.href).toBe(before);
     const stored = dump(sessionStorage) + dump(localStorage);
     expect(stored).not.toContain("s3cret-passphrase-value");
-    expect(stored).not.toContain("654321");
   });
 
   it("Escape closes the step-up dialog without running the step-up", async () => {

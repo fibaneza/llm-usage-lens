@@ -65,11 +65,17 @@ describe("StepUpDialog by sign-in method (B3)", () => {
   });
 
   it.each(["password", "master"] as const)(
-    "a %s session keeps the password and authenticator code form",
+    "T-AU5 / D38: a %s session sees the password field only, no authenticator code",
     (method) => {
       renderDialog(method);
       expect(screen.getByLabelText("Password")).toBeInTheDocument();
-      expect(screen.getByLabelText("Authenticator code")).toBeInTheDocument();
+      expect(screen.getByLabelText("Password")).toHaveAttribute(
+        "autocomplete",
+        "current-password",
+      );
+      expect(
+        screen.queryByLabelText(/authenticator|one-time|totp/i),
+      ).toBeNull();
       expect(
         screen.queryByRole("button", { name: "Confirm with dev login" }),
       ).not.toBeInTheDocument();

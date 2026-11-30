@@ -15,9 +15,8 @@ import { hashPassword } from "@/lib/auth/password-hash";
 import {
   GOOD_PASSWORD,
   OTHER_PASSWORD,
-  TOTP_SECRET,
-  fakeEnvelope,
-  totpAt,
+  readLocalUserItem,
+  seedLegacyTotp,
 } from "@/test/support/password-test-support";
 import {
   NOW,
@@ -56,35 +55,32 @@ import { POST } from "../account/password/route";
 // Source: docs/specs/2026-11-10-access-control.md - "Password users"
 // (Passwords: Argon2id hash only, 12-128 characters, no composition rules,
 // rejected when in the bundled common-password list; "A signed-in password
-// user may change their own password with the current one (and TOTP when
-// enrolled)"; TOTP D23: last used step stored, a reused code refused; Sign-in:
+// user may change their own password with the current one"; D38: no
+// authenticator code, a stored secret is removed in the change; Sign-in:
 // per-user lockout 5 failures -> 15 minutes shared with sign-in, generic
 // errors; SSO reference and binding: a bound user is refused the password),
 // "API routes (additions)" (POST /api/account/password: the signed-in password
-// user, own password, current password and TOTP required), "Enforcement" items
+// user, own password, current password required), "Enforcement" items
 // 2, 4 and 6 (401, then 403 before parsing, then the same-origin 403, then Zod
 // 400; every response private, no-store; write body must be application/json),
 // "Audit log" (own password change is audited; any other rejection writes no
 // record), "Error-code registry" (WEAK_PASSWORD 400, SSO_BOUND 409), threats
-// T23 (generic errors), T27 (TOTP replay).
+// T23 (generic errors).
 //
 // Decisions this suite fixes where the spec is silent (see the report):
-//  - Body { currentPassword, newPassword, totp? }. Success is 200 { data: {} }
+//  - Body { currentPassword, newPassword }; a `totp` key is stripped (D38). Success is 200 { data: {} }
 //    (any object without secrets).
 //  - The user is identified from the session (`authMethod: "password"` plus its
 //    email/oid), never from the body.
-//  - A wrong or missing current password, a wrong, missing, replayed TOTP
-//    code, a locked, disabled or deleted user: one identical 403 FORBIDDEN
+//  - A wrong or missing current password, a locked, disabled or deleted user: one identical 403 FORBIDDEN
 //    body (the session stays valid, so not 401), counted toward lockout.
 //  - The new password is checked against the policy before any credential is
-//    verified, so a weak password neither counts as a failed attempt nor spends
-//    the TOTP time step.
+//    verified, so a weak password does not count as a failed attempt.
 //  - Success audits exactly one `localuser.update` (the action setup uses),
 //    actor = the user's oid, with no secrets. The current session is not
 //    touched (stateless JWT; no Set-Cookie); other sessions are not revoked.
-//  - TOTP is demanded when the user has enrolled, or is required to (D23) and
-//    has not; otherwise the current password alone suffices.
-// Only `@/auth` and the KMS envelope boundary are mocked.
+//  - The current password alone suffices, for every role (D38).
+// Only `@/auth` is mocked.
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/env", () => ({
   env: new Proxy({}, { get: (_t, key) => process.env[String(key)] }),
@@ -93,9 +89,6 @@ vi.mock("next/cache", async () => {
   const mod = await import("@/test/fakes/next-cache-fake");
   return mod.passThroughNextCache;
 });
-vi.mock("@/lib/auth/secret-envelope", () =>
-  import("@/test/support/password-test-support").then((m) => m.fakeEnvelope),
-);
 
 const PATH = "/api/account/password";
 const EMAIL = "alice@example.com";
@@ -106,7 +99,6 @@ const SECRET_WORDS =
 let seq = 0;
 const seedCtx = () =>
   ctxAt(new Date("2020-01-01T00:00:00.000Z"), `seed-${++seq}`);
-const step = (at: Date) => Math.floor(at.getTime() / 30_000);
 
 type Seeded = { oid: string; email: string };
 
@@ -115,9 +107,9 @@ type Seeded = { oid: string; email: string };
 let goodPasswordHash: string;
 
 // A user who finished setup: a real Argon2id hash for GOOD_PASSWORD and, when
-// asked, an enrolled TOTP secret whose last used step is long past.
+// asked, the legacy authenticator attributes an old enrolment left (D38).
 async function seedUser(
-  options: { email?: string; totp?: boolean } = {},
+  options: { email?: string; legacyTotp?: boolean } = {},
 ): Promise<Seeded> {
   const email = options.email ?? EMAIL;
   const created = ok(
@@ -129,18 +121,11 @@ async function seedUser(
         email,
         tokenHash: sha256Hex(created.setupToken),
         passwordHash: goodPasswordHash,
-        ...(options.totp
-          ? {
-              totp: {
-                cipher: await fakeEnvelope.encryptSecret(TOTP_SECRET),
-                step: step(NOW) - 10,
-              },
-            }
-          : {}),
       },
       seedCtx(),
     ),
   );
+  if (options.legacyTotp) await seedLegacyTotp(email);
   return { oid: created.user.oid, email };
 }
 
@@ -347,7 +332,6 @@ describe("POST /api/account/password", { timeout: 60_000 }, () => {
       ["a missing currentPassword", { newPassword: NEW_PASSWORD }, undefined],
       ["a numeric newPassword", body({ newPassword: 123456789012 }), undefined],
       ["a numeric currentPassword", body({ currentPassword: 7 }), undefined],
-      ["a non-string totp", body({ totp: 123456 }), undefined],
       ["a content type other than application/json", body(), "text/plain"],
       ["no content type", body(), null],
     ] as const)(
@@ -466,16 +450,12 @@ describe("POST /api/account/password", { timeout: 60_000 }, () => {
       expect(await updateRecords()).toHaveLength(0);
     });
 
-    it("wrong password, wrong TOTP, missing TOTP, locked, disabled and deleted all answer with the identical body", async () => {
+    it("wrong password, locked, disabled and deleted all answer with the identical body", async () => {
       const bodies: { status: number; json: unknown }[] = [];
 
-      const alice = await seedUser({ totp: true });
+      const alice = await seedUser();
       signInAsPasswordUser(alice);
-      bodies.push(
-        await attempt({ currentPassword: OTHER_PASSWORD, totp: totpAt(NOW) }),
-      );
-      bodies.push(await attempt({ totp: "000000" }));
-      bodies.push(await attempt({}));
+      bodies.push(await attempt({ currentPassword: OTHER_PASSWORD }));
 
       const locked = await seedUser({ email: "locked@example.com" });
       signInAsPasswordUser(locked);
@@ -606,89 +586,12 @@ describe("POST /api/account/password", { timeout: 60_000 }, () => {
       signInAsPasswordUser(bob);
       await expectData(await change(body()));
     });
-
-    it("wrong TOTP codes count toward the lock too", async () => {
-      const alice = await seedUser({ totp: true });
-      signInAsPasswordUser(alice);
-      for (let i = 0; i < 5; i += 1) {
-        await expectError(
-          await change(body({ totp: "000000" })),
-          403,
-          "FORBIDDEN",
-        );
-      }
-      await expectError(
-        await change(body({ totp: totpAt(NOW) })),
-        403,
-        "FORBIDDEN",
-      );
-    });
   });
 
-  describe("TOTP", () => {
-    it("an enrolled user must send a valid code: none, wrong, or a malformed one is refused", async () => {
-      const alice = await seedUser({ totp: true });
-      signInAsPasswordUser(alice);
-      const before = await credentialOf();
-      for (const totp of [undefined, "000000", "12345", "abcdef"]) {
-        await expectError(
-          await change(body(totp === undefined ? {} : { totp })),
-          403,
-          "FORBIDDEN",
-        );
-      }
-      expect((await credentialOf()).passwordHash).toBe(before.passwordHash);
-    });
-
-    it("a valid code from the +-1 step window changes the password", async () => {
-      const alice = await seedUser({ totp: true });
-      signInAsPasswordUser(alice);
-      await expectData(
-        await change(body({ totp: totpAt(new Date(NOW.getTime() - 30_000)) })),
-      );
-      expect(
-        await authorizePasswordUser(
-          {
-            email: alice.email,
-            password: NEW_PASSWORD,
-            totp: totpAt(new Date(NOW.getTime() + 30_000)),
-          },
-          { now: () => NOW },
-        ),
-      ).not.toBeNull();
-    });
-
-    it("a code is accepted once: replaying it is refused with the generic error (T27)", async () => {
-      const alice = await seedUser({ totp: true });
-      signInAsPasswordUser(alice);
-      const code = totpAt(NOW);
-      await expectData(await change(body({ totp: code })));
-      await expectError(
-        await change(
-          body({
-            currentPassword: NEW_PASSWORD,
-            newPassword: OTHER_PASSWORD,
-            totp: code,
-          }),
-        ),
-        403,
-        "FORBIDDEN",
-      );
-      expect(
-        await authorizePasswordUser(
-          { email: alice.email, password: NEW_PASSWORD, totp: code },
-          { now: () => NOW },
-        ),
-      ).toBeNull();
-    });
-
-    it("a user without TOTP changes the password with the current password alone", async () => {
-      const alice = await seedUser();
-      signInAsPasswordUser(alice);
-      await expectData(await change(body()));
-    });
-
-    it("a user who now needs TOTP but has not enrolled is refused the generic error (no session before enrolment, D23)", async () => {
+  // Access Control D38 / T-AU3: the own password change asks for the current
+  // password alone, for every role.
+  describe("no authenticator code (D38)", () => {
+    it("an internal-admin session changes the password with the current password alone", async () => {
       const alice = await seedUser();
       ok(
         await grantRole(
@@ -697,29 +600,31 @@ describe("POST /api/account/password", { timeout: 60_000 }, () => {
         ),
       );
       signInAsPasswordUser(alice, { roles: ["internal-admin"] });
-      const before = await credentialOf();
-      await expectError(await change(body()), 403, "FORBIDDEN");
-      expect((await credentialOf()).passwordHash).toBe(before.passwordHash);
+      await expectData(await change(body()));
     });
 
-    it("a refused weak password leaves the code usable for the retry", async () => {
-      const alice = await seedUser({ totp: true });
-      signInAsPasswordUser(alice);
-      const code = totpAt(NOW);
-      await expectError(
-        await change(body({ newPassword: "short", totp: code })),
-        400,
-        "WEAK_PASSWORD",
-      );
-      await expectData(await change(body({ totp: code })));
-    });
+    it.each([
+      ["a numeric", 123456],
+      ["a string", "000000"],
+    ])(
+      "%s totp body key is stripped and ignored (200, not 400)",
+      async (_n, totp) => {
+        const alice = await seedUser();
+        signInAsPasswordUser(alice);
+        await expectData(await change(body({ totp })));
+      },
+    );
 
-    it("the stored secret stays ciphertext and the change never returns it", async () => {
-      const alice = await seedUser({ totp: true });
+    it("removes the stored secret and last step in the change, and never returns them", async () => {
+      const alice = await seedUser({ legacyTotp: true });
       signInAsPasswordUser(alice);
-      const res = await change(body({ totp: totpAt(NOW) }));
-      expect(await res.clone().text()).not.toContain(TOTP_SECRET);
-      expect((await credentialOf()).totpCipher).not.toContain(TOTP_SECRET);
+      expect(await readLocalUserItem(EMAIL)).toHaveProperty("totpCipher");
+      const res = await change(body());
+      expect(await res.clone().text()).not.toMatch(SECRET_WORDS);
+      await expectData(res);
+      const item = await readLocalUserItem(EMAIL);
+      expect(item).not.toHaveProperty("totpCipher");
+      expect(item).not.toHaveProperty("totpLastStep");
     });
   });
 
@@ -757,16 +662,15 @@ describe("POST /api/account/password", { timeout: 60_000 }, () => {
       ).toBeNull();
     });
 
-    it("re-hashes with Argon2id (a fresh salt), keeps the TOTP enrolment, bumps the version by one and stores no plaintext", async () => {
-      const alice = await seedUser({ totp: true });
+    it("re-hashes with Argon2id (a fresh salt), bumps the version by one and stores no plaintext", async () => {
+      const alice = await seedUser();
       signInAsPasswordUser(alice);
       const before = await credentialOf();
       const versionBefore = (await getPasswordUser(EMAIL))!.version;
-      await expectData(await change(body({ totp: totpAt(NOW) })));
+      await expectData(await change(body()));
       const after = await credentialOf();
       expect(after.passwordHash).toMatch(/^\$argon2id\$/);
       expect(after.passwordHash).not.toBe(before.passwordHash);
-      expect(after.totpCipher).toBe(before.totpCipher);
       expect((await getPasswordUser(EMAIL))!.version).toBe(versionBefore + 1);
       const dump = JSON.stringify(await nonAuditItems());
       expect(dump).not.toContain(NEW_PASSWORD);

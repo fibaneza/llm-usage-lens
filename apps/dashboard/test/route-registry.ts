@@ -16,11 +16,7 @@
 // is on the frozen list: the suite gives them only today's sweep parity
 // (401, 403 before parsing, Origin 403, no-store) and no new assertion.
 import { createGroupMapping } from "@/lib/data/access/group-mappings";
-import { completePasswordSetupWrite } from "@/lib/data/access/password-credentials-store";
-import {
-  createPasswordUser,
-  sha256Hex,
-} from "@/lib/data/access/password-users";
+import { createPasswordUser } from "@/lib/data/access/password-users";
 import { grantRole } from "@/lib/data/access/role-grants";
 import { putTeamLink } from "@/lib/data/litellm/team-links";
 import { ok } from "@/test/support/access-test-support";
@@ -347,28 +343,6 @@ async function seedPasswordUser(): Promise<void> {
   );
 }
 
-// A TOTP-enrolled user: the Origin-refusal snapshot of the totp-reset route
-// then proves the enrolment is left untouched (Access Control spec - TOTP D23).
-async function seedEnrolledPasswordUser(): Promise<void> {
-  const created = ok(
-    await createPasswordUser(
-      { email: "alice@example.com", displayName: "Alice" },
-      seedCtx(),
-    ),
-  );
-  ok(
-    await completePasswordSetupWrite(
-      {
-        email: "alice@example.com",
-        tokenHash: sha256Hex(created.setupToken),
-        passwordHash: "$argon2id$v=19$SEED-PASSWORD-HASH",
-        totp: { cipher: "SEED-TOTP-CIPHER", step: 7 },
-      },
-      seedCtx(),
-    ),
-  );
-}
-
 async function seedGroupMapping(): Promise<void> {
   ok(
     await createGroupMapping(
@@ -667,17 +641,6 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     action: "localuser.update",
     validParams: { email: "alice@example.com" },
     seed: seedPasswordUser,
-    // The handler parses no body; the path email is what it refuses.
-    badInput: { params: { email: "not-an-email" } },
-    validBody: {},
-    successStatuses: [200],
-  }),
-  adminWrite("POST", "password-users/[email]/totp-reset/route.ts", {
-    accessControl: true,
-    reauth: true,
-    action: "localuser.update",
-    validParams: { email: "alice@example.com" },
-    seed: seedEnrolledPasswordUser,
     // The handler parses no body; the path email is what it refuses.
     badInput: { params: { email: "not-an-email" } },
     validBody: {},

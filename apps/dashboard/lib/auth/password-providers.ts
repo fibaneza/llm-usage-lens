@@ -25,8 +25,6 @@ const toUser = (identity: Identity) => ({
 const SetupCredentialsSchema = z.object({
   token: z.string().min(1).max(256),
   password: z.string().min(1).max(256),
-  totpSecret: z.string().max(64).optional(),
-  totpCode: z.string().max(16).optional(),
 });
 
 // Auth.js reports `credentials` as the top-level id; the configured id is only
@@ -42,7 +40,7 @@ export function createPasswordProvider(): Provider {
   return withId(PASSWORD_PROVIDER_ID, {
     id: PASSWORD_PROVIDER_ID,
     name: "Password",
-    credentials: { email: {}, password: {}, totp: {} },
+    credentials: { email: {}, password: {} },
     authorize: async (credentials) => {
       // Loaded on demand: the data layer is server-only and pulls the AWS SDK.
       const { authorizePasswordUser } = await import("./password-credentials");
@@ -56,22 +54,13 @@ export function createPasswordSetupProvider(): Provider {
   return withId(PASSWORD_SETUP_PROVIDER_ID, {
     id: PASSWORD_SETUP_PROVIDER_ID,
     name: "Password setup",
-    credentials: { token: {}, password: {}, totpSecret: {}, totpCode: {} },
+    credentials: { token: {}, password: {} },
     authorize: async (credentials) => {
       const parsed = SetupCredentialsSchema.safeParse(credentials);
       if (!parsed.success) return null;
-      const { token, password, totpSecret, totpCode } = parsed.data;
+      const { token, password } = parsed.data;
       const { completePasswordSetup } = await import("./password-setup");
-      const result = await completePasswordSetup(
-        {
-          token,
-          password,
-          ...(totpSecret && totpCode
-            ? { totp: { secret: totpSecret, code: totpCode } }
-            : {}),
-        },
-        {},
-      );
+      const result = await completePasswordSetup({ token, password }, {});
       return result.ok ? toUser(result.identity) : null;
     },
   });

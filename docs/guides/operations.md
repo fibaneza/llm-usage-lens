@@ -87,7 +87,7 @@ Tasks read secrets only at start, so rotate then force a new deployment.
   deployment → connection test → block and delete the old key). The task
   definition wiring lands in LiteLLM unit L1.
 - **Master-user custody:** placeholder until Phase 4R.1 (R1) defines the
-  Argon2id hash and TOTP parameters, who holds the break-glass credential and
+  Argon2id hash parameters (no TOTP since 2026-11-27, Access Control D38), who holds the break-glass credential and
   how it is rotated.
 
 The CI deploy role cannot read these parameters.

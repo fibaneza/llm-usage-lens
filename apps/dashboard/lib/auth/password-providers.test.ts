@@ -19,7 +19,7 @@ import {
 // Auth.js Credentials provider whose authorize() delegates to
 // authorizePasswordUser(credentials) / completePasswordSetup(parsed fields)
 // and returns { id: oid, ...identity } or null. Setup credentials are
-// { token, password, totpSecret?, totpCode? } as strings.
+// { token, password } as strings (Access Control D38: no authenticator code).
 type Provider = {
   id?: string;
   type?: string;
@@ -97,7 +97,8 @@ describe("createPasswordSetupProvider", () => {
     expect(p.type).toBe("credentials");
   });
 
-  it("passes token, password and the TOTP enrolment to completePasswordSetup", async () => {
+  // D38 / T-AU2: password only; a posted secret or code is not forwarded.
+  it("passes only token and password to completePasswordSetup, dropping a posted secret and code (D38)", async () => {
     completePasswordSetup.mockResolvedValue({ ok: true, identity: IDENTITY });
     const user = await authorizeOf(createPasswordSetupProvider() as Provider)({
       token: "t".repeat(43),
@@ -105,36 +106,25 @@ describe("createPasswordSetupProvider", () => {
       totpSecret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
       totpCode: "123456",
     });
-    expect(completePasswordSetup).toHaveBeenCalledWith(
-      {
-        token: "t".repeat(43),
-        password: "a long enough passphrase",
-        totp: { secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", code: "123456" },
-      },
-      expect.anything(),
-    );
+    expect(completePasswordSetup.mock.calls[0]?.[0]).toEqual({
+      token: "t".repeat(43),
+      password: "a long enough passphrase",
+    });
     expect(user).toMatchObject({ id: "local:abc", ...IDENTITY });
   });
 
-  it("omits totp when none is posted", async () => {
-    completePasswordSetup.mockResolvedValue({ ok: true, identity: IDENTITY });
-    await authorizeOf(createPasswordSetupProvider() as Provider)({
-      token: "t",
-      password: "p",
-    });
-    expect(completePasswordSetup.mock.calls[0]?.[0]).toEqual({
-      token: "t",
-      password: "p",
-    });
+  it("declares no authenticator credential field on either provider (D38)", () => {
+    for (const p of [
+      createPasswordProvider(),
+      createPasswordSetupProvider(),
+    ] as Array<{ options?: { credentials?: object }; credentials?: object }>) {
+      const keys = Object.keys(p.options?.credentials ?? p.credentials ?? {});
+      expect(keys.filter((k) => /totp/i.test(k))).toEqual([]);
+    }
   });
 
   it("returns null for every refusal code", async () => {
-    for (const code of [
-      "INVALID_LINK",
-      "WEAK_PASSWORD",
-      "TOTP_REQUIRED",
-      "TOTP_INVALID",
-    ]) {
+    for (const code of ["INVALID_LINK", "WEAK_PASSWORD"]) {
       completePasswordSetup.mockResolvedValue({ ok: false, code });
       expect(
         await authorizeOf(createPasswordSetupProvider() as Provider)({

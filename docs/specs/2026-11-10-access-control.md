@@ -28,7 +28,7 @@ certification claim).
 `APP_ENV` (`dev` | `prod`) is a required, Zod-validated variable in `env.ts`
 and the **only** switch for environment-dependent controls: every rule in
 this spec stated "in `prod`" keys on `APP_ENV=prod` (Entra or the master
-user required — *Pre-SSO mode*; TOTP for the master user, the per-user approval gate, `AUTH_ACCESS_MODE=enforce`
+user required — *Pre-SSO mode*; ~~TOTP for the master user~~ (removed 2026-11-27, D38), the per-user approval gate, `AUTH_ACCESS_MODE=enforce`
 only, the legacy `Admin` alias removed). A deployed `dev` task runs `next
 start` and therefore has `NODE_ENV=production`; `NODE_ENV` checks stay as an
 additional floor for the dev-only login, never as the environment switch.
@@ -192,8 +192,11 @@ Architecture *Sign-in providers*):
   password, as an SSM SecureString injected via the task definition's
   `secrets` — never in the repo, image or DynamoDB. Both go through
   `env.ts`; absent → the method is not offered.
-- **Second factor:** TOTP required in `prod` (secret also an SSM
-  SecureString). Constant-time verification, generic errors.
+- **Second factor:** ~~TOTP required in `prod` (secret also an SSM
+  SecureString).~~ Superseded 2026-11-27 (D38): the master user signs in
+  with its user name and password alone, in every environment, `prod`
+  included; `AUTH_MASTER_TOTP_SECRET` is accepted and ignored.
+  Constant-time verification, generic errors.
 - **Lockout (R1, 2026-11-10):** stored on the master identity item
   (`failedAttempts`, `lockedUntil`, atomic `ADD`) so every task shares it;
   the counter restarts after a lock expires; success resets it. The
@@ -256,7 +259,7 @@ rights are tested as a real stored scope.
 Amended 2026-11-14 (user, D19): setting up SSO needs company approval and
 governance, so `prod` may run **without Entra** until it is approved. Env
 validation accepts `APP_ENV=prod` with the Entra variables unset only when
-the master user is configured (with TOTP); everyone else signs in as a
+the master user is configured (~~with TOTP~~; no code since 2026-11-27, D38); everyone else signs in as a
 password user. Turning SSO on later is configuration only: the two Entra
 CDK inputs and the client-secret parameter, then a redeploy (Platform —
 *Inputs*). From then on the rules in *Identity, SSO mapping and defaults*
@@ -278,7 +281,7 @@ v1's dev-only stored local users.
   matrix*). The last enabled password `internal-admin` is protected (`409`)
   while Entra is not configured (atomic, *Enforcement* item 8).
   Credential-affecting writes need recent authentication (create, reset,
-  TOTP reset, delete; *Recent authentication*).
+  delete; *Recent authentication*; the TOTP reset was removed 2026-11-27, D38).
 - **Identity.** Each password user gets an identity `oid` `local:<uuid>`
   (random, namespaced; never collides with Entra or `master:`), `tid`
   `local`, and `authMethod: password`.
@@ -289,7 +292,7 @@ v1's dev-only stored local users.
   (72 h) are stored; it is single-use, and a reset or delete invalidates it.
   The setup page posts the token to the Auth.js **`password-setup`**
   credentials provider (no new unauthenticated Route Handler), which sets
-  the password, enrols TOTP when required and starts a session. An unknown,
+  the password and starts a session (no code: D38, 2026-11-27). An unknown,
   used or expired token gives one generic error.
 
   **Identity at creation (unit UP2, 2026-11-27; agent decision D-R4-7).**
@@ -346,9 +349,9 @@ v1's dev-only stored local users.
   returned by any API or logged. 12–128 characters, no composition rules,
   rejected when in a bundled common-password list; **no periodic rotation**
   (NIST SP 800-63B). A signed-in password user may change their own
-  password with the current one (and TOTP when enrolled) on the **Account
-  page** `/dashboard/account` (D30): current password, new password,
-  confirmation and a TOTP code when enrolled, posted to `POST
+  password with the current one on the **Account
+  page** `/dashboard/account` (D30): current password, new password and
+  confirmation (no code since 2026-11-27, D38), posted to `POST
   /api/account/password`; other sign-in methods see their method and no
   form. A forgotten password is an admin reset (no self-service reset:
   there is no email service).
@@ -358,10 +361,10 @@ v1's dev-only stored local users.
   the session check reads the item (uncached, Rule 60.10) and ends the
   session (`401`; pages redirect to sign-in) when the item is missing, not
   `enabled`, or its `credentialVersion` is higher than the token's. An own
-  password change, an admin reset, an admin TOTP reset, a disable and a
+  password change, an admin reset, a disable and a
   delete increment it in the same transaction as the change, so every other
-  session of that user ends on its next request (a TOTP reset usually
-  follows a lost or compromised device). The session that changed its own
+  session of that user ends on its next request (the admin TOTP reset was
+  removed 2026-11-27, D38). The session that changed its own
   password keeps going without the client's help: the change stores a
   marker `selfChangeSignedInAt` equal to that session's `signedInAt`, and the
   session check adopts the stored version only when the marker matches the
@@ -370,7 +373,12 @@ v1's dev-only stored local users.
   changer is still ended. No `update` payload is ever read. Any other
   increment clears the marker. Residual risk: *Residual risks* — the
   stolen-copy limit.
-- **TOTP (D23).** **Required** when the user holds any global role other
+- **TOTP (D23).** **Superseded 2026-11-27 (D38).** A password user signs
+  in, sets up and confirms with a password alone, whatever the role. A
+  stored secret (`totpCipher` and the last used step) is ignored and deleted
+  at the user's next successful sign-in or password change; no secret is
+  created or read. The text that follows is the old rule, kept for history:
+  ~~**Required** when the user holds any global role other
   than `internal-viewer` or any admin scope; optional otherwise. A grant
   that makes it required takes effect at the next sign-in, which requires
   enrolment before a session is issued. A user who needs TOTP but never
@@ -378,8 +386,8 @@ v1's dev-only stored local users.
   admin-issued **reset** link, whose setup flow enrols TOTP when required
   (D31; no separate enrolment route). The secret is envelope-encrypted
   with a CMK data key before it is stored and never returned; the last used
-  time step is stored and a reused code is refused.
-- **Sign-in.** The sign-in page carries the email and password form (Design System — *Sign-in page*, unit SI1, 2026-11-25; user, Q-R3-3, 2026-11-25: yes, the labelled form, shown only where password sign-in is on). It posts to the `password` provider through a server action; a refusal returns one generic state and no detail. Email + password (+ TOTP) through the Auth.js `password`
+  time step is stored and a reused code is refused.~~
+- **Sign-in.** The sign-in page carries the email and password form (Design System — *Sign-in page*, unit SI1, 2026-11-25; user, Q-R3-3, 2026-11-25: yes, the labelled form, shown only where password sign-in is on). It posts to the `password` provider through a server action; a refusal returns one generic state and no detail. Email + password (no code since 2026-11-27, D38) through the Auth.js `password`
   credentials provider. Per-user lockout as for the master user (5 failures
   → 15 minutes, atomic `ADD`, shared by every task); an unknown email runs
   the same Argon2id work against a dummy hash and returns the same generic
@@ -392,6 +400,39 @@ v1's dev-only stored local users.
   not yet bound keep working while they move; the access review flags every
   enabled password user, and turning the switch off once everyone is bound
   is a runbook step. It cannot be turned off while Entra is not configured.
+
+### Authenticator codes removed (unit AU1, 2026-11-27)
+
+D38 (the user's decision). The master user signs in with its user name and
+password; a password user with a password, whatever the role. Setup, the
+reset link, the step-up and the own password change ask for a password
+only; the TOTP reset (button and `POST
+/api/password-users/[email]/totp-reset`) is removed, while its audit action
+stays in the shared list so old records still parse. A stored `totpCipher`
+and its last used step are never read and are deleted at the user's next
+successful sign-in or password change. `AUTH_MASTER_TOTP_SECRET` and
+`TOTP_KMS_KEY_ID` stay optional, accepted and unused; `prod` without Entra
+still requires the master user (user name and hash) and fails validation
+without it. The lockouts, the rate limit, the generic failure message, the
+password rules, the single-use setup link, the master user's 1-hour session,
+and its audit record and alarm are unchanged.
+
+Agent decisions (unit AU1, 2026-12-01): the Password users list keeps the
+`totpEnrolled` field of the shared response schema (shared schemas are
+append-only in round 4), but no page shows it; removing it is a later
+schema change. The KMS envelope code (`lib/data/secret-envelope.ts`,
+`lib/auth/secret-envelope.ts`) and `@aws-sdk/client-kms` are removed,
+because deleting a stored secret needs no decrypt and nothing else uses
+them. The bind's removal of `totpCipher` and `totpLastStep`
+(`lib/data/access/sso-binding.ts`) stays: it deletes a stale field.
+
+| Test | Proves |
+|---|---|
+| T-AU1 | Sign-in with a password alone succeeds for a password user of any role; a stored secret is ignored and removed; the lockout and the rate limit still hold; the generic failure message is unchanged |
+| T-AU2 | Setup needs no code; `TOTP_REQUIRED` and `TOTP_INVALID` are gone; the reset link sets a password only |
+| T-AU3 | The step-up accepts the password alone, for a password user and for the master user; the TOTP reset route is gone (`404`) and out of the registry |
+| T-AU4 | The master user signs in with user name and password alone, in `prod` too; its lockout, its 1-hour session and the audit record of every attempt are unchanged; `prod` without Entra and without the master user still fails validation; a set `AUTH_MASTER_TOTP_SECRET` or `TOTP_KMS_KEY_ID` is accepted and ignored, and neither is required |
+| T-AU5 | No authenticator field or column in the setup page, the sign-in form, the step-up dialog, the password change form and Settings → Password users |
 
 ### SSO reference and binding
 
@@ -1245,7 +1286,7 @@ below tighten the match; they open nothing (agent decisions SM1–SM9,
   `internal-admin` only; unit US1 keeps them). The user page shows how the
   person signs in; for a password user it also shows, read-only, the SSO
   reference (expected UPN, expected Entra id) and, once bound, "Signs in with
-  SSO since <date>" (unit US2, T-US10). Password reset, TOTP reset, disable
+  SSO since <date>" (unit US2, T-US10). Password reset, disable
   and delete stay in Settings → Access → Password users (one place for the
   step-up) (still true for those actions; **Add user** has its own step-up
   return since 2026-11-27, unit UP2, *Recent authentication* — *The
@@ -1638,7 +1679,7 @@ writes and the credential- and sign-in-affecting admin writes (D33):
 | Route | Settings section (step-up return) |
 |---|---|
 | `POST /api/role-grants`, `DELETE /api/role-grants/[oid]/[role]` | `#role-grants` |
-| `POST /api/password-users`, `DELETE /api/password-users/[email]`, `POST /api/password-users/[email]/reset`, `POST /api/password-users/[email]/totp-reset`, `PUT /api/governance/password-sign-in` | `#password-users` |
+| `POST /api/password-users`, `DELETE /api/password-users/[email]`, `POST /api/password-users/[email]/reset`, `PUT /api/governance/password-sign-in` | `#password-users` |
 
 Not re-auth: group mappings (they never grant a global role), memberships,
 admin scopes, visibility, identity links and mapping rules, password-user
@@ -1694,12 +1735,11 @@ password).
     sign-in keeps SSO. The request parameters are not trusted (they pass
     through a query string): the server check reads only `auth_time`.
   - **Password users and the master user:** the person re-enters the
-    password, plus TOTP when enrolled (always for these roles, D23, and for
-    the master user in `prod`). The action takes the identifier from the
+    password alone (D38, 2026-11-27; previously plus TOTP when enrolled). The action takes the identifier from the
     session (the session email; `AUTH_MASTER_USERNAME`), never from the
     form, so a step-up cannot switch identity, and calls the `password` or
-    master provider — lockout, generic errors, timing-equal paths and TOTP
-    reuse refusal apply unchanged. A failed step-up returns one generic
+    master provider — lockout, generic errors and timing-equal paths apply
+    unchanged. A failed step-up returns one generic
     error to the form and leaves the current session as it was.
   - **Dev login:** choosing the dev login again (its own path; the dialog
     never shows the password form to a dev-login session).
@@ -1739,7 +1779,7 @@ password).
 - **UI.** On `REAUTH_REQUIRED` the dialog that sent the write (Role grants,
   or a Password users action or the password sign-in switch) shows "Confirm
   it's you" with the control for `session.user.authMethod` (a button for Entra;
-  password and TOTP fields otherwise). It never replays the write: after the
+  a password field otherwise; no code field since 2026-11-27, D38). It never replays the write: after the
   step-up the admin submits again. The unsent draft (its non-secret fields,
   e.g. target, role, reason; never a password, code or setup link) may be kept in `sessionStorage` and restored once, never in the
   URL. A second `REAUTH_REQUIRED` straight after a step-up shows an error
@@ -1793,7 +1833,8 @@ password).
   not recorded.
 - **Covered:** role grants, group mappings, affiliations (add, remove, move,
   bind, invite accept — `affiliation.invite.accept`, unit INV1), admin scopes, visibility, identity links, password users (create, setup,
-  reset, TOTP reset, disable, delete, own password change, bind), the
+  reset, disable, delete, own password change, bind; the TOTP reset was
+  removed 2026-11-27, D38, and its old records still parse), the
   password sign-in switch, accounts, the approval, sign-ins and sign-outs, denied write attempts, and the
   LiteLLM actions (LiteLLM spec — *Audit*), including the gateway
   configuration (`litellm.gateway.update`, LiteLLM unit L6, 2026-11-17),
@@ -1903,8 +1944,8 @@ live in `packages/shared` beside the group-mapping schema; the role *check*
 stays in `lib/auth/` (Rule 50.3).
 
 Every mutable item carries `version`; the `PasswordUser` item also carries
-`credentialVersion` (D29; incremented by an own password change, a reset, a
-TOTP reset, a disable and a delete) and, after an own change,
+`credentialVersion` (D29; incremented by an own password change, a reset,
+a disable and a delete; the TOTP reset was removed 2026-11-27, D38) and, after an own change,
 `selfChangeSignedInAt`. Access patterns: caller's items
 `Query PK=IDENT#{oid}`; a team's members/admins `Query GSI1` (paginated,
 Rule 20.6); bind `Query PK=PENDING#{upn}`; visibility
@@ -2050,8 +2091,8 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/governance/identity-map-rules` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin` (versioned, audited; D27) |
 | `/api/governance/identity-map-rules/suggestions` | GET | `internal-admin`/`internal-auditor`; read-only, not audited; confirming a suggestion is `PUT /api/identities/[oid]/links` (D27) |
 | `/api/password-users`, `/api/password-users/[email]` | GET, POST, PATCH, DELETE | `internal-admin` (GET also `internal-auditor`); POST returns the setup link once and also writes the identity record (unit UP2, 2026-11-27); POST and DELETE **re-auth**; DELETE takes the user's `version` (optimistic concurrency, *Enforcement* item 6; amended 2026-11-15); PATCH (enable or disable; and, from unit US2, 2026-11-23, `displayName` with the user's `version` — the name only, never the email, never an SSO-bound user, audited; a stale `version` is `409`, coordinator ruling Q-B1, 2026-11-24) not |
-| `/api/password-users/[email]/reset`, `/api/password-users/[email]/totp-reset` | POST | `internal-admin`; **re-auth** (new setup link once; TOTP re-enrolment at next sign-in) |
-| `/api/account/password` | POST | The signed-in password user (own password; current password and TOTP required); another `authMethod` → `403` with a `denied` record (D36). Used by the Account page `/dashboard/account` (D30) |
+| `/api/password-users/[email]/reset` | POST | `internal-admin`; **re-auth** (new setup link once). `/api/password-users/[email]/totp-reset` removed 2026-11-27 (D38) |
+| `/api/account/password` | POST | The signed-in password user (own password; current password required; no code since 2026-11-27, D38); another `authMethod` → `403` with a `denied` record (D36). Used by the Account page `/dashboard/account` (D30) |
 | `/api/governance/password-sign-in` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin`, **re-auth** |
 | `/api/governance/per-user-approval` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin` |
 | `/api/audit`, `/api/access-review` | GET | `internal-admin`, `internal-auditor` (audited). From 2026-11-24 (unit SRT1, D-SR1; coordinator ruling): `GET /api/audit` takes `dir` (`asc` oldest first, the previous order and the default; `desc` newest first), a Zod enum, any other value `400`; only the query direction changes (scope, day and cursor unchanged); the signed cursor carries the direction, so a cursor from one direction is `400` under the other. From 2026-11-27 (unit AD1, D-R4-12…14; *Audit log* — *Range, pages and search*): `dateFrom`, `dateTo` replace `day`; `q`; `dir` defaults to `desc`; 50 a page. |
@@ -2135,29 +2176,30 @@ on the member-sum view; LiteLLM spec, L4b, LD34), and from the [System Architect
 | D13 | SSO vs UI | UI / SSO / last write | **SSO > UI > none, per item** |
 | D14 | Org-wide team administration | only `internal-admin` / separate role | **`internal-org-admin`** (user) — keeps `internal-admin` small |
 | D15 | Who grants `internal-admin` | Entra only / also in-app | **Entra or in-app by `internal-admin` only**, with re-auth, reason, audit, alarm (user) |
-| D16 | Password login | none / master user | **One master user = `internal-admin`**, Argon2id, TOTP in `prod`, lockout, 1 h (user); amends *Sign-in providers* |
+| D16 | Password login | none / master user | **One master user = `internal-admin`**, Argon2id, ~~TOTP in `prod`~~ (superseded 2026-11-27, D38: no code), lockout, 1 h (user); amends *Sign-in providers* |
 | D17 | Refused write attempts | none / every rejection / authorization refusals only | **Authorization refusals only** (`403 FORBIDDEN`, out-of-scope `404`, `409 PRIVILEGED_TARGET`), recorded as `denied` security events, one per actor and action per minute per task (user, 2026-11-14) — validation errors and conflicts are noise |
 | D18 | Ordinary sign-ins | master only / all | **All sign-ins and sign-outs**, not security events (user, 2026-11-14) — who used the dashboard and when |
-| D19 | Production before SSO is approved | Entra required / master only / Pre-SSO mode | **Pre-SSO mode**: `prod` without Entra when the master user (with TOTP) is configured; everyone else uses password users; SSO later by configuration only (user, 2026-11-14) |
+| D19 | Production before SSO is approved | Entra required / master only / Pre-SSO mode | **Pre-SSO mode**: `prod` without Entra when the master user (~~with TOTP~~; superseded 2026-11-27, D38: no code) is configured; everyone else uses password users; SSO later by configuration only (user, 2026-11-14) |
 | D20 | Managing users without SSO | dev-only local users / password users | **Password users in every environment**, admin-created, with the SSO reference stored for later binding (user, 2026-11-14) |
 | D21 | Where password users and the access-control data live | Aurora Serverless v2 / DynamoDB | **DynamoDB now, Aurora later** (user, 2026-11-14): the same table as written above; the user accepts Aurora's resume delay and may move the access-control data to it. The move and every action it needs are parked in `docs/future-improvements.md` — *Aurora Serverless v2 for access-control data*; the storage boundary (D26) keeps it a one-layer change |
 | D26 | Keeping the store replaceable | DynamoDB-shaped code / storage boundary | **Storage boundary** (*Data model additions*): every access-control read and write goes through domain functions in `apps/dashboard/lib/data/access/**`; nothing outside it sees a key, item or query (user, 2026-11-14) |
 | D27 | Session names that are not emails | manual aliases only / fuzzy matching / admin mapping rules | **Admin mapping rules that suggest exact aliases**, confirmed one by one or per rule (user, 2026-11-14) — fast for many users, still exact and auditable. *Amended 2026-11-18 (user):* the LiteLLM user sync and the sign-in link link a LiteLLM user on an exact Entra id or email match without a click per person (*LiteLLM user links* — *LiteLLM user sync*). Usage-identity aliases are unchanged: still suggested and confirmed one by one |
 | D22 | First password | admin-set temporary password / one-time setup link | **One-time setup link** (72 h, single use, fragment, hash stored); the admin never knows the password (user, 2026-11-14) |
-| D23 | TOTP for password users | everyone / admin roles / none | **Required for any role above `internal-viewer` or any admin scope**, optional otherwise (user, 2026-11-14) |
+| D23 | TOTP for password users | everyone / admin roles / none | **Required for any role above `internal-viewer` or any admin scope**, optional otherwise (user, 2026-11-14). **Superseded 2026-11-27 (D38).** |
 | D24 | Password sign-in once Entra is configured | stop at once / switch | **Admin switch, on by default**; bound users are always refused; access review flags enabled password users (user, 2026-11-14) |
 | D25 | Matching a password user to Entra | email claim / UPN / object id | **`expectedOid` when set, else `expectedUpn`**, tenant-checked, never the `email` claim or a guest UPN; conflicts flagged, never merged (user, 2026-11-14) |
-| D28 | Proving a recent sign-in for global-role grants | `signedInAt` / any re-sign-in / credential time (`auth_time` for Entra) | **`authTime` from the credential check, 15 minutes, set only at sign-in; step-up is a full sign-in through the existing providers** (Entra `prompt=login` + `max_age=900`; password and TOTP otherwise; identifier from the session); `403 REAUTH_REQUIRED` after the role and origin checks, no `denied` record, a span event and later a counter (*Recent authentication*). (agent decision, 2026-11-15: a fresh credential check bounds the life of a stolen session; its open questions (denied record, `auth_time`, scope, cap restart) are resolved by D33) |
+| D28 | Proving a recent sign-in for global-role grants | `signedInAt` / any re-sign-in / credential time (`auth_time` for Entra) | **`authTime` from the credential check, 15 minutes, set only at sign-in; step-up is a full sign-in through the existing providers** (Entra `prompt=login` + `max_age=900`; the password otherwise — no code since 2026-11-27, D38; identifier from the session); `403 REAUTH_REQUIRED` after the role and origin checks, no `denied` record, a span event and later a counter (*Recent authentication*). (agent decision, 2026-11-15: a fresh credential check bounds the life of a stolen session; its open questions (denied record, `auth_time`, scope, cap restart) are resolved by D33) |
 | D29 | Other sessions after a password change, reset, disable or delete | end at the cap / revoke | **Revoke:** `credentialVersion` on the `LOCALUSER` item, copied into the JWT at sign-in and checked per request for password sessions (uncached); the changing session gets the new version from the server through the `selfChangeSignedInAt` marker, never from an `update` payload (*Password users*; OWASP / ASVS: invalidate sessions on credential change). (agent decision, 2026-11-15: a stolen or left-open session must not survive a credential change) |
 | D30 | Changing one's own password in the UI | route only / Account page | **Account page** `/dashboard/account` for password users, on `POST /api/account/password`; other methods see their sign-in method and no form. (agent decision, 2026-11-15: password users need a self-service change, and the Account page is the least new surface) |
-| D31 | A password user who needs TOTP but never enrolled | new enrolment route / admin reset link | **Admin reset link**; its setup flow enrols TOTP when required — reuses the audited admin flow. (agent decision, 2026-11-15: it reuses the audited admin flow and adds no enrolment route) |
+| D31 | A password user who needs TOTP but never enrolled | new enrolment route / admin reset link | **Admin reset link**; its setup flow enrols TOTP when required — reuses the audited admin flow. (agent decision, 2026-11-15: it reuses the audited admin flow and adds no enrolment route) **Superseded 2026-11-27 (D38)**: the reset link sets a password only. |
 | D32 | Last-admin checks | read then write / one transaction | **One `TransactWriteItems`** with a `ConditionCheck` on another enabled admin's items; concurrent removals conflict and one gets `409 CONFLICT` (*Enforcement* item 8; no TOCTOU on a lockout invariant). (agent decision, 2026-11-15: a read-then-write check leaves a lockout race) |
-| D33 | D28's open questions | — | **No `denied` record** on `REAUTH_REQUIRED` (a challenge, not a refusal; the step-up sign-in is audited and a span event, later a counter, marks challenges); the **Entra `auth_time` claim** stays a user action (auth guide; fails closed without it); **re-auth extends** to password-user create, reset, TOTP reset and delete and to the password sign-in switch — not group mappings, memberships, visibility or links (sudo-mode practice, ASVS re-authentication before sensitive operations); the **return target** is the starting Settings section from a two-value allowlist; a step-up **restarts the session cap** (a new authentication issues a new session). (agent decision, 2026-11-15: each resolves a D28 question with the sudo-mode and ASVS precedent) |
+| D33 | D28's open questions | — | **No `denied` record** on `REAUTH_REQUIRED` (a challenge, not a refusal; the step-up sign-in is audited and a span event, later a counter, marks challenges); the **Entra `auth_time` claim** stays a user action (auth guide; fails closed without it); **re-auth extends** to password-user create, reset, TOTP reset (removed 2026-11-27, D38) and delete and to the password sign-in switch — not group mappings, memberships, visibility or links (sudo-mode practice, ASVS re-authentication before sensitive operations); the **return target** is the starting Settings section from a two-value allowlist; a step-up **restarts the session cap** (a new authentication issues a new session). (agent decision, 2026-11-15: each resolves a D28 question with the sudo-mode and ASVS precedent) |
 | D33a | Where the step-up returns | the starting section's `#section` fragment as a hard requirement / the final Settings tab URL | **The step-up returns to the final Settings tab URL; the `#section` fragment is best-effort**, because Next drops fragments on server-action redirects. Landing on the tab satisfies D33, since the tab holds the section. (agent decision, coordinator, 2026-11-17, under the user's delegation: the framework cannot carry the fragment and the tab already shows the section)  |
 | D34 | Pending and stale lists in Settings | build now / defer | **Build now, in 4R.4** (user, 2026-11-15, reversing the orchestrator's earlier deferral): a Settings list of pending and stale items with a scoped read route, test-first. The access review keeps flagging stale items |
 | D35 | Non-person key and D27 matching | canonicalise the ARN / keep it raw | **`byUser` keeps the raw non-person key; D27 rules match on the session name** (after the last `/` or `:`) — the spec follows the tested code; raw ARNs are stored lower-cased by the links key schema. (agent decision, 2026-11-15: the spec follows the tested code; 2026-11-16: lower-casing recorded) |
 | D36 | `POST /api/account/password` from a non-password session | no record / `denied` | **One `denied` record** — it is an authorization refusal (D17). (agent decision, 2026-11-15: a refusal is an authorization event (D17)) |
 | D37 | Access pickers and names for scoped admins | rollup teams and bare `oid`s / registry and names | **Pickers read the account registry** through `GET /api/access/org-units`, scoped by the management-read rule; **members and admins rows carry `displayName` and `email`** for in-scope rows; `/api/identities` stays `internal-admin`/`internal-auditor` (least privilege). (agent decision, 2026-11-15: least privilege; approved by the user, 2026-11-15, for in-scope rows only) |
+| D38 | Authenticator codes | keep for admin roles / password users only / everyone | **Authenticator codes are removed, for password users and for the master user, in `prod` too** (the user, 2026-11-27: "Remove Authenticator code for login - we dont need it"; "we dont need Authenticator code when you 'Add user' and set password - this process should be simpler"; asked for whom, the user chose everyone, and confirmed: "No authentication code for everyone. When sso is enabled, it redirect to microsoft login and authencation is managed there, externally from the app […] So REMOVE all authentication code input"). With SSO the second factor is Microsoft's, outside the app; the app itself asks for no code. Supersedes **D23** (a code required above `internal-viewer`), the code part of **D31** (the reset link sets a password only), "TOTP in `prod`" in **D16** and "(with TOTP)" in **D19**. Sign-in, setup, the step-up and the password change ask for a password only; the TOTP reset is removed. A password user's stored secret is ignored and deleted at their next successful sign-in or password change. `AUTH_MASTER_TOTP_SECRET` and `TOTP_KMS_KEY_ID` are accepted and ignored, and no longer required in `prod`. Unchanged: Argon2id, the password rules, the per-user and master lockout, the rate limit, the generic failure message, the single-use setup link, the master user's 1-hour session, the audit record and alarm on every master sign-in, and the rule that `prod` without Entra needs the master user. (user) |
 | BP-D8 | Cookies on a host shared with another application (unit BP, added 2026-11-17) | `Path=/` everywhere / path-scope only / path-scope and app-specific names | **With a prefix, every cookie the app sets carries `Path=<prefix>`**, so the browser does not send it to the other application. The installed `next-auth` names its CSRF cookie `__Host-authjs.csrf-token` in secure mode, and `__Host-` is only accepted with `Path=/`, so path scoping needs another name (refined by BP-D12). (agent decision, 2026-11-17: requirement 3 of unit BP; security pass in the review) |
 | BP-D10 | `authorized` under a prefix (unit BP, added 2026-11-17) | rely on Next's `nextUrl` / strip in `authorized` | **`authorized` (in `auth.ts`) strips the prefix from `nextUrl.pathname` itself and returns an explicit prefixed sign-in redirect.** With `AUTH_URL` set, next-auth rebuilds the request without Next's config, so `pathname` carries the prefix and `basePath` is empty; unchanged code would give an unauthenticated API call an unprefixed redirect instead of the JSON `401`. (agent decision, 2026-11-17) |
 | BP-D11 | Redirects after sign-in, sign-out and error (unit BP, added 2026-11-17) | Auth.js default callback / one custom `redirect` callback | **One custom Auth.js `redirect` callback.** A relative URL gets the prefix. An absolute URL is accepted only if it is the same origin **and** inside the prefix (path equals the prefix or starts with `<prefix>/`). Anything else goes to `<prefix>/dashboard`, the existing landing. The same callback runs with no prefix: a refused URL then goes to `/dashboard` (previously the site root) and unparsable input falls back instead of throwing — stricter, never off the origin, the one intended change to the no-prefix behaviour. `pages.signIn` and `pages.error` carry the prefix. Reason: the default callback accepts any same-origin path, including the other application's paths, so a crafted `redirectTo` could leave the prefix. (agent decision, 2026-11-17) |
@@ -2199,14 +2241,14 @@ organisation administrators and auditors. Usage rollups are kept for
 | T17 | Disclosure: secrets or PII in logs/telemetry | Sanitised audit; id-only OTel; no claims logged | R2 sanitiser test |
 | T18 | Repudiation: unrecorded change | Audit semantics (one record per success/failure) | R2/R4 audit tests |
 | T19 | Repudiation: audit log edited | Task role `PutItem`-only on `AUDIT#`; CloudWatch copy | R2 CDK assertions on the task-role policy |
-| T20 | Spoofing: master credential brute force or theft | Argon2id in SSM, TOTP, lockout, 1 h session, audited + alarm, custody | R1 (hash, TOTP, lockout, 1 h, one id-only security event per attempt); R2 (persistent audit record and its alarm) |
-| T21 | Misconfiguration: `open` mode, missing TOTP, or production with neither Entra nor the master user (amended 2026-11-14, D19) | Keyed on validated `APP_ENV=prod`; default `enforce`; unset `APP_ENV` fails validation; `prod` without Entra requires the master user with TOTP; CDK synth refuses neither | R1 env tests; 4R.2 env and CDK tests |
+| T20 | Spoofing: master credential brute force or theft | Argon2id in SSM, lockout, 1 h session, audited + alarm, custody (the TOTP code was removed 2026-11-27, D38; *Residual risks*) | R1 (hash, TOTP, lockout, 1 h, one id-only security event per attempt); R2 (persistent audit record and its alarm) |
+| T21 | Misconfiguration: `open` mode, or production with neither Entra nor the master user (amended 2026-11-14, D19) | Keyed on validated `APP_ENV=prod`; default `enforce`; unset `APP_ENV` fails validation; `prod` without Entra requires the master user (user name and hash) and fails closed without it; a set `AUTH_MASTER_TOTP_SECRET` or `TOTP_KMS_KEY_ID` is ignored, not an error (D38, 2026-11-27); CDK synth refuses neither | R1 env tests; 4R.2 env and CDK tests |
 | T22 | Repudiation: probing writes outside one's permissions leaves no trace | `denied` records (D17) with the security alarm; unchanged response and `404` parity; per-minute suppression | R2 (record type, `requireAdmin` refusals); R4 and L4 write matrices (one `denied` per refusal, none on `400`, identical bodies) |
-| T23 | Spoofing: password guessing or credential stuffing on password users | Argon2id; per-user lockout; dummy-hash work and one generic error for unknown, disabled, locked or bound users; common-password list; TOTP for admin roles; VPN-only reach | R2 (lockout, timing-equal paths, generic errors); R4 sign-in tests |
+| T23 | Spoofing: password guessing or credential stuffing on password users | Argon2id; per-user lockout; dummy-hash work and one generic error for unknown, disabled, locked or bound users; common-password list; VPN-only reach (TOTP for admin roles removed 2026-11-27, D38) | R2 (lockout, timing-equal paths, generic errors); R4 sign-in tests |
 | T24 | Spoofing: a setup link is intercepted or reused | 32-byte token in the URL fragment; only its hash stored; 72 h; single use; shown once; reset or delete invalidates; setup audited | R2 (hash only, single use, expiry, invalidation); R4 e2e setup |
 | T25 | Disclosure: an admin types the wrong email and the account sees another person's spend | Admin-only creation, audited; the email is shown at setup and in the user menu; uniqueness against identities, usage identities and aliases; access review | R2 uniqueness (`409`); R4 setup page shows the email |
 | T26 | Elevation: an Entra identity binds to someone else's password user | Tenant check; `expectedOid` or `expectedUpn` only, never the `email` claim or a guest UPN; unique reservations and `SsoRef`; conflicts flagged, never merged | R2 bind tests (foreign `tid`, `#EXT#`, `email`-only match, duplicate reservation, existing Entra items) |
-| T27 | Disclosure or replay of a password user's TOTP secret or code | Envelope-encrypted secret, never returned; last used step stored, reuse refused | R2 (stored value is ciphertext; replayed code refused) |
+| T27 | Disclosure or replay of a password user's TOTP secret or code | **Closed 2026-11-27 (D38):** no secret is created or read; a stored one is deleted at the next sign-in or password change. (Was: envelope-encrypted secret, never returned; last used step stored, reuse refused) | R2 (stored value is ciphertext; replayed code refused) |
 | T28 | Bypass: password sign-in sidesteps Entra Conditional Access once SSO is live | Bound users refused; password sign-in switch (D24); access review flag | R2 (bound refused); R4 (switch off refuses every password user) |
 | T29 | Disclosure: another app, service or principal in the account reads user data (shared subnets, broad IAM) | Platform — *Data isolation*: table resource policy limited to named roles, optional VPC-endpoint condition, CMK key policy, collector limited to cost keys, no inbound path to the tasks except the ALB | 4R.2 CDK assertions (policy present, principal list exact, data-plane actions only) |
 | T30 | Elevation: a stolen or unattended `internal-admin` session, or a forged same-site request riding it, grants or revokes a global role | *Recent authentication* (D28): 15-minute `authTime`, step-up by a fresh credential, same-origin check first, the UI never replays a write; `role.grant`/`role.revoke` alarm | R4 (unit `hasRecentAuth` boundaries; role-grant routes fresh / stale / missing per method; order against `401`, `FORBIDDEN`, cross-origin and `400`) |
@@ -2284,7 +2326,7 @@ test in the M4 Verify list (implementation-phases — *M4*).
 
 - **Budget reset stuck in `approving` (unit M4, MG-D12a; added 2026-11-17):** if the process stops after LiteLLM reset the spend and before the ledger transaction, the request stays `approving`, the reset is in LiteLLM's records and the dashboard audit has no `success` record for it. It is not reopened automatically (a second approval would reset spend accrued since). An Admin resolves it from the Team page list and LiteLLM's own audit. Accepted for v1.
 - **Notification fallback recipients (unit M4, MG-D13):** an Entra-only `internal-admin` or `internal-org-admin` who has never signed in has no last-seen role and is not notified when a team has no lead; the request still shows on the Team page. Accepted for v1.
-- **TOTP replay window:** a TOTP code stays valid for its ±1-step window (about 90 s) and used steps are not recorded, so a code observed in that window could be replayed together with the password. Accepted for v1 (break-glass only, password and lockout still required); recording the last used step on the master identity item is the follow-up.
+- **TOTP replay window** (closed 2026-11-27, D38: no code is asked for): a TOTP code stays valid for its ±1-step window (about 90 s) and used steps are not recorded, so a code observed in that window could be replayed together with the password. Accepted for v1 (break-glass only, password and lockout still required); recording the last used step on the master identity item is the follow-up.
 - **Master user before 4R.2:** R1 emits only id-only telemetry for master-user sign-ins; the persistent audit record and alarm arrive in 4R.2. Do not set `masterUsername` in `prod` before 4R.2 is deployed.
 - `dynamodb:LeadingKeys` cannot separate `AccountMeta` (`ACCT#…/META`) from
   rollups (`ACCT#…/DAILY#…`), so the task role can technically write rollup
@@ -2295,11 +2337,20 @@ test in the M4 Verify list (implementation-phases — *M4*).
 - The master user is a password credential in production; its controls and
   custody (above) are the mitigation.
 - **Password users are password credentials in production** (D20), possibly
-  for months before SSO. Mitigations: T23–T28, TOTP for admin roles, the
-  VPN-only reach and the D24 switch. A regular user without TOTP is protected
+  for months before SSO. Mitigations: T23–T28, the
+  VPN-only reach and the D24 switch. A regular user is protected
   by the password alone; accepted, because they see only their own data and
   what their team visibility allows. No self-service reset (no email
   service): a forgotten password needs an `internal-admin`.
+- **A password alone protects a password user**, including one with a role
+  above `internal-viewer` (D38, the user's decision, 2026-11-27). Limits:
+  the lockout, the rate limit, the password rules; SSO, once enabled,
+  replaces password sign-in for bound users.
+- **A password alone protects the break-glass master user**, the one
+  account that can grant `internal-admin` (D38, the user's decision,
+  2026-11-27). Limits: the hash lives only in SSM under custody, the
+  lockout, the 1-hour session, the audit record and alarm on every master
+  sign-in and failure, VPN-only reach.
 - **Lockout as denial of service:** anyone on the VPN can repeatedly lock the
   master user. Mitigations: lockout per username with an alarm on every
   lockout, reach limited to the VPN, Entra `internal-admin` holders remain

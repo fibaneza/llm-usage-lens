@@ -606,8 +606,8 @@ Tag coverage per team is Phase 4.9b (deferred).
 ### Phase 4R.1 — Identity, roles and sign-in (`feature/phase-4r-1-rbac-identity`)
 
 - [x] `lib/auth` role model (global + scoped, union, `internal-viewer` default, legacy `Admin` alias, fail-closed parsing of `roles`/`groups`/`oid`/`tid`); identity record; session caps 8 h / 4 h / 1 h
-- [x] `APP_ENV` in `env.ts` with placeholders in `build:ci` and `.env.example`; master user (Argon2id, TOTP, lockout, security events); local login with role choice; "no access" page; `AUTH_ACCESS_MODE`; dev login and e2e helper for every role
-- [x] Verify: threat-model tests T1, T4, T7 (local login and env rejection), T20 (hash, TOTP, lockout, 1 h, security events), T21 pass
+- [x] `APP_ENV` in `env.ts` with placeholders in `build:ci` and `.env.example`; master user (Argon2id, TOTP — removed 2026-11-27 by AU1, Access Control D38 —, lockout, security events); local login with role choice; "no access" page; `AUTH_ACCESS_MODE`; dev login and e2e helper for every role
+- [x] Verify: threat-model tests T1, T4, T7 (local login and env rejection), T20 (hash, TOTP — removed 2026-11-27, D38 —, lockout, 1 h, security events), T21 pass
 - *Split (2026-11-10, R1):* the persistent audit record and alarm for master-user events land in 4R.2; stored local users (data) in 4R.2 and `/api/local-users` with its Settings section in 4R.4 — *superseded 2026-11-14*: local users became password users (Access Control — *Password users*), data and sign-in in 4R.2, management in 4R.4. R1's local login offers the four global roles.
 - *Security review fixes (2026-11-11, `fix/security-review-findings`; user direction):* delivered ahead of their phases — the task role's `IDENT#*` write leading key (4R.2; Platform spec — *Ownership*), `Cache-Control: private, no-store` on every `/api/*` response (4R.3) and the write same-origin and JSON content-type checks (4R.4; Access Control spec — *Enforcement* items 4 and 6). Also: the execution role's `kms:ViaService` condition, the response security headers (Platform spec — *Runtime*), `id` path-parameter validation on the team and department detail routes (Data Model spec — *API Routes*), the `403` message naming `internal-admin`, the sign-in error recorded on the span, and `OTEL_SERVICE_NAME` read through `env.ts`.
 
@@ -637,7 +637,7 @@ the `auth.signin.error` record; `withRoute` treats a session without
 
 - [x] Entities and `server-only` data access (affiliation, admin scopes, role grants, pending items, group mappings, visibility, password users with SSO reservations and references, identity links, audit); canonical usage identity in `packages/shared`; sign-in resolution and bind; atomic move; versioned writes with the audit item in the same transaction; the task-role DynamoDB policy added to the DashboardServiceStack and asserted (T19); seeds per role
 - [x] Wire R1's security events (`auth.master.*`, `auth.signin.error`) to the audit record and the alarm (T20); the dev login rejected while Entra is configured (T7)
-- [x] Pre-SSO mode and password users (Access Control — *Pre-SSO mode*, *Password users*, *SSO reference and binding*; D19–D25; amended 2026-11-14): `resolveSignInProviders` accepts `APP_ENV=prod` without Entra when the master user with TOTP is configured; Auth.js `password` and `password-setup` credentials providers (Argon2id, common-password list, per-user lockout, dummy-hash path, TOTP enrolment and replay check, envelope-encrypted secret); bind at Entra sign-in with the one-transaction move; CDK: Entra inputs optional as a pair, no Entra secret or grant without them, synth requires Entra or `masterUsername`, `SSOEXPECT#*`/`SSOREF#*` write leading keys
+- [x] Pre-SSO mode and password users (Access Control — *Pre-SSO mode*, *Password users*, *SSO reference and binding*; D19–D25; amended 2026-11-14): `resolveSignInProviders` accepts `APP_ENV=prod` without Entra when the master user with TOTP is configured (TOTP removed 2026-11-27, AU1, D38); Auth.js `password` and `password-setup` credentials providers (Argon2id, common-password list, per-user lockout, dummy-hash path, TOTP enrolment and replay check, envelope-encrypted secret — all three removed 2026-11-27, AU1, D38); bind at Entra sign-in with the one-transaction move; CDK: Entra inputs optional as a pair, no Entra secret or grant without them, synth requires Entra or `masterUsername`, `SSOEXPECT#*`/`SSOREF#*` write leading keys
 - [x] Storage boundary and data isolation (Access Control — *Storage boundary*, D21, D26; Platform — *Data isolation*; amended 2026-11-14): access-control data behind `lib/data/access/**` domain functions, access-control key builders moved out of `packages/shared`, opaque list cursors, behaviour-level integration tests; FoundationStack table resource policy and CMK key policy limited to the named roles, task role fixed name, optional `opsRoleArn` and `dynamodbVpcEndpointId` inputs (`prod` synth warning when `opsRoleArn` is unset); deployment guide and operations runbook steps for the break-glass permission set, CloudTrail data events and the `dev` isolation check
 - [x] Audit additions (Access Control — *Audit log*, D17, D18; amended 2026-11-14): `denied` result with per-minute suppression and the `DeniedSuppressed` metric; `denied` record on `requireAdmin` refusals of the existing account write routes; `auth.signin.success` and `auth.signout` for every sign-in method
 - [x] Verify: T2, T7, T8, T17, T18, T19, T21, T22 (record type and `requireAdmin` refusals; response bodies unchanged), T23, T24, T26, T27, T28, T29 (policy and key-policy assertions; no route, page or `auth.ts` import of the DynamoDB client or key builders — structural test) pass; integration tests against DynamoDB Local
@@ -649,7 +649,7 @@ the `auth.signin.error` record; `withRoute` treats a session without
 
 ### Phase 4R.4 — Management UI and writes (`feature/phase-4r-4-rbac-settings`)
 
-- [x] Settings access sections (Design System — *Settings Page*); write routes with permission, origin, re-auth and `409`; structural write-route test updated; **Password users** section and routes (`/api/password-users`, reset, TOTP reset, `/api/account/password`, `/api/governance/password-sign-in`); sign-in form and `/account/setup` page; auth and deployment guides (Pre-SSO setup, enabling SSO later, turning password sign-in off)
+- [x] Settings access sections (Design System — *Settings Page*); write routes with permission, origin, re-auth and `409`; structural write-route test updated; **Password users** section and routes (`/api/password-users`, reset, TOTP reset — removed 2026-11-27, AU1, D38 —, `/api/account/password`, `/api/governance/password-sign-in`); sign-in form and `/account/setup` page; auth and deployment guides (Pre-SSO setup, enabling SSO later, turning password sign-in off)
 - [x] Usage-identity mapping rules (Access Control — *Usage-identity mapping rules*, D27; amended 2026-11-14): rules editor in Settings (`GOVERNANCE`/`IDENTITY_MAP_RULES`, versioned, audited), suggested links for non-person usage keys, confirm one or all per rule, stored as exact aliases with `UsageKeyClaim` (`409` on duplicates); tests: `{name}-sso` → `{name}@company.com` suggests only existing identities, never auto-links, never grants access
 - [x] Verify (review blockers fixed and approved, delta round 3, 2026-11-16): write matrix and T3, T9–T11, T16, T22 (one `denied` per authorization refusal, none on `400`), T7 (switch), T23, T24 (e2e setup), T25, T28 pass; axe clean; seeded probe per role
 
@@ -1158,7 +1158,7 @@ Q-R4-1) and apply their own spec text.
   Verify: T-TD1–T-TD4 (Access Control — *Delete a created team*)
 - [ ] **UP2** Users page: Add user, Not signed in yet, the sync dialog (`feature/users-add-user-and-pending`)
   Verify: T-UP10–T-UP17 (Access Control — *Password users*, *Recent authentication*, *LiteLLM user sync*; Design System — *Users, round 4*)
-- [ ] **AU1** Remove authenticator codes (`feature/remove-authenticator-codes`; after Q-R4-1)
+- [x] **AU1** Remove authenticator codes (`feature/remove-authenticator-codes`; after Q-R4-1; built 2026-12-01; its e2e cases run only in CI, user direction 2026-11-30)
   Verify: T-AU1–T-AU5 (Access Control — *Sign-in methods*, *Password users*, *Recent authentication*)
 - [ ] **AD1** Audit: pages and search (`feature/audit-pages-search`)
   Verify: T-AD1–T-AD5 (Access Control — *Audit log*; LiteLLM — *Audit*; Design System — *Audit, round 4*)
@@ -1558,9 +1558,9 @@ APP_ENV=dev                           # required: dev | prod — the only enviro
 AUTH_ACCESS_MODE=                     # open | enforce; unset or invalid → enforce; open rejected with APP_ENV=prod
 AUTH_MASTER_USERNAME=                 # break-glass master user; with AUTH_MASTER_PASSWORD_HASH, or neither
 AUTH_MASTER_PASSWORD_HASH=            # Argon2id PHC string ($argon2id$…); SSM SecureString in AWS
-AUTH_MASTER_TOTP_SECRET=              # base32; required with APP_ENV=prod; SSM SecureString in AWS
+AUTH_MASTER_TOTP_SECRET=              # accepted and ignored since 2026-11-27 (Access Control D38); not required in any environment
 AUDIT_LOG_GROUP_NAME=                 # optional (4R.2): CloudWatch audit log group; unset → the CloudWatch copy is skipped
-TOTP_KMS_KEY_ID=                      # required when APP_ENV=prod (4R.2 R2b-2): the project CMK ARN, set by the DashboardServiceStack; encrypts password users' TOTP secrets (envelope)
+TOTP_KMS_KEY_ID=                      # accepted and ignored since 2026-11-27 (Access Control D38); not required in any environment (the DashboardServiceStack still passes it until the clean-up)
 
 # Base path (unit BP; build-time, optional; Platform spec — Base path)
 NEXT_PUBLIC_BASE_PATH=                # empty (serve from /) or /llm-lens-style prefix; AUTH_URL stays origin-only

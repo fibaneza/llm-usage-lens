@@ -151,7 +151,7 @@ export function AccessSections({
           slug="password-users"
           heading="Password users"
           title="the password users"
-          description="Users who sign in with a password and an authenticator."
+          description="Users who sign in with a password."
         >
           <PasswordUsersSection
             canEdit={capabilities.passwordUsers === "edit"}

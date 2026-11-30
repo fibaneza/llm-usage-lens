@@ -3,17 +3,18 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GOOD_PASSWORD,
   OTHER_PASSWORD,
-  fakeEnvelope,
+  readLocalUserItem,
+  seedLegacyTotp,
 } from "@/test/support/password-test-support";
 import { NOW, ctxAt, ok } from "@/test/support/access-test-support";
 import { getPasswordCredential } from "@/lib/data/access/password-credentials-store";
 import { createPasswordUser } from "@/lib/data/access/password-users";
+import { grantRole } from "@/lib/data/access/role-grants";
 import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
-vi.mock("@/lib/auth/secret-envelope", () => fakeEnvelope);
 
 import { changeOwnPassword } from "@/lib/auth/password-change";
 import { completePasswordSetup } from "@/lib/auth/password-setup";
@@ -22,8 +23,8 @@ import { completePasswordSetup } from "@/lib/auth/password-setup";
 // (Passwords: a signed-in user changes their own password), D29: a successful change raises the credentialVersion
 // (older sessions end) and records the changing session's `signedInAt` so that
 // one session is re-keyed by the jwt callback and stays signed in. Assumed API:
-// changeOwnPassword({ oid, email, currentPassword, newPassword, totp?,
-//   signedInAt? }, ctx) - `signedInAt` is the session's epoch-seconds sign-in
+// changeOwnPassword({ oid, email, currentPassword, newPassword,
+//   signedInAt? } (Access Control D38: no authenticator code), ctx) - `signedInAt` is the session's epoch-seconds sign-in
 // time (session.user.signedInAt).
 const ctx = ctxAt();
 const EMAIL = "alice@example.com";
@@ -93,5 +94,66 @@ describe(
         expect(after?.selfChangeSignedInAt).toBeUndefined();
       },
     );
+
+    // D38 / T-AU3: the current password alone; a stored secret goes with the change.
+    it("changes with the current password alone for an internal-admin, ignoring a totp key", async () => {
+      const user = await activeUser();
+      ok(
+        await grantRole(
+          { oid: user.oid, role: "internal-admin", reason: "r" },
+          ctx,
+        ),
+      );
+      const result = await changeOwnPassword(
+        {
+          oid: user.oid,
+          email: EMAIL,
+          currentPassword: GOOD_PASSWORD,
+          newPassword: OTHER_PASSWORD,
+          signedInAt: SIGNED_IN_AT,
+          totp: "000000",
+        } as never,
+        ctx,
+      );
+      expect(result).toEqual({ ok: true });
+    });
+
+    it("removes a stored secret and its last step in the change (Access Control D38)", async () => {
+      const user = await activeUser();
+      await seedLegacyTotp(EMAIL);
+      expect(await readLocalUserItem(EMAIL)).toHaveProperty("totpCipher");
+      expect(
+        await changeOwnPassword(
+          {
+            oid: user.oid,
+            email: EMAIL,
+            currentPassword: GOOD_PASSWORD,
+            newPassword: OTHER_PASSWORD,
+            signedInAt: SIGNED_IN_AT,
+          },
+          ctx,
+        ),
+      ).toEqual({ ok: true });
+      const item = await readLocalUserItem(EMAIL);
+      expect(item).not.toHaveProperty("totpCipher");
+      expect(item).not.toHaveProperty("totpLastStep");
+    });
+
+    it("keeps a stored secret when the change is refused (wrong current password)", async () => {
+      const user = await activeUser();
+      await seedLegacyTotp(EMAIL);
+      const result = await changeOwnPassword(
+        {
+          oid: user.oid,
+          email: EMAIL,
+          currentPassword: GOOD_PASSWORD + "x",
+          newPassword: OTHER_PASSWORD,
+          signedInAt: SIGNED_IN_AT,
+        },
+        ctx,
+      );
+      expect(result.ok).toBe(false);
+      expect(await readLocalUserItem(EMAIL)).toHaveProperty("totpCipher");
+    });
   },
 );

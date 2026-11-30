@@ -23,17 +23,16 @@ import type { AccessViewer, StepUpActions } from "./types";
 // enabled password internal-admin is protected: 409), "SSO reference and
 // binding" (bound users: Entra is their only sign-in; SSO_BOUND 409), "API
 // routes (additions)" (/api/password-users GET POST; .../[email] PATCH DELETE;
-// .../reset and .../totp-reset POST; /api/governance/password-sign-in GET PUT),
+// .../reset POST (the TOTP reset route is removed, D38); /api/governance/password-sign-in GET PUT),
 // threat T24 (token handling). Design System - Settings Page ("create with a
-// one-time setup link shown once, reset, TOTP reset, disable, delete, the SSO
+// one-time setup link shown once, reset, disable, delete, the SSO
 // reference, bind status ...; the password sign-in switch"). Rule 60.24.
 //
 // Module under test: `components/settings/access/PasswordUsersSection.tsx`
 //   <PasswordUsersSection canEdit={boolean} />
 // - Rows: email, display name, a status badge (Enabled / Pending setup /
-//   Disabled / SSO bound), TOTP "Enrolled" / "Not enrolled".
-// - Icon buttons labelled "Reset password for <email>", "Reset authenticator
-//   for <email>", "Disable <email>" / "Enable <email>", "Delete <email>".
+//   Disabled / SSO bound); no Authenticator column (D38, T-AU5).
+// - Icon buttons labelled "Reset password for <email>", "Disable <email>" / "Enable <email>", "Delete <email>".
 //   An SSO-bound row has no reset, disable or enable.
 // - "Create password user" dialog: fields "Work email", "Display name",
 //   "Expected UPN (optional)", "Entra object ID (optional)"; submit
@@ -117,20 +116,18 @@ function routes(extra: Record<string, unknown> = {}) {
 }
 
 describe("PasswordUsersSection - list", () => {
-  it("shows each user's status and authenticator enrolment", async () => {
+  it("shows each user's status and no authenticator enrolment (D38 / T-AU5)", async () => {
     stubAccessApi(routes());
     renderSection();
     const carol = await screen.findByRole("row", { name: /carol@example.com/ });
     expect(within(carol).getByText("Enabled")).toBeInTheDocument();
-    expect(within(carol).getByText("Enrolled")).toBeInTheDocument();
+    expect(screen.queryByText(/enrolled/i)).toBeNull();
+    expect(
+      screen.queryByRole("columnheader", { name: /authenticator/i }),
+    ).toBeNull();
     expect(
       within(screen.getByRole("row", { name: /dave@/ })).getByText(
         "Pending setup",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("row", { name: /dave@/ })).getByText(
-        "Not enrolled",
       ),
     ).toBeInTheDocument();
     expect(
@@ -155,13 +152,15 @@ describe("PasswordUsersSection - list", () => {
     await screen.findByRole("row", { name: /carol@/ });
     for (const name of [
       "Reset password for carol@example.com",
-      "Reset authenticator for carol@example.com",
       "Disable carol@example.com",
       "Delete carol@example.com",
       "Enable erin@example.com",
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
+    expect(
+      screen.queryByRole("button", { name: /authenticator|totp/i }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Enable carol@example.com" }),
     ).not.toBeInTheDocument();
@@ -404,33 +403,6 @@ describe("PasswordUsersSection - reset, disable, delete", () => {
     );
   });
 
-  it("resets the authenticator after confirming and says re-enrolment is at next sign-in", async () => {
-    const user = userEvent.setup();
-    const api = stubAccessApi(
-      routes({
-        "POST /api/password-users/carol@example.com/totp-reset": () =>
-          ok({ ...CAROL, totpEnrolled: false }),
-      }),
-    );
-    renderSection();
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Reset authenticator for carol@example.com",
-      }),
-    );
-    await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Reset authenticator",
-      }),
-    );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      /re-?enrol|next sign-in/i,
-    );
-    expect(api.writes().map((c) => `${c.method} ${c.path}`)).toEqual([
-      "POST /api/password-users/carol@example.com/totp-reset",
-    ]);
-  });
-
   it("disables and enables with PATCH {enabled, version}", async () => {
     const user = userEvent.setup();
     const api = stubAccessApi(
@@ -542,7 +514,7 @@ describe("PasswordUsersSection - password sign-in switch (D24)", () => {
 });
 
 // Access Control spec - "Recent authentication" (D28, D33), threats T24/T32:
-// the re-auth writes (create, reset, TOTP reset, delete, the password sign-in
+// the re-auth writes (create, reset, delete, the password sign-in
 // switch) answer 403 REAUTH_REQUIRED without a recent sign-in; the section
 // opens the same "Confirm it's you" dialog as Role grants, never replays the
 // write, keeps no draft or secret in the URL or storage, and a second
@@ -585,22 +557,6 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
         await user.click(
           within(await screen.findByRole("dialog")).getByRole("button", {
             name: "Reset password",
-          }),
-        );
-      },
-    },
-    {
-      name: "reset authenticator",
-      route: "POST /api/password-users/carol@example.com/totp-reset",
-      start: async (user: ReturnType<typeof userEvent.setup>) => {
-        await user.click(
-          await screen.findByRole("button", {
-            name: "Reset authenticator for carol@example.com",
-          }),
-        );
-        await user.click(
-          within(await screen.findByRole("dialog")).getByRole("button", {
-            name: "Reset authenticator",
           }),
         );
       },
@@ -674,7 +630,7 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
       const open = screen.queryByRole("dialog");
       const again = open
         ? within(open).queryByRole("button", {
-            name: /^(Create user|Reset password|Reset authenticator|Delete)$/,
+            name: /^(Create user|Reset password|Delete)$/,
           })
         : null;
       if (again) await user.click(again);
@@ -698,7 +654,7 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
       routes({ "DELETE /api/password-users/carol@example.com": reauth }),
     );
     renderSection({ stepUp });
-    await operations[3]?.start(user);
+    await operations[2]?.start(user);
     await user.click(
       await screen.findByRole("button", { name: "Confirm with Microsoft" }),
     );
@@ -708,7 +664,7 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
   });
 
   it.each(["password", "master"] as const)(
-    "a %s session re-enters password and code; credentials(form, 'password-users') with no identifier",
+    "a %s session re-enters the password only (D38); credentials(form, 'password-users') with no identifier",
     async (authMethod) => {
       const user = userEvent.setup();
       const stepUp = stepUpMocks();
@@ -716,7 +672,7 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
         routes({ "DELETE /api/password-users/carol@example.com": reauth }),
       );
       renderSection({ stepUp, authMethod });
-      await operations[3]?.start(user);
+      await operations[2]?.start(user);
       const confirm = await screen.findByRole("dialog", {
         name: /confirm it's you/i,
       });
@@ -729,10 +685,9 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
         within(confirm).getByLabelText("Password"),
         "pw-correct-1",
       );
-      await user.type(
-        within(confirm).getByLabelText("Authenticator code"),
-        "123456",
-      );
+      expect(
+        within(confirm).queryByLabelText(/authenticator|one-time|totp/i),
+      ).toBeNull();
       await user.click(
         within(confirm).getByRole("button", { name: "Confirm" }),
       );
@@ -742,7 +697,7 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
       const [form, section] = stepUp.credentials.mock.calls[0] ?? [];
       expect(section).toBe("password-users");
       expect(form?.get("password")).toBe("pw-correct-1");
-      expect(form?.get("totp")).toBe("123456");
+      expect(form?.has("totp")).toBe(false);
       expect(form?.has("email")).toBe(false);
       expect(form?.has("username")).toBe(false);
       expect(stepUp.entra).not.toHaveBeenCalled();

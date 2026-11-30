@@ -3,11 +3,10 @@ import { ChangePasswordForm } from "@/components/account/ChangePasswordForm";
 import { Panel } from "@/components/display/Panel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AUTH_METHOD_LABELS } from "@/lib/auth/roles";
-import { getPasswordCredential } from "@/lib/data/access/password-credentials-store";
 
 // Source: docs/specs/2026-11-10-access-control.md (D30)
 // - "Password users" (POST /api/account/password is for password sessions
-// only). The sign-in method and the TOTP enrolment are resolved on the server
+// only). The sign-in method is resolved on the server
 // (Rule 10.3, 50.3); the route enforces them again. Per-request, uncached
 // (Rule 60.10: authorization data).
 function methodLabel(method: string | undefined): string {
@@ -21,10 +20,6 @@ export default async function AccountPage() {
   const session = await auth();
   const user = session?.user;
   const isPasswordUser = user?.authMethod === "password";
-  const credential =
-    isPasswordUser && user?.email
-      ? await getPasswordCredential(user.email)
-      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -47,11 +42,7 @@ export default async function AccountPage() {
               <dd>{methodLabel(user?.authMethod)}</dd>
             </div>
           </dl>
-          {isPasswordUser ? (
-            <ChangePasswordForm
-              totpEnrolled={Boolean(credential?.totpCipher)}
-            />
-          ) : null}
+          {isPasswordUser ? <ChangePasswordForm /> : null}
         </div>
       </Panel>
     </div>

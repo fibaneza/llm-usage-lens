@@ -5,7 +5,6 @@ import {
   FOREIGN_TENANT,
   GOOD_PASSWORD,
   TENANT,
-  fakeEnvelope,
 } from "@/test/support/password-test-support";
 import {
   clearTable,
@@ -22,7 +21,6 @@ vi.mock("@/env", async (orig) => ({
     AUTH_MICROSOFT_ENTRA_ID_ISSUER: ENTRA_ISSUER,
   },
 }));
-vi.mock("@/lib/auth/secret-envelope", () => fakeEnvelope);
 
 import { classifyLiteLLMUsers } from "@/lib/litellm-user-sync/plan";
 import { completePasswordSetup } from "@/lib/auth/password-setup";

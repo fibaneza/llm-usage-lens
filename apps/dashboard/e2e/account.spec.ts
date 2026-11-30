@@ -10,7 +10,7 @@ import { signInAsTestUser } from "./support/session";
 // Source: temp/run-r4b/decisions.md F9 (Account page at /dashboard/account: a
 // password user changes their own password; a non-password session sees its
 // sign-in method and no form), Access Control spec - "Password users"
-// (Passwords: 12-128 characters; TOTP only when enrolled), "API routes
+// (Passwords: 12-128 characters; no authenticator code, D38 / T-AU5), "API routes
 // (additions)" (POST /api/account/password), design-system axe floor. The
 // password session is the real one: a setup link is issued by a forged
 // internal-admin session (as in e2e/account-setup.spec.ts) and consumed in a
@@ -66,7 +66,7 @@ test.describe("/dashboard/account", () => {
     const { context, page, email } = await signInAsNewPasswordUser(browser);
     await openAccountFromMenu(page);
     await expect(page.getByText(email)).toBeVisible();
-    // TOTP was not enrolled at setup, so no authenticator field.
+    // Access Control D38 / T-AU5: authenticator codes are removed.
     await expect(page.getByLabel(/authenticator code/i)).toHaveCount(0);
 
     await page.getByLabel(/^current password/i).fill(FIRST_PASSWORD);

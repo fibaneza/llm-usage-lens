@@ -68,7 +68,6 @@ export function buildPasswordStepUp(
     credentials: {
       email: user.email,
       password: formString(form, "password"),
-      totp: formString(form, "totp"),
     },
   } as const;
 }
@@ -89,7 +88,6 @@ export function buildMasterStepUp(
     credentials: {
       username: masterUsername,
       password: formString(form, "password"),
-      totp: formString(form, "totp"),
     },
   } as const;
 }

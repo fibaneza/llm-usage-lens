@@ -32,7 +32,6 @@ export type AuthEnvInput = {
   devLogin?: string;
   masterUsername?: string;
   masterPasswordHash?: string;
-  masterTotpSecret?: string;
 };
 
 export type SignInProviders = {
@@ -126,15 +125,10 @@ export function resolveSignInProviders(input: AuthEnvInput): SignInProviders {
     );
   }
   // Pre-SSO mode (Access Control spec — "Pre-SSO mode"): prod may run without
-  // Entra only through the master user, whose TOTP is checked below.
+  // Entra only through the master user (no authenticator code, D38).
   if (prod && !entra && !master) {
     throw new AuthConfigError(
       "Microsoft Entra ID or the master user must be configured when APP_ENV=prod.",
-    );
-  }
-  if (prod && master && !isSet(input.masterTotpSecret)) {
-    throw new AuthConfigError(
-      "AUTH_MASTER_TOTP_SECRET is required when APP_ENV=prod and the master user is configured.",
     );
   }
   if (production && !entra && !master) {

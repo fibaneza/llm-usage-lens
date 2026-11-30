@@ -72,12 +72,8 @@ test.describe("sign-in forms (T-SI7)", () => {
 
       await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
       await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
-      await expect(page.getByLabel("Authenticator code")).toBeVisible();
-      await expect(
-        page.getByText(
-          "6-digit code from your authenticator app. Leave empty if you have not set one up.",
-        ),
-      ).toBeVisible();
+      // Access Control D38 / T-AU5: no authenticator code field.
+      await expect(page.getByLabel(/authenticator/i)).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Show password" }),
       ).toHaveAttribute("aria-pressed", "false");

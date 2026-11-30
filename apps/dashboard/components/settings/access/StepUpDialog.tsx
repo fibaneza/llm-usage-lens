@@ -26,7 +26,7 @@ import type { StepUpSection } from "@/lib/auth/step-up";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Recent authentication"
 // (D28): 'Confirm it's you' with the control for the session's own sign-in
-// method - a button for Entra and the dev login, password and authenticator code otherwise. The
+// method - a button for Entra and the dev login, password otherwise (D38). The
 // identifier comes from the server session, never from this form; the unsent
 // draft and the secrets never go in the URL or web storage; the write is not
 // replayed (threat T32).
@@ -140,17 +140,6 @@ export function StepUpDialog({
                   name="password"
                   type="password"
                   autoComplete="current-password"
-                />
-              )}
-            </FormField>
-            <FormField label="Authenticator code">
-              {(props) => (
-                <Input
-                  {...props}
-                  name="totp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
                 />
               )}
             </FormField>

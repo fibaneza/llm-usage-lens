@@ -153,7 +153,7 @@ async function seedAlicePrivate() {
   );
 }
 
-// A password user with a hash, an enrolled TOTP secret, a stored setup token
+// A password user with a hash, a legacy stored TOTP secret, a stored setup token
 // and lockout state; `bound` adds the Entra binding the sign-in sync writes.
 async function seedPasswordPerson(bound: boolean) {
   const created = ok(
@@ -172,10 +172,18 @@ async function seedPasswordPerson(bound: boolean) {
         email: PAM_EMAIL,
         tokenHash: sha256Hex(created.setupToken),
         passwordHash: PASSWORD_HASH,
-        totp: { cipher: TOTP_CIPHER, step: 3 },
       },
       seedCtx(),
     ),
+  );
+  // A stored authenticator secret an old enrolment left (D38): never in a body.
+  await testDoc().send(
+    new UpdateCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: `LOCALUSER#${PAM_EMAIL}`, SK: "META" },
+      UpdateExpression: "SET totpCipher = :c, totpLastStep = :s",
+      ExpressionAttributeValues: { ":c": TOTP_CIPHER, ":s": 3 },
+    }),
   );
   await putRaw({
     PK: `IDENT#${created.user.oid}`,

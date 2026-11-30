@@ -8,20 +8,18 @@ import { renderWithProviders } from "@/test/support/render-providers";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 
 // Source: Access Control D30 (an Account page where a password user
-// changes their own password: current password, new password, confirm, TOTP
-// when enrolled, via POST /api/account/password); Access Control spec -
-// "Password users" (Passwords: 12-128 characters, no composition rules, common
-// list; TOTP D23), "API routes (additions)" (POST /api/account/password: the
-// signed-in password user; current password and TOTP required). Client
+// changes their own password: current password, new password, confirm, via
+// POST /api/account/password); Access Control D38 / T-AU5 (authenticator codes
+// removed: no code field, no totpEnrolled prop); "Password users" (Passwords:
+// 12-128 characters, no composition rules, common list). Client
 // validation messages match components/auth/PasswordSetupForm.tsx. Rule 60.24:
 // fetch stubbed.
 //
 // Module under test: `components/account/ChangePasswordForm.tsx`
-//   <ChangePasswordForm totpEnrolled={boolean} />   (client component)
-// - Fields: "Current password", "New password", "Confirm new password" and,
-//   only when totpEnrolled, "Authenticator code"; submit button "Change
-//   password".
-// - Body: { currentPassword, newPassword } plus { totp } only when enrolled.
+//   <ChangePasswordForm />   (client component, no props)
+// - Fields: "Current password", "New password", "Confirm new password";
+//   submit button "Change password".
+// - Body: { currentPassword, newPassword } only.
 // - Success: a status message "Password changed" and the fields cleared.
 // - Any refusal: one generic alert that never echoes the server text.
 afterEach(() => {
@@ -35,7 +33,7 @@ const GOOD = "correct horse battery staple";
 
 async function fill(
   user: ReturnType<typeof userEvent.setup>,
-  over: { next?: string; confirm?: string; code?: string } = {},
+  over: { next?: string; confirm?: string } = {},
 ) {
   await user.type(screen.getByLabelText(/^current password/i), CURRENT);
   await user.type(screen.getByLabelText(/^new password/i), over.next ?? GOOD);
@@ -43,29 +41,23 @@ async function fill(
     screen.getByLabelText(/^confirm new password/i),
     over.confirm ?? over.next ?? GOOD,
   );
-  if (over.code !== undefined) {
-    await user.type(screen.getByLabelText(/^authenticator code/i), over.code);
-  }
 }
 const submit = () => screen.getByRole("button", { name: /^change password/i });
 
 describe("ChangePasswordForm", () => {
-  it("shows the authenticator code field only when TOTP is enrolled", () => {
+  it("T-AU5 / D38: shows the three password fields and no authenticator code field", () => {
     stubAccessApi({});
-    const { unmount } = renderWithProviders(
-      <ChangePasswordForm totpEnrolled={false} />,
-    );
+    renderWithProviders(<ChangePasswordForm />);
     expect(screen.getByLabelText(/^current password/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/authenticator code/i)).toBeNull();
-    unmount();
-    renderWithProviders(<ChangePasswordForm totpEnrolled />);
-    expect(screen.getByLabelText(/^authenticator code/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^confirm new password/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/authenticator|one-time|totp/i)).toBeNull();
   });
 
-  it("posts the current and new password, with no totp when not enrolled, and reports success", async () => {
+  it("posts the current and new password, with no totp field, and reports success", async () => {
     const user = userEvent.setup();
     const api = stubAccessApi({ [PATH]: () => ok({}) });
-    renderWithProviders(<ChangePasswordForm totpEnrolled={false} />);
+    renderWithProviders(<ChangePasswordForm />);
     await fill(user);
     await user.click(submit());
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -82,43 +74,22 @@ describe("ChangePasswordForm", () => {
     expect(screen.getByLabelText(/^current password/i)).toHaveValue("");
   });
 
-  it("sends the authenticator code as totp when enrolled", async () => {
-    const user = userEvent.setup();
-    const api = stubAccessApi({ [PATH]: () => ok({}) });
-    renderWithProviders(<ChangePasswordForm totpEnrolled />);
-    await fill(user, { code: "123456" });
-    await user.click(submit());
-    await screen.findByRole("status");
-    expect(api.writes()[0]?.body).toEqual({
-      currentPassword: CURRENT,
-      newPassword: GOOD,
-      totp: "123456",
-    });
-  });
-
   // Same messages as PasswordSetupForm; nothing is sent.
   it.each([
-    ["too short", { next: "short" }, /at least 12 characters/i, false],
-    ["too long", { next: "a".repeat(129) }, /at most 128 characters/i, false],
-    ["too common", { next: "password1234" }, /too common/i, false],
+    ["too short", { next: "short" }, /at least 12 characters/i],
+    ["too long", { next: "a".repeat(129) }, /at most 128 characters/i],
+    ["too common", { next: "password1234" }, /too common/i],
     [
       "not confirmed",
       { next: GOOD, confirm: `${GOOD}x` },
       /passwords do not match/i,
-      false,
-    ],
-    [
-      "missing a 6-digit authenticator code",
-      { code: "12" },
-      /6-digit code from your authenticator app/i,
-      true,
     ],
   ])(
     "rejects a new password that is %s inline without sending a request",
-    async (_name, over, message, enrolled) => {
+    async (_name, over, message) => {
       const user = userEvent.setup();
       const api = stubAccessApi({});
-      renderWithProviders(<ChangePasswordForm totpEnrolled={enrolled} />);
+      renderWithProviders(<ChangePasswordForm />);
       await fill(user, over);
       await user.click(submit());
       expect(await screen.findByRole("alert")).toHaveTextContent(message);
@@ -129,7 +100,7 @@ describe("ChangePasswordForm", () => {
   it("asks for the current password before sending anything", async () => {
     const user = userEvent.setup();
     const api = stubAccessApi({});
-    renderWithProviders(<ChangePasswordForm totpEnrolled={false} />);
+    renderWithProviders(<ChangePasswordForm />);
     await user.type(screen.getByLabelText(/^new password/i), GOOD);
     await user.type(screen.getByLabelText(/^confirm new password/i), GOOD);
     await user.click(submit());
@@ -147,7 +118,7 @@ describe("ChangePasswordForm", () => {
     async (_name, respond) => {
       const user = userEvent.setup();
       stubAccessApi({ [PATH]: respond });
-      renderWithProviders(<ChangePasswordForm totpEnrolled={false} />);
+      renderWithProviders(<ChangePasswordForm />);
       await fill(user);
       await user.click(submit());
       const alert = await screen.findByRole("alert");
@@ -161,7 +132,7 @@ describe("ChangePasswordForm", () => {
   it("sends one request when the form is submitted twice quickly", async () => {
     const user = userEvent.setup();
     const api = stubAccessApi({ [PATH]: () => ok({}) });
-    renderWithProviders(<ChangePasswordForm totpEnrolled={false} />);
+    renderWithProviders(<ChangePasswordForm />);
     await fill(user);
     await user.dblClick(submit());
     await screen.findByRole("status");

@@ -175,17 +175,17 @@ Real group object IDs are entered in the UI only; never put them in a commit, do
 
 ### Password users
 
-Password users sign in with email and password (and TOTP when required) instead of Entra, for example in Pre-SSO `prod` ([Access Control spec](../specs/2026-11-10-access-control.md) — *Password users*, *Pre-SSO mode*). Only an `internal-admin` manages them, in Settings → **Password users**.
+Password users sign in with email and password (no authenticator code since 2026-11-27, Access Control D38) instead of Entra, for example in Pre-SSO `prod` ([Access Control spec](../specs/2026-11-10-access-control.md) — *Password users*, *Pre-SSO mode*). Only an `internal-admin` manages them, in Settings → **Password users**.
 
 1. **Create.** Enter the work email, a display name and optionally the SSO reference. The app returns a **one-time setup link** `https://<host>/account/setup#<token>`, shown exactly once; copy it immediately and send it over a private channel. It is valid for 72 hours and single-use.
-2. **Set up.** The person opens the link at `/account/setup`, sets a password (12-128 characters, no composition rules, common passwords rejected) and, when TOTP is required, scans the shown secret into an authenticator app and enters a code. A session starts on success. TOTP is required for any global role other than `internal-viewer` and for any admin scope.
-3. **Change.** A signed-in password user opens **Account** from the user menu (`/dashboard/account`) and enters the current password, the new password twice and, when enrolled, a TOTP code. Their other sessions end on their next request; the session that made the change stays signed in. Entra, master-user and dev-login sessions see their sign-in method there and no form. There is no self-service reset.
+2. **Set up.** The person opens the link at `/account/setup`, sets a password (12-128 characters, no composition rules, common passwords rejected). A session starts on success. No authenticator code is asked for, whatever the role (D38).
+3. **Change.** A signed-in password user opens **Account** from the user menu (`/dashboard/account`) and enters the current password, the new password twice. Their other sessions end on their next request; the session that made the change stays signed in. Entra, master-user and dev-login sessions see their sign-in method there and no form. There is no self-service reset.
 4. **Reset.** A forgotten password is an admin **reset**: it issues a new one-time setup link, invalidates the old one and ends the user's open sessions.
-5. **TOTP reset.** An admin **TOTP reset** forces re-enrolment at the user's next sign-in. A user who needs TOTP (after a new role or admin scope) but never enrolled cannot get a session from password sign-in: issue a **reset** link; its setup flow sets a new password and enrols TOTP.
+5. ~~**TOTP reset.**~~ Removed 2026-11-27 (D38): there is no TOTP reset. A stored secret from before is ignored and deleted at the user's next sign-in or password change.
 6. **Disable / enable.** A disabled user is refused with the generic sign-in error and their open sessions end on their next request; enabling restores access. Delete removes the user and ends their sessions the same way. The last enabled password `internal-admin` cannot be disabled or deleted while Entra is not configured; two admins removing each other at the same moment cannot both succeed (one gets a conflict).
 7. **Password sign-in switch.** Settings → password sign-in (`internal-admin`, audited) turns password sign-in off for everyone. It is on by default and cannot be turned off while Entra is not configured. Once Entra is configured and everyone is bound, turn it off; the access review lists every enabled password user until then.
 
-Create, reset, TOTP reset, delete and the password sign-in switch need a sign-in within the last 15 minutes, like role grants (next section); the step-up returns to the Password users section.
+Create, reset, delete and the password sign-in switch need a sign-in within the last 15 minutes, like role grants (next section); the step-up returns to the Password users section.
 
 Five consecutive failed password sign-ins lock the user for 15 minutes.
 
@@ -193,27 +193,27 @@ Five consecutive failed password sign-ins lock the user for 15 minutes.
 
 Setting up SSO needs company approval, so `prod` may run without Entra ([Access Control spec](../specs/2026-11-10-access-control.md) - *Pre-SSO mode*). The infrastructure side is in [dashboard-deployment.md](dashboard-deployment.md) section 7.
 
-1. **Pre-SSO.** Deploy with the Entra inputs unset and the master user configured (*Master user and break-glass*). Sign in as the master user (password and, in `prod`, TOTP), open Settings → **Password users**, create the first named admin and send the one-time setup link. The master user then grants that person `internal-admin` in Settings → **Role grants** (a sign-in within 15 minutes and a written reason are required); the new admin sets a password and TOTP from the link. Create a second admin the same way, then rotate and seal the master credentials again. Everyone else signs in as a password user.
+1. **Pre-SSO.** Deploy with the Entra inputs unset and the master user configured (*Master user and break-glass*). Sign in as the master user (user name and password), open Settings → **Password users**, create the first named admin and send the one-time setup link. The master user then grants that person `internal-admin` in Settings → **Role grants** (a sign-in within 15 minutes and a written reason are required); the new admin sets a password from the link. Create a second admin the same way, then rotate and seal the master credentials again. Everyone else signs in as a password user.
 2. **Enable SSO later.** After approval, create the Entra app registration (*Entra portal steps*), store the client secret, set both Entra CDK inputs and redeploy. Users now sign in with Entra; password users move over through the SSO reference and binding (an `expectedOid` or `expectedUpn`, bound at the first Entra sign-in). Password sign-in stays on by default so unbound users keep working.
 3. **Turn password sign-in off.** When the access review lists no unbound enabled password user, an `internal-admin` turns the switch off in Settings → Password users (audited, needs a recent sign-in). Bound users are always refused. The switch cannot be turned off while Entra is not configured; the master user stays as break-glass.
 
 ### Re-authentication for sensitive admin writes (D28, D33)
 
-Granting or revoking `internal-admin` or `internal-org-admin` (with a written reason), and creating, resetting, TOTP-resetting or deleting a password user or changing the password sign-in switch, need a sign-in within the last 15 minutes. If the last sign-in is older, the dialog shows **"Confirm it's you"** and does not send the write; the step-up returns to the section that started it (Role grants or Password users):
+Granting or revoking `internal-admin` or `internal-org-admin` (with a written reason), and creating, resetting or deleting a password user or changing the password sign-in switch, need a sign-in within the last 15 minutes. If the last sign-in is older, the dialog shows **"Confirm it's you"** and does not send the write; the step-up returns to the section that started it (Role grants or Password users):
 
 - **Entra:** a button that starts a fresh Entra sign-in (login prompt forced, `max_age` 900). It is a real sign-in: the session is replaced and the 8 h (4 h for global admins) cap restarts.
-- **Password user or master user:** re-enter the password (and TOTP when enrolled). The identifier comes from the session, so the step-up cannot switch identity.
+- **Password user or master user:** re-enter the password (no code since 2026-11-27, D38). The identifier comes from the session, so the step-up cannot switch identity.
 - **Dev login:** choose the dev login again.
 
 After the step-up the admin submits the write again. If the dialog reports "Your sign-in could not be confirmed as recent" straight after a step-up, check the `auth_time` claim (*Entra portal steps*, item 5).
 
 ### Master user and break-glass
 
-- **Variables (Phase 4R.1):** `AUTH_MASTER_USERNAME` (not secret; the DashboardServiceStack's `masterUsername` input), `AUTH_MASTER_PASSWORD_HASH` (an Argon2id PHC string, `$argon2id$…`) and `AUTH_MASTER_TOTP_SECRET` (base32; **required with `APP_ENV=prod`**, and when set in any environment a code is always required). Username and hash are both set or both unset; unset means the master-user sign-in is not offered.
-- **Generate** (on an operator workstation, never in CI): a long random password, its hash — for example `node -e "require('hash-wasm').argon2id({password: process.argv[1], salt: require('crypto').randomBytes(16), parallelism: 1, iterations: 3, memorySize: 65536, hashLength: 32, outputType: 'encoded'}).then(console.log)" '<password>'` run from `apps/dashboard` (then clear the shell history) — and a 160-bit base32 TOTP secret enrolled in an authenticator app (RFC 6238: SHA-1, 6 digits, 30 s).
-- **Store** both by hand as SSM SecureStrings `/llm-usage-lens/<env>/auth/master-password-hash` and (`prod`) `/llm-usage-lens/<env>/auth/master-totp-secret`; the DashboardServiceStack wires them only when `masterUsername` is set (TOTP only in `prod`); the DashboardServiceStack task definition injects them through `secrets` and the execution role may read only those ARNs (Platform spec). No CDK, script or app code writes them.
-- **Behaviour:** the identity is `oid` `master:<username>` (lower-cased; the username is therefore visible in identity items, security events and the task definition — it is not a secret, the hash and TOTP seed are), always `internal-admin`, session 1 hour; 5 consecutive failures lock the account for 15 minutes (each attempt is reserved atomically in DynamoDB before the password is checked, so parallel attempts cannot exceed 5; the count restarts after a lock expires); do not set `masterUsername` in `prod` before Phase 4R.2 adds the audit record and alarm; every error message is generic. Each sign-in, failure and lockout emits a security event (id-only telemetry from Phase 4R.1; the persistent audit record and its alarm from Phase 4R.2).
-- **Custody:** seal the password and TOTP seed with two-person control; rotate after every use and at least yearly; test a sign-in quarterly and record it.
+- **Variables (Phase 4R.1):** `AUTH_MASTER_USERNAME` (not secret; the DashboardServiceStack's `masterUsername` input), `AUTH_MASTER_PASSWORD_HASH` (an Argon2id PHC string, `$argon2id$…`) and `AUTH_MASTER_TOTP_SECRET` (accepted and ignored since 2026-11-27, Access Control D38; not required in any environment, and no code is ever asked for). `TOTP_KMS_KEY_ID` is likewise accepted and ignored. Username and hash are both set or both unset; unset means the master-user sign-in is not offered.
+- **Generate** (on an operator workstation, never in CI): a long random password, its hash — for example `node -e "require('hash-wasm').argon2id({password: process.argv[1], salt: require('crypto').randomBytes(16), parallelism: 1, iterations: 3, memorySize: 65536, hashLength: 32, outputType: 'encoded'}).then(console.log)" '<password>'` run from `apps/dashboard` (then clear the shell history) (no TOTP secret since 2026-11-27, D38).
+- **Store** the hash by hand as the SSM SecureString `/llm-usage-lens/<env>/auth/master-password-hash`; the DashboardServiceStack wires it only when `masterUsername` is set. The stack still wires `/llm-usage-lens/<env>/auth/master-totp-secret` in `prod` until the clean-up, but the dashboard no longer reads it (D38): remove it at the clean-up; the DashboardServiceStack task definition injects them through `secrets` and the execution role may read only those ARNs (Platform spec). No CDK, script or app code writes them.
+- **Behaviour:** the identity is `oid` `master:<username>` (lower-cased; the username is therefore visible in identity items, security events and the task definition — it is not a secret, the hash is), always `internal-admin`, session 1 hour; 5 consecutive failures lock the account for 15 minutes (each attempt is reserved atomically in DynamoDB before the password is checked, so parallel attempts cannot exceed 5; the count restarts after a lock expires); do not set `masterUsername` in `prod` before Phase 4R.2 adds the audit record and alarm; every error message is generic. Each sign-in, failure and lockout emits a security event (id-only telemetry from Phase 4R.1; the persistent audit record and its alarm from Phase 4R.2).
+- **Custody:** seal the password with two-person control; rotate after every use and at least yearly; test a sign-in quarterly and record it.
 - Keep **at least two** named `internal-admin` holders in Entra besides the master user, and follow the tenant's own break-glass procedure for Entra outages.
 
 ### Rollout runbook
@@ -255,31 +255,30 @@ Run in `dev` with `AUTH_ACCESS_MODE=open`, then again with `enforce`. Create one
 **Re-authentication and role grants**
 
 - [ ] `internal-admin` signed in over 15 minutes ago: granting `internal-org-admin` shows "Confirm it's you" and writes nothing
-- [ ] After the step-up (Entra button, or password and TOTP) the grant succeeds with a reason; one `role.grant` audit record; the security alarm fires
+- [ ] After the step-up (Entra button, or the password) the grant succeeds with a reason; one `role.grant` audit record; the security alarm fires
 - [ ] Revoking the grant behaves the same (`role.revoke`); revoking the last `internal-admin` is refused (`409`)
 - [ ] Entra without `auth_time` emitted: the grant stays `REAUTH_REQUIRED` after the step-up (expected failure mode; confirms the claim is needed)
 
 **Password user**
 
 - [ ] Admin creates the user; setup link shown once and not recoverable on reload; link works once, a second use gives a generic error
-- [ ] User sets a password at `/account/setup` (TOTP enrolled when required) and is signed in
-- [ ] Admin reset issues a new link and the old one stops working; TOTP reset forces re-enrolment at next sign-in
+- [ ] User sets a password at `/account/setup` (no authenticator code) and is signed in
+- [ ] Admin reset issues a new link and the old one stops working
 - [ ] Disabled user is refused with the generic error; re-enabled user signs in; 5 wrong passwords lock for 15 minutes
 - [ ] With the password sign-in switch off (Entra configured), the password user is refused
 
 **Master user**
 
-- [ ] TOTP required (`prod`); 5 failures lock out for 15 minutes; session ends after 1 hour; always `internal-admin`; cannot be demoted or deleted; listed in the access review
+- [ ] User name and password alone, `prod` too (D38); 5 failures lock out for 15 minutes; session ends after 1 hour; always `internal-admin`; cannot be demoted or deleted; listed in the access review
 
 **Membership changes**
 
 - [ ] Removing a member takes effect on their next request
 
-**Password-user sessions and TOTP enrolment (decided 2026-11-15; spec: *Password users*, D29, D31)**
+**Password-user sessions (decided 2026-11-15; spec: *Password users*, D29; D31 superseded by D38)**
 
 - [ ] A password change on the Account page ends the user's other sessions on their next request (they land on sign-in) and keeps the changing session signed in
 - [ ] An admin reset, disable or delete ends the user's open sessions on their next request
-- [ ] A password user who needs TOTP but never enrolled gets no session; an admin reset link lets them set a password and enrol TOTP
 
 ---
 

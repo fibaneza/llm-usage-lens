@@ -84,7 +84,7 @@ export async function getPasswordUser(
 
 // The list row is derived from the stored item; the hash and the TOTP
 // ciphertext are read only to compute `pending-setup` and `totpEnrolled` and
-// never leave this schema (spec - API routes (additions), Passwords, TOTP D23).
+// never leave this schema (spec - API routes (additions), Passwords; D38 keeps the field).
 const ListRowSchema = z
   .object({
     email: z.string(),
@@ -434,7 +434,7 @@ export const enablePasswordUser = (
 
 // Unit US2 (Access Control - API routes, PATCH `displayName`; Design System
 // D-US8): the name only. The email is the sign-in key and never changes; the
-// status, password, TOTP enrolment and reservations stay as they are.
+// status, password and reservations stay as they are.
 export async function updatePasswordUserDisplayName(
   emailInput: string,
   displayName: string,

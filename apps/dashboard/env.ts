@@ -36,6 +36,7 @@ export const env = createEnv({
     AUTH_ACCESS_MODE: z.string().optional(),
     AUTH_MASTER_USERNAME: z.string().min(1).optional(),
     AUTH_MASTER_PASSWORD_HASH: z.string().min(1).optional(),
+    // D38: accepted and ignored (infra still passes them until its follow-up).
     AUTH_MASTER_TOTP_SECRET: z
       .string()
       .min(16)
@@ -88,13 +89,6 @@ export const env = createEnv({
                 "AUTH_SECRET is the .env.example placeholder: generate a real secret outside local development.",
             });
           }
-          if (value.APP_ENV === "prod" && !value.TOTP_KMS_KEY_ID) {
-            ctx.addIssue({
-              code: "custom",
-              path: ["TOTP_KMS_KEY_ID"],
-              message: "TOTP_KMS_KEY_ID is required when APP_ENV=prod.",
-            });
-          }
           try {
             resolveSignInProviders({
               nodeEnv: value.NODE_ENV,
@@ -105,7 +99,6 @@ export const env = createEnv({
               appEnv: value.APP_ENV,
               masterUsername: value.AUTH_MASTER_USERNAME,
               masterPasswordHash: value.AUTH_MASTER_PASSWORD_HASH,
-              masterTotpSecret: value.AUTH_MASTER_TOTP_SECRET,
             });
             resolveAccessMode(value.AUTH_ACCESS_MODE, value.APP_ENV);
           } catch (error) {

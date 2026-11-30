@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Source: Design System - Sign-in page, "The forms (unit SI1)" tests T-SI3 and
-// T-SI4; Access Control - Password users (Sign-in) and threats T20, T23;
+// Source: Access Control D38 and "Authenticator codes removed (unit AU1)"
+// (T-AU1: the action forwards only email and password); Design System - Sign-in
+// page, "The forms (unit SI1)" T-SI4; Access Control - Password users (Sign-in) and threats T20, T23;
 // Rule 60.15 (pre-auth sign-in action: Zod input, generic error, no session
 // check). Auth.js is mocked like auth.test.ts: this file covers the wiring of
 // the `signInWithPassword` server action, not the provider (see
@@ -87,27 +88,43 @@ afterEach(() => {
 });
 
 describe("signInWithPassword", () => {
-  it("passes email, password and code to the password provider and redirects to /dashboard (T-SI3)", async () => {
+  it("forwards only email and password to the password provider and redirects to /dashboard (D38, T-AU1)", async () => {
     const action = await loadAction();
     captured.signIn.mockResolvedValue(undefined);
     const result = await action(
-      form({ email: "a@example.com", password: "pw-1", totp: "123456" }),
+      form({ email: "a@example.com", password: "pw-1" }),
     );
     expect(result).toBeUndefined();
     expect(captured.signIn).toHaveBeenCalledWith("password", {
       email: "a@example.com",
       password: "pw-1",
-      totp: "123456",
       redirectTo: "/dashboard",
     });
+    expect(sentPayload()).not.toHaveProperty("totp");
   });
 
-  it("sends an empty code as an empty string (T-SI3, code optional)", async () => {
-    const action = await loadAction();
-    captured.signIn.mockResolvedValue(undefined);
-    await action(form({ email: "a@example.com", password: "pw-1" }));
-    expect(sentPayload().totp).toBe("");
-  });
+  it.each([
+    ["a string", () => "123456"],
+    ["a file", () => new Blob(["123456"])],
+    ["an over-long string", () => "1".repeat(300)],
+  ])(
+    "ignores a posted totp field that is %s and never forwards it (D38, T-AU1)",
+    async (_name, make) => {
+      const action = await loadAction();
+      captured.signIn.mockResolvedValue(undefined);
+      const data = form({ email: "a@example.com", password: "pw-1" });
+      const value = make();
+      if (typeof value === "string") data.set("totp", value);
+      else data.set("totp", value, "code.txt");
+      await action(data);
+      expect(captured.signIn).toHaveBeenCalledTimes(1);
+      expect(sentPayload()).toStrictEqual({
+        email: "a@example.com",
+        password: "pw-1",
+        redirectTo: "/dashboard",
+      });
+    },
+  );
 
   it.each([
     ["CredentialsSignin", () => new CredentialsSignin()],
@@ -118,7 +135,7 @@ describe("signInWithPassword", () => {
       const action = await loadAction();
       captured.signIn.mockRejectedValue(make());
       const result = await action(
-        form({ email: "a@example.com", password: "secret-pw", totp: "654321" }),
+        form({ email: "a@example.com", password: "secret-pw" }),
       );
       expect(result).toStrictEqual({ ok: false });
       expect(JSON.stringify(result)).not.toContain("secret-pw");
@@ -138,18 +155,28 @@ describe("signInWithPassword", () => {
     expect(sentPayload()).toMatchObject({
       email: "a@example.com",
       password: "",
-      totp: "",
     });
   });
 
-  it("calls the provider with an empty string for a non-string (file) field (T23)", async () => {
+  it("calls the provider with an empty string for a non-string (file) password (T23)", async () => {
     const action = await loadAction();
     captured.signIn.mockRejectedValue(new CredentialsSignin());
-    const data = form({ email: "a@example.com", password: "pw-1" });
-    data.set("totp", new Blob(["123456"]), "code.txt");
+    const data = form({ email: "a@example.com" });
+    data.set("password", new Blob(["pw"]), "pw.txt");
     await action(data);
     expect(captured.signIn).toHaveBeenCalledTimes(1);
-    expect(sentPayload().totp).toBe("");
+    expect(sentPayload()).toMatchObject({
+      email: "a@example.com",
+      password: "",
+    });
+  });
+
+  it("calls the provider with an empty string for an over-long email (T23)", async () => {
+    const action = await loadAction();
+    captured.signIn.mockRejectedValue(new CredentialsSignin());
+    await action(form({ email: "e".repeat(257), password: "pw-1" }));
+    expect(captured.signIn).toHaveBeenCalledTimes(1);
+    expect(sentPayload()).toMatchObject({ email: "", password: "pw-1" });
   });
 
   it("calls the provider with an empty string for an over-long field (T23)", async () => {
@@ -159,18 +186,16 @@ describe("signInWithPassword", () => {
       form({
         email: "a@example.com",
         password: "p".repeat(257),
-        totp: "1".repeat(300),
       }),
     );
     expect(captured.signIn).toHaveBeenCalledTimes(1);
     expect(sentPayload()).toMatchObject({
       email: "a@example.com",
       password: "",
-      totp: "",
     });
   });
 
-  it("rethrows a non-AuthError such as the Next redirect (T-SI3)", async () => {
+  it("rethrows a non-AuthError such as the Next redirect (T-SI3, D38)", async () => {
     const action = await loadAction();
     const redirect = Object.assign(new Error("NEXT_REDIRECT"), {
       digest: "NEXT_REDIRECT;replace;/dashboard;307;",

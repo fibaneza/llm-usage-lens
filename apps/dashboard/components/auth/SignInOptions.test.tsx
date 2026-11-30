@@ -265,11 +265,10 @@ describe("SignInOptions team lead sign-in", () => {
   });
 });
 // Unit SI1 - Design System, Sign-in page, "The forms" (T-SI1, T-SI2, T-SI4);
-// Access Control - Password users (Sign-in), threats T20 and T23.
+// Access Control - Password users (Sign-in), threats T20 and T23; D38 / T-AU5
+// (authenticator codes removed: no code field in either form).
 type FormAction = (formData: FormData) => Promise<{ ok: false } | void>;
 const GENERIC = "Those details are not right. Check them and try again.";
-const HINT =
-  "6-digit code from your authenticator app. Leave empty if you have not set one up.";
 
 function ok() {
   return vi.fn<FormAction>(async () => undefined);
@@ -309,13 +308,6 @@ function expectVisibleLabel(input: HTMLElement, text: string) {
   expect(label).not.toBeNull();
   expect(label?.textContent?.trim()).toBe(text);
   expect(label).toBeVisible();
-}
-
-function expectHint(input: HTMLElement) {
-  const id = input.getAttribute("aria-describedby");
-  expect(id).toBeTruthy();
-  const hint = document.getElementById(String(id));
-  expect(hint?.textContent?.trim()).toBe(HINT);
 }
 
 // A group is a <section aria-labelledby> or a <fieldset> with a legend.
@@ -378,15 +370,16 @@ describe("SignInOptions email and password form (T-SI1)", () => {
     ).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("labels the optional authenticator code and binds its hint by aria-describedby (T-SI1)", () => {
-    passwordOnly();
-    const code = screen.getByLabelText("Authenticator code");
-    expect(code).toHaveAttribute("name", "totp");
-    expect(code).toHaveAttribute("inputmode", "numeric");
-    expect(code).toHaveAttribute("autocomplete", "one-time-code");
-    expect(code).not.toBeRequired();
-    expectVisibleLabel(code, "Authenticator code");
-    expectHint(code);
+  it("T-AU5 / D38: the password form has Email and Password only, no authenticator code or one-time-code input", () => {
+    const { container } = passwordOnly();
+    expect(screen.queryByLabelText(/authenticator/i)).toBeNull();
+    expect(container.querySelector("input[name=totp]")).toBeNull();
+    expect(container.querySelector("[autocomplete=one-time-code]")).toBeNull();
+    expect(screen.getByLabelText("Password", { exact: true })).toHaveAttribute(
+      "autocomplete",
+      "current-password",
+    );
+    expect(container.textContent ?? "").not.toMatch(/authenticator/i);
   });
 
   it("has one submit button named Sign in, and prefills nothing (T-SI1, T-SI4: no echo)", () => {
@@ -398,7 +391,6 @@ describe("SignInOptions email and password form (T-SI1)", () => {
     for (const field of [
       screen.getByLabelText("Email", { exact: true }),
       screen.getByLabelText("Password", { exact: true }),
-      screen.getByLabelText("Authenticator code"),
     ]) {
       expect(field).toHaveValue("");
     }
@@ -413,7 +405,7 @@ describe("SignInOptions email and password form (T-SI1)", () => {
     );
   });
 
-  it("posts email, password and totp to the action (T-SI3, contract)", async () => {
+  it("posts email and password only to the action (T-SI3, contract, D38)", async () => {
     const passwordAction = ok();
     passwordOnly(passwordAction);
     const user = userEvent.setup();
@@ -422,14 +414,13 @@ describe("SignInOptions email and password form (T-SI1)", () => {
       "ada@example.com",
     );
     await user.type(screen.getByLabelText("Password", { exact: true }), "pw-1");
-    await user.type(screen.getByLabelText("Authenticator code"), "123456");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     await waitFor(() => expect(passwordAction).toHaveBeenCalledTimes(1));
     const formData = passwordAction.mock.calls[0]?.[0];
     expect(formData?.get("email")).toBe("ada@example.com");
     expect(formData?.get("password")).toBe("pw-1");
-    expect(formData?.get("totp")).toBe("123456");
+    expect([...(formData?.keys() ?? [])].sort()).toEqual(["email", "password"]);
   });
 });
 
@@ -441,7 +432,7 @@ describe("SignInOptions master user form (T-SI1, T-SI2)", () => {
     });
     expect(disclosure).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByLabelText("Username")).toBeNull();
-    expect(screen.queryByLabelText("Authenticator code")).toBeNull();
+    expect(screen.queryByLabelText(/authenticator/i)).toBeNull();
 
     await userEvent.setup().click(disclosure);
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
@@ -464,7 +455,7 @@ describe("SignInOptions master user form (T-SI1, T-SI2)", () => {
     },
   );
 
-  it("labels Username, Password and Authenticator code visibly, with autocomplete and the same hint (T-SI1)", async () => {
+  it("labels Username and Password visibly, with autocomplete, and no authenticator code (T-SI1, T-AU5 / D38)", async () => {
     masterOnly();
     await userEvent
       .setup()
@@ -483,14 +474,8 @@ describe("SignInOptions master user form (T-SI1, T-SI2)", () => {
     expect(password).toBeRequired();
     expectVisibleLabel(password, "Password");
 
-    const code = screen.getByLabelText("Authenticator code");
-    expect(code).toHaveAttribute("name", "totp");
-    expect(code).toHaveAttribute("inputmode", "numeric");
-    expect(code).toHaveAttribute("autocomplete", "one-time-code");
-    expect(code).not.toBeRequired();
-    expectVisibleLabel(code, "Authenticator code");
-    expectHint(code);
-    for (const field of [username, password, code]) {
+    expect(screen.queryByLabelText(/authenticator/i)).toBeNull();
+    for (const field of [username, password]) {
       expect(field).toHaveValue("");
     }
     expect(screen.getByRole("button", { name: "Sign in" })).toHaveAttribute(
@@ -571,7 +556,7 @@ describe("SignInOptions groups per method (T-SI2)", () => {
       />,
     );
     expect(screen.queryByLabelText("Email", { exact: true })).toBeNull();
-    expect(screen.queryByLabelText("Authenticator code")).toBeNull();
+    expect(screen.queryByLabelText(/authenticator/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Show password" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Sign in as master user" }),
@@ -661,7 +646,7 @@ describe("SignInOptions one generic failure message (T-SI4; Access Control T20, 
 
 // Design System - Sign-in page, The forms (T-SI1, T-SI4); WCAG 3.3.1 and 4.1.2:
 // while the group's failure alert shows, every input of that group points at it
-// (aria-describedby, the code field keeping its hint id too) and is
+// (aria-describedby) and is
 // aria-invalid; with no failure neither attribute is set.
 describe("SignInOptions failure association (T-SI1, T-SI4; WCAG 3.3.1)", () => {
   function inputsOf(group: HTMLElement) {
@@ -670,8 +655,7 @@ describe("SignInOptions failure association (T-SI1, T-SI4; WCAG 3.3.1)", () => {
   function expectNoFailureMarks(group: HTMLElement) {
     for (const input of inputsOf(group)) {
       expect(input).not.toHaveAttribute("aria-invalid");
-      if (input.name === "totp") expectHint(input);
-      else expect(input).not.toHaveAttribute("aria-describedby");
+      expect(input).not.toHaveAttribute("aria-describedby");
     }
   }
   function expectFailureMarks(group: HTMLElement, alert: HTMLElement) {
@@ -682,12 +666,6 @@ describe("SignInOptions failure association (T-SI1, T-SI4; WCAG 3.3.1)", () => {
       expect(input).toHaveAttribute("aria-invalid", "true");
       const ids = (input.getAttribute("aria-describedby") ?? "").split(/\s+/);
       expect(ids).toContain(alert.id);
-      if (input.name === "totp") {
-        const hintId = ids.find((id) => id !== alert.id);
-        expect(
-          document.getElementById(String(hintId))?.textContent?.trim(),
-        ).toBe(HINT);
-      }
     }
   }
 

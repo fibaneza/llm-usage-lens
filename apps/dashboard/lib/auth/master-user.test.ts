@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { argon2id } from "hash-wasm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,7 @@ import {
 import type { MasterUserConfig } from "@/lib/auth/master-user";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Sign-in methods" (master
-// user), "Threat model" T1, T20; contract r1 decision 6.
+// user), "Threat model" T1, T20; D38 (user name and password alone, T-AU4).
 // Assumed deps shape: { now: () => Date;
 //   lockout: { reserve(oid, now: Date): Promise<{allowed:boolean; lockedNow:boolean}>;
 //              reset(oid): Promise<void> };
@@ -25,30 +25,7 @@ import type { MasterUserConfig } from "@/lib/auth/master-user";
 const USERNAME = "Master-Admin";
 const OID = "master:master-admin";
 const PASSWORD = "correct horse battery staple";
-const TOTP_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 const T0 = new Date("2026-11-10T10:00:00.000Z");
-
-function b32(s: string): Buffer {
-  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const ch of s) bits += A.indexOf(ch).toString(2).padStart(5, "0");
-  const out: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8)
-    out.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(out);
-}
-function totp(at: Date): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at.getTime() / 30000)));
-  const h = createHmac("sha1", b32(TOTP_SECRET)).update(counter).digest();
-  const o = (h[19] ?? 0) & 0xf;
-  const n =
-    (((h[o] ?? 0) & 0x7f) << 24) |
-    (((h[o + 1] ?? 0) & 0xff) << 16) |
-    (((h[o + 2] ?? 0) & 0xff) << 8) |
-    ((h[o + 3] ?? 0) & 0xff);
-  return String(n % 1_000_000).padStart(6, "0");
-}
 
 let hash: string;
 beforeAll(async () => {
@@ -115,13 +92,11 @@ function makeDeps() {
 const config = (over: Partial<MasterUserConfig> = {}): MasterUserConfig => ({
   username: USERNAME,
   passwordHash: hash,
-  totpSecret: TOTP_SECRET,
   ...over,
 });
-const good = (at: Date = T0) => ({
+const good = () => ({
   username: USERNAME,
   password: PASSWORD,
-  totp: totp(at),
 });
 
 let h: ReturnType<typeof makeDeps>;
@@ -150,23 +125,25 @@ describe("authorizeMasterUser", () => {
     });
   });
 
-  it("works without TOTP when no secret is configured", async () => {
-    const id = await authorizeMasterUser(
-      { username: USERNAME, password: PASSWORD },
-      config({ totpSecret: undefined }),
-      h.deps,
-    );
-    expect(id?.oid).toBe(OID);
+  // D38 / T-AU4: no authenticator code; a leftover secret in the config is ignored.
+  it("signs in with user name and password alone, and ignores a configured secret and a posted code (D38)", async () => {
+    const withLeftover = {
+      ...config(),
+      totpSecret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+    } as MasterUserConfig;
+    for (const creds of [good(), { ...good(), totp: "000000" }]) {
+      const id = await authorizeMasterUser(creds, withLeftover, h.deps);
+      expect(id?.oid).toBe(OID);
+    }
+    expect(h.events.map((e) => e.action)).toEqual([
+      "auth.master.signin",
+      "auth.master.signin",
+    ]);
   });
 
   it.each([
     ["wrong username", { ...good(), username: "attacker" }],
     ["wrong password", { ...good(), password: "wrong-password" }],
-    ["wrong TOTP", { ...good(), totp: "000000" }],
-    [
-      "missing TOTP when configured",
-      { username: USERNAME, password: PASSWORD },
-    ],
   ])("%s returns null and emits one failure event", async (_n, creds) => {
     await expect(
       authorizeMasterUser(creds, config(), h.deps),
@@ -255,11 +232,11 @@ describe("authorizeMasterUser", () => {
     }
     h.advance(15 * 60000 - 1000);
     await expect(
-      authorizeMasterUser(good(h.deps.now()), config(), h.deps),
+      authorizeMasterUser(good(), config(), h.deps),
     ).resolves.toBeNull();
     h.advance(2000);
     await expect(
-      authorizeMasterUser(good(h.deps.now()), config(), h.deps),
+      authorizeMasterUser(good(), config(), h.deps),
     ).resolves.toMatchObject({ oid: OID });
   });
 
@@ -292,18 +269,15 @@ describe("authorizeMasterUser", () => {
     ["null", null],
     ["a string", "admin"],
     ["an array", []],
-    ["missing password", { username: USERNAME, totp: "123456" }],
-    [
-      "non-string username",
-      { username: 1, password: PASSWORD, totp: "123456" },
-    ],
+    ["missing password", { username: USERNAME }],
+    ["non-string username", { username: 1, password: PASSWORD }],
     [
       "over-long username",
-      { username: "a".repeat(10_000), password: PASSWORD, totp: "123456" },
+      { username: "a".repeat(10_000), password: PASSWORD },
     ],
     [
       "over-long password",
-      { username: USERNAME, password: "p".repeat(100_000), totp: "123456" },
+      { username: USERNAME, password: "p".repeat(100_000) },
     ],
   ])("returns null for malformed credentials: %s", async (_n, creds) => {
     await expect(
@@ -311,9 +285,9 @@ describe("authorizeMasterUser", () => {
     ).resolves.toBeNull();
   });
 
-  it("never puts the username, password, code or hash in an event", async () => {
+  it("never puts the username, password or hash in an event", async () => {
     await authorizeMasterUser(
-      { username: "attacker", password: "hunter2-secret", totp: "654321" },
+      { username: "attacker", password: "hunter2-secret" },
       config(),
       h.deps,
     );
@@ -329,8 +303,6 @@ describe("authorizeMasterUser", () => {
       "hunter2-secret",
       "hunter3-secret",
       PASSWORD,
-      "654321",
-      good().totp,
       hash,
       "$argon2id",
     ]) {

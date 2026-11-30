@@ -9,17 +9,14 @@ vi.mock("hash-wasm", async (orig) => {
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
-vi.mock("@/lib/auth/secret-envelope", () =>
-  import("@/test/support/password-test-support").then((m) => m.fakeEnvelope),
-);
 
 import {
   GOOD_PASSWORD,
   OTHER_PASSWORD,
-  TOTP_SECRET,
-  totpAt,
+  readLocalUserItem,
+  seedLegacyTotp,
 } from "@/test/support/password-test-support";
-import { NOW, dumpTable, ctxAt, ok } from "@/test/support/access-test-support";
+import { NOW, ctxAt, ok } from "@/test/support/access-test-support";
 import {
   createPasswordUser,
   deletePasswordUser,
@@ -38,7 +35,7 @@ import { authorizePasswordUser } from "@/lib/auth/password-credentials";
 import { completePasswordSetup } from "@/lib/auth/password-setup";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Password users"
-// (Sign-in, Passwords, TOTP, Alongside Entra D24), threats T7, T23, T27, T28.
+// (Sign-in, Passwords, Alongside Entra D24), D38, threats T7, T23, T27, T28.
 // Assumed API: authorizePasswordUser(credentials: unknown,
 //   deps?: { now?: () => Date }) -> { oid; tid: "local"; email; displayName?;
 //   authMethod: "password" } | null. Every failure is the same generic null.
@@ -72,9 +69,6 @@ async function activeUser(opts: { admin?: boolean } = {}) {
     {
       token: setupToken,
       password: GOOD_PASSWORD,
-      ...(opts.admin
-        ? { totp: { secret: TOTP_SECRET, code: totpAt(NOW) } }
-        : {}),
     },
     at(),
   );
@@ -301,77 +295,89 @@ describe("password sign-in switch (D24, T28)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("TOTP at sign-in (D23, T27)", { timeout: 60_000 }, () => {
-  it("requires a valid code when enrolled", async () => {
-    const { user, email } = await activeUser({ admin: true });
-    const t = at(2 * MIN);
-    expect(
-      await authorizePasswordUser({ email, password: GOOD_PASSWORD }, t),
-    ).toBeNull();
-    expect(
-      await authorizePasswordUser(
-        { email, password: GOOD_PASSWORD, totp: "000000" },
-        t,
-      ),
-    ).toBeNull();
-    expect(
-      await authorizePasswordUser(
-        { email, password: GOOD_PASSWORD, totp: totpAt(t.now()) },
-        t,
-      ),
-    ).toMatchObject({ oid: user.oid });
-  });
+// Access Control D38 / T-AU1: the authenticator code is gone for everyone.
+describe(
+  "no authenticator code at sign-in (D38, T-AU1)",
+  { timeout: 60_000 },
+  () => {
+    it("signs in an internal-admin with the password alone", async () => {
+      const { user, email } = await activeUser({ admin: true });
+      expect(
+        await authorizePasswordUser(
+          { email, password: GOOD_PASSWORD },
+          at(2 * MIN),
+        ),
+      ).toMatchObject({ oid: user.oid, authMethod: "password" });
+    });
 
-  it("refuses a replayed code (last used step is stored)", async () => {
-    const { email } = await activeUser({ admin: true });
-    const t = at(5 * MIN);
-    const code = totpAt(t.now());
-    expect(
-      await authorizePasswordUser(
-        { email, password: GOOD_PASSWORD, totp: code },
-        t,
-      ),
-    ).not.toBeNull();
-    expect(
-      await authorizePasswordUser(
-        { email, password: GOOD_PASSWORD, totp: code },
-        t,
-      ),
-    ).toBeNull();
-    const next = at(5 * MIN + 60_000);
-    expect(
-      await authorizePasswordUser(
-        { email, password: GOOD_PASSWORD, totp: totpAt(next.now()) },
-        next,
-      ),
-    ).not.toBeNull();
-  });
+    it("ignores a stored secret and deletes it with its last step at the next successful sign-in", async () => {
+      const { user, email } = await activeUser({ admin: true });
+      await seedLegacyTotp(email);
+      expect(await readLocalUserItem(email)).toHaveProperty("totpCipher");
+      expect(
+        await authorizePasswordUser(
+          { email, password: GOOD_PASSWORD },
+          at(2 * MIN),
+        ),
+      ).toMatchObject({ oid: user.oid });
+      const item = await readLocalUserItem(email);
+      expect(item).toBeDefined();
+      expect(item).not.toHaveProperty("totpCipher");
+      expect(item).not.toHaveProperty("totpLastStep");
+    });
 
-  it("refuses the code consumed at setup enrolment", async () => {
-    const { email } = await activeUser({ admin: true });
-    expect(
-      await authorizePasswordUser(
-        { email, password: GOOD_PASSWORD, totp: totpAt(NOW) },
-        at(),
-      ),
-    ).toBeNull();
-  });
+    it("keeps a stored secret on a refused sign-in (wrong password) and still gives the generic null", async () => {
+      const { email } = await activeUser();
+      await seedLegacyTotp(email);
+      expect(
+        await authorizePasswordUser(
+          { email, password: OTHER_PASSWORD },
+          at(2 * MIN),
+        ),
+      ).toBeNull();
+      expect(await readLocalUserItem(email)).toHaveProperty("totpCipher");
+    });
 
-  it("refuses a user who now needs TOTP but has not enrolled (no session before enrolment)", async () => {
-    const { user, email } = await activeUser();
-    ok(
-      await grantRole(
-        { oid: user.oid, role: "internal-admin", reason: "promoted" },
-        ctx,
-      ),
-    );
-    expect(
-      await authorizePasswordUser({ email, password: GOOD_PASSWORD }, at(MIN)),
-    ).toBeNull();
-  });
+    it("ignores a submitted totp key (the code is not a credential)", async () => {
+      const { email } = await activeUser({ admin: true });
+      expect(
+        await authorizePasswordUser(
+          { email, password: GOOD_PASSWORD, totp: "000000" },
+          at(2 * MIN),
+        ),
+      ).not.toBeNull();
+    });
 
-  it("keeps the secret as ciphertext at rest", async () => {
-    await activeUser({ admin: true });
-    expect(await dumpTable()).not.toContain(TOTP_SECRET);
-  });
-});
+    it("still locks an internal-admin after 5 failures (T23)", async () => {
+      const { email } = await activeUser({ admin: true });
+      for (let i = 0; i < 5; i += 1) {
+        await authorizePasswordUser(
+          { email, password: OTHER_PASSWORD },
+          at(MIN),
+        );
+      }
+      expect(
+        await authorizePasswordUser(
+          { email, password: GOOD_PASSWORD },
+          at(2 * MIN),
+        ),
+      ).toBeNull();
+    });
+
+    it("a user promoted to internal-admin after setup signs in with the password alone", async () => {
+      const { user, email } = await activeUser();
+      ok(
+        await grantRole(
+          { oid: user.oid, role: "internal-admin", reason: "promoted" },
+          ctx,
+        ),
+      );
+      expect(
+        await authorizePasswordUser(
+          { email, password: GOOD_PASSWORD },
+          at(MIN),
+        ),
+      ).not.toBeNull();
+    });
+  },
+);

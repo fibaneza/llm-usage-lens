@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // /api/account/password is for password sessions only: Entra, master and
 // dev-login are refused), Rule 10.3 / 50.3 (identity resolved on the server).
 // Module under test: `app/dashboard/account/page.tsx` (async Server
-// Component, default export). It reads the session with auth(), and for a
-// `password` session whether TOTP is enrolled from
-// getPasswordCredential(email) (`totpCipher` present = enrolled), then renders
-// <ChangePasswordForm totpEnrolled /> from components/account/.
+// Component, default export). It reads the session with auth() and, for a
+// `password` session, renders <ChangePasswordForm /> from components/account/
+// with no props: Access Control D38 / T-AU5 removed the authenticator code, so
+// the page reads no credential.
 const auth = vi.fn();
 vi.mock("@/auth", () => ({ auth: () => auth() }));
 
@@ -19,11 +19,14 @@ vi.mock("@/lib/data/access/password-credentials-store", () => ({
   getPasswordCredential: (email: string) => getPasswordCredential(email),
 }));
 
-const form = vi.fn((props: { totpEnrolled: boolean }) => (
-  <form aria-label="Change password" data-totp={String(props.totpEnrolled)} />
+const form = vi.fn((props: Record<string, unknown>) => (
+  <form
+    aria-label="Change password"
+    data-props={Object.keys(props).join(",")}
+  />
 ));
 vi.mock("@/components/account/ChangePasswordForm", () => ({
-  ChangePasswordForm: (props: { totpEnrolled: boolean }) => form(props),
+  ChangePasswordForm: (props: Record<string, unknown>) => form(props),
 }));
 
 import AccountPage from "./page";
@@ -43,26 +46,15 @@ const session = (authMethod: string) => ({
 });
 
 describe("AccountPage", () => {
-  it.each([
-    ["with TOTP enrolled", { totpCipher: "cipher" }, true],
-    ["without TOTP", {}, false],
-  ])(
-    "a password session sees the change-password form, %s",
-    async (_name, credential, enrolled) => {
-      auth.mockResolvedValue(session("password"));
-      getPasswordCredential.mockResolvedValue({
-        email: "ada@example.test",
-        status: "enabled",
-        ...credential,
-      });
-      render(await AccountPage());
-      expect(screen.getByText("ada@example.test")).toBeInTheDocument();
-      expect(
-        screen.getByRole("form", { name: "Change password" }),
-      ).toHaveAttribute("data-totp", String(enrolled));
-      expect(getPasswordCredential).toHaveBeenCalledWith("ada@example.test");
-    },
-  );
+  it("T-AU5 / D38: a password session sees the change-password form with no props and no credential is read", async () => {
+    auth.mockResolvedValue(session("password"));
+    render(await AccountPage());
+    expect(screen.getByText("ada@example.test")).toBeInTheDocument();
+    expect(
+      screen.getByRole("form", { name: "Change password" }),
+    ).toHaveAttribute("data-props", "");
+    expect(getPasswordCredential).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["entra", "Microsoft Entra ID"],

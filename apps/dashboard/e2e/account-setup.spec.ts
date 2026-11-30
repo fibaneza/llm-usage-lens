@@ -95,6 +95,8 @@ test.describe("/account/setup", () => {
     // T25: the page shows whose account this is.
     await expect(page.getByText(email)).toBeVisible();
 
+    // Access Control D38 / T-AU5: the setup asks for a password only.
+    await expect(page.getByLabel(/authenticator/i)).toHaveCount(0);
     await page.getByLabel(/^new password/i).fill(GOOD_PASSWORD);
     await page.getByLabel(/^confirm new password/i).fill(GOOD_PASSWORD);
     await page.getByRole("button", { name: /^set password/i }).click();

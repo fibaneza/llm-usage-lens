@@ -28,7 +28,6 @@ const passwordSession = {
 const credsForm = () => {
   const data = new FormData();
   data.set("password", "pw");
-  data.set("totp", "123456");
   return data;
 };
 
@@ -71,6 +70,30 @@ describe("step-up-actions - section key (D33)", () => {
       );
     },
   );
+
+  // Access Control D38 / T-AU3: the password alone, for a password and a master session.
+  it("a password session signs in again with the password alone, dropping a posted code (D38)", async () => {
+    const form = credsForm();
+    form.set("totp", "123456");
+    await stepUpWithCredentials(form, "role-grants");
+    expect(signIn).toHaveBeenCalledWith("password", {
+      email: "root.admin@example.test",
+      password: "pw",
+      redirectTo: FINAL["role-grants"],
+    });
+  });
+
+  it("a master session signs in again with the user name and password alone (D38)", async () => {
+    auth.mockResolvedValue({ user: { authMethod: "master" } });
+    const form = credsForm();
+    form.set("totp", "123456");
+    await stepUpWithCredentials(form, "password-users");
+    expect(signIn).toHaveBeenCalledWith("master-user", {
+      username: "root",
+      password: "pw",
+      redirectTo: FINAL["password-users"],
+    });
+  });
 
   it("refuses an unknown or URL section key without signing in", async () => {
     // @ts-expect-error - a section outside the allowlist is rejected at runtime too

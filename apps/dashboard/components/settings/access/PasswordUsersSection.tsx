@@ -3,15 +3,7 @@
 import { PasswordUserListItemSchema } from "@llm-usage-lens/shared";
 import type { PasswordUserListItem } from "@llm-usage-lens/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Copy,
-  KeyRound,
-  Plus,
-  ShieldOff,
-  Trash2,
-  UserCheck,
-  UserX,
-} from "lucide-react";
+import { Copy, KeyRound, Plus, Trash2, UserCheck, UserX } from "lucide-react";
 import { useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { z } from "zod";
@@ -88,7 +80,6 @@ const EmailSchema = z.email("Enter a valid email address");
 
 type Dialogs =
   | { kind: "reset-password"; user: PasswordUserListItem }
-  | { kind: "reset-totp"; user: PasswordUserListItem }
   | { kind: "delete"; user: PasswordUserListItem }
   | null;
 
@@ -432,24 +423,6 @@ export function PasswordUsersSection({
       void refresh();
     },
   });
-  const resetTotp = useMutation({
-    mutationFn: (user: PasswordUserListItem) =>
-      mutateApi(
-        `${userPath(user.email)}/totp-reset`,
-        "POST",
-        undefined,
-        IgnoredSchema,
-      ),
-    onError: onWriteError,
-    onSuccess: (_data, user) => {
-      onWritten();
-      setDialog(null);
-      setNotice(
-        `Authenticator reset for ${user.email}. They enrol a new one at their next sign-in.`,
-      );
-      void refresh();
-    },
-  });
   const setEnabled = useMutation({
     mutationFn: (input: { user: PasswordUserListItem; enabled: boolean }) =>
       mutateApi(
@@ -490,7 +463,6 @@ export function PasswordUsersSection({
 
   function open(next: Dialogs) {
     resetPassword.reset();
-    resetTotp.reset();
     remove.reset();
     setNotice(null);
     setDialog(next);
@@ -530,7 +502,6 @@ export function PasswordUsersSection({
             <TableRow>
               <TableHead>User</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Authenticator</TableHead>
               {canEdit ? (
                 <TableHead>
                   <span className="sr-only">Actions</span>
@@ -552,35 +523,19 @@ export function PasswordUsersSection({
                 <TableCell>
                   <Badge variant="outline">{STATUS_LABELS[user.status]}</Badge>
                 </TableCell>
-                <TableCell>
-                  {user.totpEnrolled ? "Enrolled" : "Not enrolled"}
-                </TableCell>
                 {canEdit ? (
                   <TableCell>
                     <div className="flex items-center gap-1">
                       {user.status !== "sso-bound" ? (
-                        <>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Reset password for ${user.email}`}
-                            onClick={() =>
-                              open({ kind: "reset-password", user })
-                            }
-                          >
-                            <KeyRound aria-hidden />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Reset authenticator for ${user.email}`}
-                            onClick={() => open({ kind: "reset-totp", user })}
-                          >
-                            <ShieldOff aria-hidden />
-                          </Button>
-                        </>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Reset password for ${user.email}`}
+                          onClick={() => open({ kind: "reset-password", user })}
+                        >
+                          <KeyRound aria-hidden />
+                        </Button>
                       ) : null}
                       {user.status === "enabled" ? (
                         <Button
@@ -663,23 +618,6 @@ export function PasswordUsersSection({
           onConfirm={() => {
             setNotRecent(false);
             resetPassword.mutate(dialog.user);
-          }}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
-      {dialog?.kind === "reset-totp" ? (
-        <ConfirmDialog
-          title="Reset authenticator"
-          description={`Remove the authenticator for ${dialog.user.email}? They enrol a new one at their next sign-in.`}
-          confirmLabel="Reset authenticator"
-          destructive={false}
-          pending={resetTotp.isPending}
-          error={
-            resetTotp.isError ? errorText(resetTotp.error, notRecent) : null
-          }
-          onConfirm={() => {
-            setNotRecent(false);
-            resetTotp.mutate(dialog.user);
           }}
           onClose={() => setDialog(null)}
         />

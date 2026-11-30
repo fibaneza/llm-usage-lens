@@ -4,15 +4,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
-vi.mock("@/lib/auth/secret-envelope", () =>
-  import("@/test/support/password-test-support").then((m) => m.fakeEnvelope),
-);
 
 import {
   GOOD_PASSWORD,
   OTHER_PASSWORD,
-  TOTP_SECRET,
-  totpAt,
 } from "@/test/support/password-test-support";
 import { NOW, ctxAt, ok } from "@/test/support/access-test-support";
 import {
@@ -31,10 +26,10 @@ import {
 import { completePasswordSetup } from "@/lib/auth/password-setup";
 import { createPasswordProvider } from "@/lib/auth/password-providers";
 
-// Source: Design System - Sign-in page, "The forms (unit SI1)" tests T-SI3 and
-// T-SI4; Access Control - Password users (Sign-in), threats T20, T23. The
-// refusal cases of authorizePasswordUser itself (unknown, wrong password,
-// lockout, dummy hash, replayed code) are proved in
+// Source: Access Control D38 and "Authenticator codes removed (unit AU1)"
+// (T-AU1); Design System - Sign-in page, "The forms (unit SI1)" T-SI4; Access
+// Control - Password users (Sign-in), threats T20, T23. The refusal cases of
+// authorizePasswordUser itself (unknown, wrong password, lockout, dummy hash) are proved in
 // lib/auth/password-credentials.integration.test.ts; this file adds only what
 // the sign-in form relies on: the field names the action sends reach the
 // provider's authorize, and the provider returns the one same null for every
@@ -58,13 +53,13 @@ function provider() {
   return { authorize, credentials: p.options?.credentials ?? {} };
 }
 
-async function activeUser(opts: { enrolled?: boolean } = {}) {
+async function activeUser(opts: { privileged?: boolean } = {}) {
   seq += 1;
   const email = `si1user${seq}@example.com`;
   const { user, setupToken } = ok(
     await createPasswordUser({ email, displayName: "Test User" }, ctx),
   );
-  if (opts.enrolled) {
+  if (opts.privileged) {
     ok(
       await grantRole(
         { oid: user.oid, role: "internal-admin", reason: "seed" },
@@ -73,13 +68,7 @@ async function activeUser(opts: { enrolled?: boolean } = {}) {
     );
   }
   const done = await completePasswordSetup(
-    {
-      token: setupToken,
-      password: GOOD_PASSWORD,
-      ...(opts.enrolled
-        ? { totp: { secret: TOTP_SECRET, code: totpAt(NOW) } }
-        : {}),
-    },
+    { token: setupToken, password: GOOD_PASSWORD },
     { now: () => NOW },
   );
   expect(done.ok).toBe(true);
@@ -90,11 +79,10 @@ describe(
   "password provider as the sign-in form drives it",
   { timeout: 60_000 },
   () => {
-    it("takes the field names email, password and totp that the action sends (T-SI3)", () => {
+    it("takes only the field names email and password that the action sends (D38, T-AU1)", () => {
       expect(Object.keys(provider().credentials).sort()).toEqual([
         "email",
         "password",
-        "totp",
       ]);
     });
 
@@ -104,31 +92,26 @@ describe(
         await provider().authorize({
           email,
           password: GOOD_PASSWORD,
-          totp: "",
         }),
       ).toMatchObject({ id: user.oid, email, authMethod: "password" });
     });
 
-    it("returns the user with a current code when enrolled, null without it (T-SI3)", async () => {
-      const { user, email } = await activeUser({ enrolled: true });
+    it("signs a privileged user in with the password alone, and ignores a supplied code (D38, T-AU1)", async () => {
+      const { user, email } = await activeUser({ privileged: true });
       const { authorize } = provider();
+      expect(await authorize({ email, password: GOOD_PASSWORD })).toMatchObject(
+        { id: user.oid },
+      );
       expect(
-        await authorize({ email, password: GOOD_PASSWORD, totp: "" }),
-      ).toBeNull();
-      expect(
-        await authorize({
-          email,
-          password: GOOD_PASSWORD,
-          totp: totpAt(new Date(), TOTP_SECRET),
-        }),
+        await authorize({ email, password: GOOD_PASSWORD, totp: "000000" }),
       ).toMatchObject({ id: user.oid });
     });
 
     // T-SI4, T20, T23: every cause is the same null.
-    it("returns the same null for an unknown, disabled, SSO-bound or locked user, a wrong password and a wrong code (T-SI4, T20, T23)", async () => {
+    it("returns the same null for an unknown, disabled, SSO-bound or locked user and a wrong password (T-SI4, T20, T23)", async () => {
       const { authorize } = provider();
-      const attempt = (email: string, password: string, totp = "") =>
-        authorize({ email, password, totp });
+      const attempt = (email: string, password: string) =>
+        authorize({ email, password });
       const refusals: unknown[] = [];
 
       refusals.push(await attempt("nobody@example.com", GOOD_PASSWORD));
@@ -150,16 +133,13 @@ describe(
       const wrongPassword = await activeUser();
       refusals.push(await attempt(wrongPassword.email, OTHER_PASSWORD));
 
-      const wrongCode = await activeUser({ enrolled: true });
-      refusals.push(await attempt(wrongCode.email, GOOD_PASSWORD, "000000"));
-
       const locked = await activeUser();
       for (let i = 0; i < 5; i += 1) {
         await attempt(locked.email, OTHER_PASSWORD);
       }
       refusals.push(await attempt(locked.email, GOOD_PASSWORD));
 
-      expect(refusals).toEqual([null, null, null, null, null, null]);
+      expect(refusals).toEqual([null, null, null, null, null]);
     });
   },
 );

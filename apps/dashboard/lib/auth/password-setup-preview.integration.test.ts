@@ -1,9 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  GOOD_PASSWORD,
-  fakeEnvelope,
-} from "@/test/support/password-test-support";
+import { GOOD_PASSWORD } from "@/test/support/password-test-support";
 import { NOW, ctxAt, dumpTable, ok } from "@/test/support/access-test-support";
 import { grantAdminScope } from "@/lib/data/access/admin-scopes";
 import {
@@ -19,7 +16,6 @@ import { clearTable, ensureTestTable } from "@/test/support/test-support";
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
-vi.mock("@/lib/auth/secret-envelope", () => fakeEnvelope);
 
 import {
   completePasswordSetup,
@@ -30,12 +26,12 @@ import {
 // D22: the setup page takes the token from the URL fragment, so it can only
 // reach the server through a Server Action or the provider, never a new
 // unauthenticated Route Handler; an unknown, used or expired token gives one
-// generic error; TOTP D23 decides whether enrolment is mandatory), threats T24
+// generic error; D38: no authenticator code, so no TOTP requirement is returned), threats T24
 // and T25 ("the email is shown at setup" so the person can spot a mistyped
 // address before choosing a password).
 // Assumed API (lib/auth/password-setup.ts):
 //   previewPasswordSetup(token, { now?: () => Date })
-//     -> { email, displayName, totpRequired } | null
+//     -> { email, displayName } | null
 // It reads only; it never consumes the token, never counts as an attempt and
 // returns null (one generic answer) exactly where completePasswordSetup answers
 // INVALID_LINK. Its result carries no oid, hash, token or expiry.
@@ -50,12 +46,11 @@ const newUser = async () =>
   ok(await createPasswordUser({ email: EMAIL, displayName: "Alice" }, ctx));
 
 describe("previewPasswordSetup", { timeout: 30_000 }, () => {
-  it("returns the email, display name and TOTP requirement for a live token", async () => {
+  it("returns the email and display name for a live token", async () => {
     const { setupToken } = await newUser();
     expect(await previewPasswordSetup(setupToken, deps)).toEqual({
       email: EMAIL,
       displayName: "Alice",
-      totpRequired: false,
     });
   });
 
@@ -89,7 +84,8 @@ describe("previewPasswordSetup", { timeout: 30_000 }, () => {
     expect(text).not.toMatch(/hash|expires|oid|version/i);
   });
 
-  it("is true for TOTP when the user holds a role above internal-viewer", async () => {
+  // D38 / T-AU2: the preview never says a code is needed, for any role or scope.
+  it("has no totpRequired key for an internal-admin grant or an admin scope", async () => {
     const { user, setupToken } = await newUser();
     ok(
       await grantRole(
@@ -97,22 +93,15 @@ describe("previewPasswordSetup", { timeout: 30_000 }, () => {
         ctx,
       ),
     );
-    expect(await previewPasswordSetup(setupToken, deps)).toMatchObject({
-      totpRequired: true,
-    });
-  });
-
-  it("is true for TOTP when the user holds any admin scope", async () => {
-    const { user, setupToken } = await newUser();
     ok(
       await grantAdminScope(
         { oid: user.oid, scopeType: "team", scopeId: "t1" },
         ctx,
       ),
     );
-    expect(await previewPasswordSetup(setupToken, deps)).toMatchObject({
-      totpRequired: true,
-    });
+    const preview = await previewPasswordSetup(setupToken, deps);
+    expect(preview).toEqual({ email: EMAIL, displayName: "Alice" });
+    expect(preview).not.toHaveProperty("totpRequired");
   });
 
   it("answers null for unknown, malformed, expired and used tokens, identically", async () => {

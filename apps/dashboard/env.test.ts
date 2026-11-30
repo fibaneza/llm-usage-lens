@@ -365,32 +365,27 @@ describe("env.ts requires a tenant-specific Entra issuer", () => {
   });
 });
 
-// Source: docs/specs/2026-11-10-platform.md — Data isolation, "Encryption key"
-// row: the container gets TOTP_KMS_KEY_ID (the CMK) and prod requires it.
-describe("env.ts TOTP_KMS_KEY_ID", () => {
+// Source: Access Control D38 / T-AU4 (authenticator codes removed): TOTP_KMS_KEY_ID
+// stays an accepted, ignored optional variable and is no longer required in prod.
+describe("env.ts TOTP_KMS_KEY_ID (D38)", () => {
   beforeEach(() => vi.resetModules());
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
-  it("is required when APP_ENV=prod", async () => {
+  it("is not required when APP_ENV=prod", async () => {
     stubBase({ NODE_ENV: "production", APP_ENV: "prod", ...ENTRA });
-    await expect(loadEnv()).rejects.toThrow(/TOTP_KMS_KEY_ID/);
+    await expect(loadEnv()).resolves.toBeDefined();
   });
 
-  it("passes in prod when set", async () => {
+  it("is accepted and ignored in prod when set", async () => {
     stubBase({
       NODE_ENV: "production",
       APP_ENV: "prod",
       TOTP_KMS_KEY_ID: "key-id-1",
       ...ENTRA,
     });
-    await expect(loadEnv()).resolves.toBeDefined();
-  });
-
-  it("is optional when APP_ENV=dev", async () => {
-    stubBase({ NODE_ENV: "production", ...ENTRA });
     await expect(loadEnv()).resolves.toBeDefined();
   });
 });
@@ -480,44 +475,30 @@ describe("env.ts access rules: APP_ENV, access mode, master user (Access Control
       }
     });
 
-    // Access Control spec — Pre-SSO mode (D19).
-    it("T21: APP_ENV=prod without Entra needs the master user with TOTP", async () => {
-      stubBase({
-        NODE_ENV: "production",
-        APP_ENV: "prod",
-        ...KMS_KEY,
-        ...MASTER,
-        AUTH_MASTER_TOTP_SECRET: "JBSWY3DPEHPK3PXP",
-      });
+    // Access Control spec — Pre-SSO mode (D19), D38 / T-AU4: user name and hash, no code.
+    it("T21: APP_ENV=prod without Entra needs the master user, and no authenticator secret or KMS key", async () => {
+      stubBase({ NODE_ENV: "production", APP_ENV: "prod", ...MASTER });
       await expect(loadEnv()).resolves.toBeDefined();
       vi.unstubAllEnvs();
       stubBase({ NODE_ENV: "production", APP_ENV: "prod" });
       await expect(loadEnv()).rejects.toThrow();
-      vi.unstubAllEnvs();
-      stubBase({
-        NODE_ENV: "production",
-        APP_ENV: "prod",
-        ...KMS_KEY,
-        ...MASTER,
-      });
-      await expect(loadEnv()).rejects.toThrow();
     });
 
-    it("T21: APP_ENV=prod with the master user requires TOTP", async () => {
+    it("T21: APP_ENV=prod with Entra and the master user needs no authenticator secret (D38)", async () => {
       stubBase({
         NODE_ENV: "production",
         APP_ENV: "prod",
-        ...KMS_KEY,
         ...ENTRA,
         ...MASTER,
       });
-      await expect(loadEnv()).rejects.toThrow();
-      vi.unstubAllEnvs();
+      await expect(loadEnv()).resolves.toBeDefined();
+    });
+
+    it("a set AUTH_MASTER_TOTP_SECRET is accepted and ignored (D38)", async () => {
       stubBase({
         NODE_ENV: "production",
         APP_ENV: "prod",
         ...KMS_KEY,
-        ...ENTRA,
         ...MASTER,
         AUTH_MASTER_TOTP_SECRET: "JBSWY3DPEHPK3PXP",
       });

@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import {
   afterEach,
@@ -10,12 +13,16 @@ import {
 } from "vitest";
 
 import { ctxAt, ok } from "@/test/support/access-test-support";
+import {
+  LEGACY_TOTP_CIPHER,
+  seedLegacyTotp,
+} from "@/test/support/password-test-support";
+import { ROUTE_REGISTRY } from "@/test/route-registry";
 import { resetDeniedAudit } from "@/lib/data/access/audit";
 import { putIdentityLink } from "@/lib/data/access/identity-links";
 import {
   completePasswordSetupWrite,
   findSetupLink,
-  getPasswordCredential,
 } from "@/lib/data/access/password-credentials-store";
 import {
   createPasswordUser,
@@ -45,7 +52,6 @@ import {
 
 import { DELETE, PATCH } from "../password-users/[email]/route";
 import { POST as RESET } from "../password-users/[email]/reset/route";
-import { POST as TOTP_RESET } from "../password-users/[email]/totp-reset/route";
 import { DELETE as REVOKE_ROLE } from "../role-grants/[oid]/[role]/route";
 import { GET, POST } from "../password-users/route";
 
@@ -56,7 +62,7 @@ import { GET, POST } from "../password-users/route";
 // protected -> 409 while Entra is not configured. Setup D22: the link
 // https://<host>/account/setup#<32-byte token> appears in exactly one
 // response, no-store, never stored or shown again; a reset or delete
-// invalidates it. Passwords: a hash is never returned. TOTP D23),
+// invalidates it. Passwords: a hash is never returned. D38: the TOTP reset route is removed),
 // "API routes (additions)" (/api/password-users*: GET admin or auditor,
 // writes internal-admin), "Enforcement" items 2 (403 before parsing, identical
 // 404), 4 (private, no-store), 6 (same-origin, Zod, version -> 409), "Audit
@@ -71,7 +77,7 @@ import { GET, POST } from "../password-users/route";
 //   GET         { data: { items, cursor? } }
 //   POST        { data: { user: <list item>, setupLink } }
 //   reset       { data: { user: <list item>, setupLink } }
-//   PATCH, totp-reset   { data: <list item> };  DELETE  { data: <anything> }
+//   PATCH   { data: <list item> };  DELETE  { data: <anything> }
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/env", () => ({
   env: new Proxy({}, { get: (_t, key) => process.env[String(key)] }),
@@ -87,7 +93,8 @@ const CURSOR_SECRET = "test-cursor-secret";
 // Seeds are dated long ago so their audit records never land on "today".
 const SEED_NOW = new Date("2020-01-01T00:00:00.000Z");
 const PASSWORD_HASH = "$argon2id$v=19$SENTINEL-PASSWORD-HASH";
-const TOTP_CIPHER = "SENTINEL-TOTP-CIPHER";
+// A stored authenticator secret an old enrolment left (D38: kept only in the list row's `totpEnrolled`).
+const TOTP_CIPHER = LEGACY_TOTP_CIPHER;
 const LINK = /^https:\/\/localhost:3000\/account\/setup#([A-Za-z0-9_-]{43})$/;
 const SECRET_WORDS =
   /argon2|SENTINEL|passwordHash|totpCipher|totpSecret|tokenHash|setupTokenHash|"token"/i;
@@ -117,7 +124,7 @@ async function seedUser(
   );
 }
 
-// A user who finished setup: password hash and an enrolled TOTP secret.
+// A user who finished setup: password hash and a legacy stored TOTP secret.
 async function seedActiveUser(email = "alice@example.com") {
   const created = await seedUser(email);
   ok(
@@ -126,11 +133,11 @@ async function seedActiveUser(email = "alice@example.com") {
         email,
         tokenHash: sha256Hex(created.setupToken),
         passwordHash: PASSWORD_HASH,
-        totp: { cipher: TOTP_CIPHER, step: 7 },
       },
       seedCtx(),
     ),
   );
+  await seedLegacyTotp(email);
   return created.user;
 }
 
@@ -1205,87 +1212,16 @@ describe("POST /api/password-users/[email]/reset", () => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /api/password-users/[email]/totp-reset
+// The TOTP reset route is gone (Access Control D38, T-AU3)
 // ---------------------------------------------------------------------------
-describe("POST /api/password-users/[email]/totp-reset", () => {
-  const totpReset = (email: string, extra = {}) =>
-    invoke(TOTP_RESET, {
-      method: "POST",
-      path: `${one(email)}/totp-reset`,
-      params: { email },
-      ...extra,
-    });
-
-  it("clears the TOTP enrolment, keeps the password, audits one localuser.update, and returns no secret or link", async () => {
-    await seedActiveUser();
-    expect(await rows()).toEqual([
-      expect.objectContaining({ totpEnrolled: true }),
-    ]);
-    const { data, text } = await readData<Row>(
-      await totpReset("alice@example.com"),
-    );
-    expectNoSecrets(text);
-    expect(text).not.toContain("/account/setup");
-    expect(data).toMatchObject({
-      email: "alice@example.com",
-      totpEnrolled: false,
-      version: 3,
-    });
-    const credential = await getPasswordCredential("alice@example.com");
-    expect(credential?.totpCipher).toBeUndefined();
-    expect(credential?.totpLastStep).toBeUndefined();
-    expect(credential?.passwordHash).toBe(PASSWORD_HASH);
-    expect(await rows()).toEqual([
-      expect.objectContaining({ totpEnrolled: false, status: "enabled" }),
-    ]);
-    const records = (await auditToday()).filter(
-      (r) => r.action === "localuser.update",
-    );
-    expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ result: "success", actor: "oid-admin" });
-    expect(JSON.stringify(records)).not.toContain(TOTP_CIPHER);
-  });
-
-  it("is allowed for a user with no enrolment and is still audited", async () => {
-    await seedUser();
-    const { data } = await readData<Row>(await totpReset("alice@example.com"));
-    expect(data.totpEnrolled).toBe(false);
+describe("POST /api/password-users/[email]/totp-reset is removed (D38, T-AU3)", () => {
+  it("has no route module and no registry entry (the path answers 404)", () => {
     expect(
-      (await auditToday()).filter((r) => r.action === "localuser.update"),
-    ).toHaveLength(1);
-  });
-
-  it("the path email is decoded and lower-cased", async () => {
-    await seedActiveUser();
-    const { data } = await readData<Row>(
-      await totpReset("ALICE%40Example.com"),
-    );
-    expect(data.email).toBe("alice@example.com");
-  });
-
-  it("409 CONFLICT for an sso-bound user; the enrolment remains", async () => {
-    await seedActiveUser();
-    await setRawStatus("alice@example.com", "sso-bound");
-    await expectError(await totpReset("alice@example.com"), 409, "CONFLICT");
-    expect((await getPasswordCredential("alice@example.com"))?.totpCipher).toBe(
-      TOTP_CIPHER,
-    );
-  });
-
-  it("404 NOT_FOUND for an unknown email, identical bodies, no audit record", async () => {
-    const a = await expectError(
-      await totpReset("ghost-a@example.com"),
-      404,
-      "NOT_FOUND",
-    );
-    const b = await expectError(
-      await totpReset("ghost-b@example.com"),
-      404,
-      "NOT_FOUND",
-    );
-    expect(a).toEqual(b);
-    expect(JSON.stringify(a)).not.toContain("ghost");
-    expect(await auditToday()).toEqual([]);
+      existsSync(
+        join(__dirname, "..", "password-users", "[email]", "totp-reset"),
+      ),
+    ).toBe(false);
+    expect(ROUTE_REGISTRY.filter((e) => /totp-reset/.test(e.file))).toEqual([]);
   });
 });
 
@@ -1388,17 +1324,6 @@ const WRITES = [
     method: "POST",
     path: `${one("alice@example.com")}/reset`,
     pattern: "/api/password-users/[email]/reset",
-    action: "localuser.update",
-    params: { email: "alice@example.com" },
-    body: undefined,
-    byEmail: true,
-  },
-  {
-    name: "POST /api/password-users/[email]/totp-reset",
-    handler: TOTP_RESET,
-    method: "POST",
-    path: `${one("alice@example.com")}/totp-reset`,
-    pattern: "/api/password-users/[email]/totp-reset",
     action: "localuser.update",
     params: { email: "alice@example.com" },
     body: undefined,

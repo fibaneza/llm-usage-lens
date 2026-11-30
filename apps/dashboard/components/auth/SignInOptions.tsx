@@ -30,8 +30,6 @@ type SignInOptionsProps = {
 
 const GENERIC_FAILURE =
   "Those details are not right. Check them and try again.";
-const CODE_HINT =
-  "6-digit code from your authenticator app. Leave empty if you have not set one up.";
 
 const BUTTON_CLASS =
   "bg-primary text-primary-foreground ring-ring rounded-md px-5 py-2.5 font-medium outline-none focus-visible:ring-2";
@@ -82,36 +80,6 @@ function Failure({ shown, id }: { shown: boolean; id: string }) {
       {GENERIC_FAILURE}
     </p>
   ) : null;
-}
-
-function CodeField({
-  id,
-  hintId,
-  failureId,
-}: {
-  id: string;
-  hintId: string;
-  failureId?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-foreground text-sm">
-        Authenticator code
-      </label>
-      <input
-        id={id}
-        name="totp"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        aria-describedby={failureId ? `${hintId} ${failureId}` : hintId}
-        aria-invalid={failureId ? true : undefined}
-        className={FIELD_CLASS}
-      />
-      <p id={hintId} className="text-muted-foreground text-xs">
-        {CODE_HINT}
-      </p>
-    </div>
-  );
 }
 
 function PasswordGroup({ action }: { action: FormAction }) {
@@ -171,11 +139,6 @@ function PasswordGroup({ action }: { action: FormAction }) {
             </button>
           </div>
         </div>
-        <CodeField
-          id={`${base}-totp`}
-          hintId={`${base}-hint`}
-          failureId={failureId}
-        />
         <Failure shown={state !== null} id={`${base}-failure`} />
         <button type="submit" className={BUTTON_CLASS}>
           Sign in
@@ -239,11 +202,6 @@ function MasterGroup({ action }: { action: FormAction }) {
               className={FIELD_CLASS}
             />
           </div>
-          <CodeField
-            id={`${base}-totp`}
-            hintId={`${base}-hint`}
-            failureId={failureId}
-          />
           <Failure shown={state !== null} id={`${base}-failure`} />
           <button type="submit" className={BUTTON_CLASS}>
             Sign in

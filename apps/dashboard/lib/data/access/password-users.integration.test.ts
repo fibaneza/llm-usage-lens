@@ -36,7 +36,6 @@ import {
   changePasswordWrite,
   completePasswordSetupWrite,
   getPasswordCredential,
-  resetPasswordUserTotp,
 } from "./password-credentials-store";
 import {
   createPasswordUser,
@@ -316,7 +315,7 @@ describe("password sign-in switch (D24, T28)", () => {
 // Credential version): `credentialVersion` on the LOCALUSER item reads 0 while
 // absent, and each of these raises it by exactly 1 so older sessions stop
 // matching: completing setup, an own password change, an admin reset link and
-// an admin TOTP reset (usually a lost or compromised device) and a disable; a
+// a disable (the TOTP reset is removed, D38); a
 // delete removes the user. A re-enable does not raise it. Read uncached through
 // getPasswordCredential (Rule 60.10). Each write is still one audit record.
 describe("credentialVersion (F7)", () => {
@@ -373,7 +372,6 @@ describe("credentialVersion (F7)", () => {
       () => changePasswordWrite({ email: EMAIL, passwordHash: HASH }, ctx),
     ],
     ["an admin reset link", () => issueSetupLink(EMAIL, ctx)],
-    ["an admin TOTP reset", () => resetPasswordUserTotp(EMAIL, ctx)],
     ["a disable", () => disablePasswordUser(EMAIL, ctx)],
   ];
 
@@ -393,9 +391,8 @@ describe("credentialVersion (F7)", () => {
     await activeUser();
     ok(await changePasswordWrite({ email: EMAIL, passwordHash: HASH }, ctx));
     ok(await issueSetupLink(EMAIL, ctx));
-    ok(await resetPasswordUserTotp(EMAIL, ctx));
     ok(await disablePasswordUser(EMAIL, ctx));
-    expect(await version()).toBe(5);
+    expect(await version()).toBe(4);
   });
 
   it("re-enabling does not raise it", async () => {
@@ -447,7 +444,6 @@ describe("credentialVersion (F7)", () => {
 
     it.each([
       ["an admin reset link", () => issueSetupLink(EMAIL, ctx)],
-      ["an admin TOTP reset", () => resetPasswordUserTotp(EMAIL, ctx)],
       ["a disable", () => disablePasswordUser(EMAIL, ctx)],
     ])("%s clears it", async (_n, change) => {
       await activeUser();

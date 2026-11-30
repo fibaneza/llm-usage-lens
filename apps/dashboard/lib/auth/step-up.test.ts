@@ -149,19 +149,19 @@ describe("buildEntraStepUp", () => {
 });
 
 describe("buildPasswordStepUp", () => {
-  it("takes the email from the session and the secrets from the form", () => {
+  it("takes the email from the session and the password alone from the form (D38)", () => {
     const result = buildPasswordStepUp(
       passwordSession,
       form({ password: "correct horse", totp: "123456" }),
       "role-grants",
     );
+    // Access Control D38 / T-AU3: the password alone; a posted code is dropped.
     expect(result).toEqual({
       providerId: "password",
       redirectTo: FINAL["role-grants"],
       credentials: {
         email: "root.admin@example.test",
         password: "correct horse",
-        totp: "123456",
       },
     });
   });
@@ -202,7 +202,7 @@ describe("buildPasswordStepUp", () => {
 });
 
 describe("buildMasterStepUp", () => {
-  it("takes the username from the configured master username, never from the form", () => {
+  it("takes the username from the configured master username, never from the form, and sends no code (D38)", () => {
     const result = buildMasterStepUp(
       masterSession,
       form({
@@ -217,7 +217,7 @@ describe("buildMasterStepUp", () => {
     expect(result).toEqual({
       providerId: "master-user",
       redirectTo: FINAL["role-grants"],
-      credentials: { username: "root", password: "pw", totp: "654321" },
+      credentials: { username: "root", password: "pw" },
     });
     expect(JSON.stringify(result)).not.toContain("attacker");
   });

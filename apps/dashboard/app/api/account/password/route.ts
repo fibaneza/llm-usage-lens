@@ -16,7 +16,6 @@ import { changeOwnPassword } from "@/lib/auth/password-change";
 const BodySchema = z.object({
   currentPassword: z.string().min(1).max(256),
   newPassword: z.string().min(1).max(1024),
-  totp: z.string().max(16).optional(),
 });
 
 export const POST = withRoute(
@@ -31,7 +30,6 @@ export const POST = withRoute(
         ...(session.user.signedInAt !== undefined
           ? { signedInAt: session.user.signedInAt }
           : {}),
-        ...(input.totp !== undefined ? { totp: input.totp } : {}),
       },
       auditContext(session),
     );
