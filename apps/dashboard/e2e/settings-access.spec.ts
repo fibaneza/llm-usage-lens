@@ -428,12 +428,23 @@ test.describe("settings access tabs - other roles", () => {
         await expect(heading(page, name)).toBeVisible();
       }
     }
-    // TM2: no Pending and stale access section any more; the auditor has no
-    // member, admin or invite list on People.
-    await page.goto(PEOPLE);
-    for (const name of ["Members", "Team admins", PENDING]) {
+    // TM2: no Pending and stale access section any more. D-TM2e (Access
+    // Control - "The auditor keeps its read of invites"): People shows the
+    // auditor the merged Members list read-only, with no add form, and no
+    // Team admins list.
+    await open(page, PEOPLE);
+    await expect(heading(page, "Members")).toBeVisible();
+    for (const name of ["Team admins", PENDING]) {
       await expect(heading(page, name)).toHaveCount(0);
     }
+    for (const name of ["Add member", "Approve", "Cancel invite", "Remove"]) {
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+        0,
+      );
+    }
+    await expect(
+      page.getByRole("textbox", { name: "Work email or UPN" }),
+    ).toHaveCount(0);
     // No write controls on any tab.
     for (const path of [ROLES, IDENTITIES, SIGN_IN]) {
       await open(page, path);

@@ -455,7 +455,7 @@ export function MembersSection({
             label="Work email or UPN"
             error={emailError}
             help={
-              <FieldHelp field="Work email or UPN (add member)">
+              <FieldHelp field="Work email or UPN (new member)">
                 The address the person signs in with. If they have not signed in
                 yet, they get an invitation that binds when they do.
               </FieldHelp>

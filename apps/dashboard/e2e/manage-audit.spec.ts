@@ -16,7 +16,7 @@ import { signInAsTestUser } from "./support/session";
 // the browser (Rule 60.24), so no 50-record seed is needed.
 const FULL = Array.from({ length: 50 }, (_, i) => ({
   actor: "oid-admin",
-  action: `bulk.update.${i}`,
+  action: "visibility.update",
   category: "change",
   target: { type: "team", id: `team-${i}` },
   result: "success",
@@ -109,7 +109,9 @@ for (const role of ["internal-admin", "internal-auditor"] as const) {
       const seen = await mockAudit(page);
       await open(page, "/dashboard/manage/audit");
       await expect(page.getByText("Rows 1–50")).toBeVisible();
-      await expect(page.getByLabel("Day")).toHaveCount(0);
+      // T-AD5: no control named "Day". Exact, because the range presets
+      // ("Last 7 days", "Last 30 days", "Last 90 days") contain "day".
+      await expect(page.getByLabel("Day", { exact: true })).toHaveCount(0);
       expect(seen.app[0]?.searchParams.get("dir")).toBe("desc");
       expect(seen.app[0]?.searchParams.get("dateFrom")).toMatch(
         /^\d{4}-\d{2}-\d{2}$/,

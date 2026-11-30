@@ -6,7 +6,7 @@ import { expect } from "vitest";
 // the exact text of each field, T-TP6. One copy for every component test.
 export const TEAM_FIELD_HELP = {
   Members: "The people in this team. A person is in one team at most.",
-  "Work email or UPN (add member)":
+  "Work email or UPN (new member)":
     "The address the person signs in with. If they have not signed in yet, they get an invitation that binds when they do.",
   "Team admins":
     "People who lead this team: they manage its members and what it shows.",

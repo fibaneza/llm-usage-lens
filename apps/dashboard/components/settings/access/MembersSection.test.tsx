@@ -488,14 +488,26 @@ describe("MembersSection with a teamId prop (TM1 D-TM2)", () => {
 
 // Design System - Team page, round 3 (unit TP1), FieldHelp table, T-TP6: the
 // add-member field carries its help. Guard: MembersSection.tsx (FormField
-// "Work email or UPN") renders <FieldHelp field="Work email or UPN (add member)">.
+// "Work email or UPN") renders <FieldHelp field="Work email or UPN (new member)">.
 describe("MembersSection FieldHelp (T-TP6)", () => {
-  it("the add-member field has the help 'Work email or UPN (add member)' with the spec text, and keeps its label", async () => {
+  it("the add-member field has the help 'Work email or UPN (new member)' with the spec text, and keeps its label", async () => {
     stubAccessApi(routes());
     renderWithProviders(<MembersSection viewer={ADMIN} />);
     await screen.findByRole("row", { name: /Alice Adams/ });
     expect(screen.getByLabelText("Work email or UPN")).toBeInTheDocument();
-    await expectFieldHelp("Work email or UPN (add member)");
+    await expectFieldHelp("Work email or UPN (new member)");
+  });
+
+  // Design System - FieldHelp (`aria-label="About <field>"`), T-TM7: the help
+  // trigger's name must not contain the submit button's name, or assistive tech
+  // (and name-matching tools) hear two "Add member" buttons in the form.
+  it("only the submit button's accessible name contains 'Add member'", async () => {
+    stubAccessApi(routes());
+    renderWithProviders(<MembersSection viewer={ADMIN} />);
+    await screen.findByRole("row", { name: /Alice Adams/ });
+    const named = screen.getAllByRole("button", { name: /add member/i });
+    expect(named).toHaveLength(1);
+    expect(named[0]).toHaveAttribute("type", "submit");
   });
 });
 

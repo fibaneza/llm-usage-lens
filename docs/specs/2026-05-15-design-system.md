@@ -1154,7 +1154,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
     | Field | Text |
     |---|---|
     | Members | The people in this team. A person is in one team at most. |
-    | Work email or UPN (add member) | The address the person signs in with. If they have not signed in yet, they get an invitation that binds when they do. |
+    | Work email or UPN (new member) | The address the person signs in with. If they have not signed in yet, they get an invitation that binds when they do. |
     | Team admins | People who lead this team: they manage its members and what it shows. |
     | Team totals | Whether members see this team's total cost and its breakdowns. |
     | User level | Which per-person rows members see: everyone's (All), only their own (Own), or none. |

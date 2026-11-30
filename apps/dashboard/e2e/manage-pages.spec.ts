@@ -263,7 +263,9 @@ test.describe("Management -> Audit", () => {
       expect(query.get("dateTo")).toBe("2026-10-31");
       expect(query.get("dir")).toBe("desc");
       expect(query.has("day")).toBe(false);
-      await expect(page.getByLabel("Day")).toHaveCount(0);
+      // T-AD5: no control named "Day". Exact, because the range presets
+      // ("Last 7 days", "Last 30 days", "Last 90 days") contain "day".
+      await expect(page.getByLabel("Day", { exact: true })).toHaveCount(0);
       await expect(
         page.getByRole("searchbox", { name: "Search audit" }),
       ).toHaveCount(1);

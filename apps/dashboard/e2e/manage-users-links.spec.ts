@@ -91,7 +91,13 @@ test.describe("Management -> Users (D15, D16)", () => {
     context,
     page,
   }) => {
-    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    // D-R4-8 (Access Control - Recent authentication): with the password step
+    // offered and the session not recent, the step-up comes before the form.
+    // This case is about the form, so the sign-in is recent.
+    await signInAsTestUser(context, {
+      roles: ["internal-admin"],
+      authTime: Math.floor(Date.now() / 1000),
+    });
     await mockDirectory(page);
     await page.goto("/dashboard/manage/users");
     await waitForHydration(page);
