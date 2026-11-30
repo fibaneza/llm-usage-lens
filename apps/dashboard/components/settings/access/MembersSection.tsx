@@ -1,9 +1,10 @@
 "use client";
 
 import { MemberRowSchema } from "@llm-usage-lens/shared";
-import type { MemberRow, OrgUnits } from "@llm-usage-lens/shared";
+import type { MemberRow, OrgUnits, PendingItem } from "@llm-usage-lens/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -19,7 +20,11 @@ import {
   useOrgUnits,
 } from "@/components/settings/access/access-queries";
 import { IgnoredSchema } from "@/components/settings/access/access-schemas";
-import { accessCapabilities } from "@/components/settings/access/capabilities";
+import { AcceptInviteDialog } from "@/components/settings/access/AcceptInviteDialog";
+import {
+  accessCapabilities,
+  canAcceptInvite,
+} from "@/components/settings/access/capabilities";
 import { ConfirmDialog } from "@/components/settings/access/ConfirmDialog";
 import {
   FormError,
@@ -27,6 +32,12 @@ import {
   FormStatus,
   NativeSelect,
 } from "@/components/settings/access/form-controls";
+import {
+  staleKeys,
+  usePendingInvites,
+  useStaleInvites,
+  utcDay,
+} from "@/components/settings/access/invite-queries";
 import type { AccessViewer } from "@/components/settings/access/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,9 +69,13 @@ import { sectionData } from "@/lib/query/section-data";
 // (additions)". The write routes enforce the matrix again (Rule 10.3).
 const EmailSchema = z.email("Enter a valid email address");
 
+type MemberInvite = PendingItem & { kind: "affiliation" };
+
 type Dialogs =
   | { kind: "remove"; member: MemberRow }
   | { kind: "move"; member: MemberRow }
+  | { kind: "approve"; invite: MemberInvite }
+  | { kind: "cancel"; invite: MemberInvite }
   | null;
 
 function MoveDialog({
@@ -126,14 +141,19 @@ function MoveDialog({
 export function MembersSection({
   viewer,
   teamId: routeTeamId,
+  part = "all",
 }: {
   viewer: AccessViewer;
   // Unit TM1 (D-TM2): the team page passes its team; the section then renders
   // no chooser and ignores ?team=.
   teamId?: string;
+  // Unit TM2 (Design System - Team page, round 4): the Team page shows the
+  // list alone, the Edit page's Add member panel the form alone.
+  part?: "all" | "list" | "form";
 }) {
   const capabilities = accessCapabilities(viewer);
   const queryClient = useQueryClient();
+  const router = useRouter();
   const teams = sectionData(useOrgUnits())?.teams;
   // On the Team page the page's picker owns ?team=; this section follows it
   // (Design System - Management pages, Team page views and links). A pick here
@@ -160,14 +180,26 @@ export function MembersSection({
     enabled: teamId !== undefined,
   });
   const members = sectionData(membersQuery);
+  // Unit TM2 (Access Control - "Invites in the member list"): the team's
+  // pending member invites join the list. A failing read leaves the members.
+  const invitesQuery = usePendingInvites(teamId, teamId !== undefined);
+  const staleQuery = useStaleInvites(teamId, teamId !== undefined);
+  const invites = (invitesQuery.data ?? []).filter(
+    (i): i is MemberInvite => i.kind === "affiliation" && i.teamId === teamId,
+  );
+  const stale = staleKeys(
+    staleQuery.data,
+    (r) => r.kind === "affiliation" && r.teamId === teamId,
+  );
 
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["access", "members"] });
+  // D-R4-5: a write re-reads every access list (members, invites, admins,
+  // visibility); the page's server data (the Summary) refreshes where it changed.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
 
   const add = useMutation({
     mutationFn: (emailOrUpn: string) =>
@@ -196,6 +228,21 @@ export function MembersSection({
     onSuccess: () => {
       setDialog(null);
       void refresh();
+      router.refresh();
+    },
+    onError: () => void refresh(),
+  });
+  const cancelInvite = useMutation({
+    mutationFn: (invite: MemberInvite) =>
+      mutateApi(
+        `/api/teams/${idPath(invite.teamId)}/members/${idPath(invite.emailOrUpn)}`,
+        "DELETE",
+        { version: invite.version },
+        IgnoredSchema,
+      ),
+    onSuccess: () => {
+      setDialog(null);
+      void refresh();
     },
     onError: () => void refresh(),
   });
@@ -214,14 +261,12 @@ export function MembersSection({
     onSuccess: () => {
       setDialog(null);
       void refresh();
+      router.refresh();
     },
     onError: () => void refresh(),
   });
 
-  if (
-    members === undefined ||
-    (routeTeamId === undefined && teams === undefined)
-  ) {
+  if (members === undefined || teams === undefined || invitesQuery.isPending) {
     if (teams !== undefined && teamId === undefined) {
       return <EmptyState title="No teams to manage." />;
     }
@@ -245,6 +290,7 @@ export function MembersSection({
   function open(next: Dialogs) {
     remove.reset();
     move.reset();
+    cancelInvite.reset();
     setDialog(next);
   }
 
@@ -274,7 +320,7 @@ export function MembersSection({
         </div>
       ) : null}
 
-      {members.length === 0 ? (
+      {part === "form" ? null : members.length === 0 && invites.length === 0 ? (
         <EmptyState title="No members in this team yet." />
       ) : (
         <Table>
@@ -324,14 +370,70 @@ export function MembersSection({
                             <ArrowRightLeft aria-hidden />
                           </Button>
                         ) : null}
+                        {capabilities.members ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove ${name}`}
+                            onClick={() => open({ kind: "remove", member })}
+                          >
+                            <Trash2 aria-hidden />
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            {invites.map((invite) => {
+              const team = teams.find((t) => t.id === invite.teamId);
+              const may =
+                capabilities.members &&
+                team !== undefined &&
+                canAcceptInvite(viewer, {
+                  id: team.id,
+                  departmentId: team.departmentId,
+                });
+              return (
+                <TableRow key={`invite:${invite.emailOrUpn}`}>
+                  <TableCell>{invite.emailOrUpn}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">
+                        Invited — not a member yet
+                      </Badge>
+                      {stale.has(invite.emailOrUpn.toLowerCase()) ? (
+                        <Badge variant="outline">Stale</Badge>
+                      ) : null}
+                      <span className="text-muted-foreground font-mono text-xs">
+                        {utcDay(invite.createdAt)}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {may ? (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Approve ${invite.emailOrUpn}`}
+                          onClick={() => {
+                            setDialog({ kind: "approve", invite });
+                          }}
+                        >
+                          Approve
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Remove ${name}`}
-                          onClick={() => open({ kind: "remove", member })}
+                          size="sm"
+                          aria-label={`Cancel invite ${invite.emailOrUpn}`}
+                          onClick={() => open({ kind: "cancel", invite })}
                         >
-                          <Trash2 aria-hidden />
+                          Cancel invite
                         </Button>
                       </div>
                     ) : null}
@@ -343,42 +445,44 @@ export function MembersSection({
         </Table>
       )}
 
-      <form
-        onSubmit={submit}
-        noValidate
-        className="flex max-w-[72ch] flex-col gap-3"
-      >
-        <FormField
-          label="Work email or UPN"
-          error={emailError}
-          help={
-            <FieldHelp field="Work email or UPN (add member)">
-              The address the person signs in with. If they have not signed in
-              yet, they get an invitation that binds when they do.
-            </FieldHelp>
-          }
+      {part === "list" || !capabilities.members ? null : (
+        <form
+          onSubmit={submit}
+          noValidate
+          className="flex max-w-[72ch] flex-col gap-3"
         >
-          {(props) => (
-            <Input
-              {...props}
-              type="text"
-              inputMode="email"
-              autoComplete="off"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          )}
-        </FormField>
-        <div>
-          <Button type="submit" size="sm" disabled={add.isPending}>
-            Add member
-          </Button>
-        </div>
-        {add.isError ? (
-          <FormError>{accessErrorMessage(add.error)}</FormError>
-        ) : null}
-        {notice ? <FormStatus>{notice}</FormStatus> : null}
-      </form>
+          <FormField
+            label="Work email or UPN"
+            error={emailError}
+            help={
+              <FieldHelp field="Work email or UPN (add member)">
+                The address the person signs in with. If they have not signed in
+                yet, they get an invitation that binds when they do.
+              </FieldHelp>
+            }
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="text"
+                inputMode="email"
+                autoComplete="off"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+          </FormField>
+          <div>
+            <Button type="submit" size="sm" disabled={add.isPending}>
+              Add member
+            </Button>
+          </div>
+          {add.isError ? (
+            <FormError>{accessErrorMessage(add.error)}</FormError>
+          ) : null}
+          {notice ? <FormStatus>{notice}</FormStatus> : null}
+        </form>
+      )}
 
       {dialog?.kind === "remove" ? (
         <ConfirmDialog
@@ -388,6 +492,34 @@ export function MembersSection({
           pending={remove.isPending}
           error={remove.isError ? accessErrorMessage(remove.error) : null}
           onConfirm={() => remove.mutate(dialog.member)}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === "approve" ? (
+        <AcceptInviteDialog
+          teamId={dialog.invite.teamId}
+          teamName={
+            teams.find((t) => t.id === dialog.invite.teamId)?.name ??
+            dialog.invite.teamId
+          }
+          inviteKey={dialog.invite.emailOrUpn}
+          onClose={() => setDialog(null)}
+          onAccepted={() => {
+            setDialog(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
+      {dialog?.kind === "cancel" ? (
+        <ConfirmDialog
+          title="Cancel invite"
+          description={`Cancel the invite for ${dialog.invite.emailOrUpn}? They will not join this team at their first sign-in.`}
+          confirmLabel="Cancel invite"
+          pending={cancelInvite.isPending}
+          error={
+            cancelInvite.isError ? accessErrorMessage(cancelInvite.error) : null
+          }
+          onConfirm={() => cancelInvite.mutate(dialog.invite)}
           onClose={() => setDialog(null)}
         />
       ) : null}

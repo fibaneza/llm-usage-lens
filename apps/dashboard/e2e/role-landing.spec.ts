@@ -365,8 +365,9 @@ test.describe("journey: lead (team admin)", () => {
 
   // Design System - Management pages (Team: the ScopeLine for a lead; the lead's
   // team-scoped access actions) and the B2 review: the Team admins table has no
-  // clipped action at 375. The row action is the "Revoke admin <name>" icon button.
-  test("the Team page states the lead's scope and its Team admins actions fit at 375", async ({
+  // clipped action at 375. The row action is the "Revoke admin <name>" icon
+  // button; TM2 (T-TM5) moved Team admins to the Edit page.
+  test("the Team page states the lead's scope and the Edit page's Team admins actions fit at 375", async ({
     context,
     page,
   }) => {
@@ -376,6 +377,9 @@ test.describe("journey: lead (team admin)", () => {
     await waitForHydration(page);
 
     await expect(page.getByText("Showing teams you lead")).toBeVisible();
+
+    await page.goto(`${TEAM_ITEM.path}/${PROBE_TEAM}/edit`);
+    await waitForHydration(page);
 
     const revoke = page.getByRole("button", { name: /^Revoke admin / });
     await expect(revoke.first()).toBeVisible();
@@ -508,7 +512,7 @@ test.describe("journey: lead reset dialog (RS2, D-RS7, Q19)", () => {
 });
 
 // INV2 (Access Control - "Placing a person by hand": Invite, Add to team and
-// Approve and add for "a lead in scope"; Design System - Members panel, each
+// Approve for "a lead in scope"; Design System - Members panel, each
 // action confirms naming the person and the team, Cancel focused first): the
 // real team-scope Lead (team-admin on team-payments) places three people from
 // the Team page. The other roles' journeys, axe and the 375 px checks are in
@@ -516,7 +520,7 @@ test.describe("journey: lead reset dialog (RS2, D-RS7, Q19)", () => {
 // its journey runs in this project. The LiteLLM API and the three writes are
 // fulfilled from fixtures (Rule 60.24).
 test.describe("journey: lead places a person by hand (INV2)", () => {
-  test("a Lead in scope invites, adds to the team and approves and adds from the Team page", async ({
+  test("a Lead in scope invites, adds to the team and approves from the Team page", async ({
     context,
     page,
   }) => {
@@ -683,22 +687,17 @@ test.describe("journey: lead places a person by hand (INV2)", () => {
     ).toBeVisible();
 
     await panel
-      .getByRole("button", { name: "Approve and add ivy@example.test" })
+      .getByRole("button", { name: "Approve ivy@example.test" })
       .click();
-    const accept = page.getByRole("dialog", { name: /approve and add/i });
-    await accept.getByLabel(/reason/i).fill("Same person");
-    await accept.getByRole("button", { name: "Confirm" }).click();
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Add to team" })
-      .click();
+    const accept = page.getByRole("dialog", { name: /approve/i });
+    await accept.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(
       panel.getByRole("button", { name: "Remove Ivy Chen" }),
     ).toBeVisible();
     expect(written).toEqual([
       { emailOrUpn: "ext1@example.test" },
       { oid: "oid-sam" },
-      { oid: "oid-ivy", reason: "Same person" },
+      { oid: "oid-ivy" },
     ]);
   });
 });

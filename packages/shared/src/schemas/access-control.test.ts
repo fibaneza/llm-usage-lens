@@ -147,12 +147,15 @@ describe("PendingItemSchema", () => {
   });
 });
 
-// Access Control spec - "Accept a pending invite (unit INV1)" (body `{ oid,
-// reason }` strict, reason 1-280; candidate rows are oid, display name, UPN and
+// Access Control spec - "Accept a pending invite (unit INV1)" and "API routes"
+// (body `{ oid, reason }` strict; `reason` optional, 0-280, from unit TM2,
+// T-TM2; candidate rows are oid, display name, UPN and
 // email only), T-INV1 (no free-text target in the body).
 describe("AcceptInviteBodySchema", () => {
   const valid = { oid: OID, reason: "Confirmed by phone" };
-  it("accepts { oid, reason } with a reason of 1 to 280 characters", () => {
+  it("accepts { oid } without a reason and { oid, reason } with a reason of 0 to 280 characters (T-TM2)", () => {
+    accepts(AcceptInviteBodySchema)({ oid: OID });
+    accepts(AcceptInviteBodySchema)({ ...valid, reason: "" });
     accepts(AcceptInviteBodySchema)(valid);
     accepts(AcceptInviteBodySchema)({ ...valid, reason: "r" });
     accepts(AcceptInviteBodySchema)({ ...valid, reason: "r".repeat(280) });
@@ -160,9 +163,6 @@ describe("AcceptInviteBodySchema", () => {
   it.each([
     ["an extra key", { ...valid, teamId: "t1" }],
     ["a free-text target", { emailOrUpn: "jane@example.com", reason: "x" }],
-    ["a missing reason", { oid: OID }],
-    ["an empty reason", { ...valid, reason: "" }],
-    ["a blank reason", { ...valid, reason: "   " }],
     ["a reason over 280 characters", { ...valid, reason: "r".repeat(281) }],
     ["a missing oid", { reason: "x" }],
     ["an empty oid", { ...valid, oid: "" }],

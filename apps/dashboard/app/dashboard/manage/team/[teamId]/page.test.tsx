@@ -21,6 +21,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // 50.3, 60.7. The full caller x route matrix runs in
 // __tests__/manage-routes.integration.test.ts.
 //
+// Unit TM2 (Design System - Team page, round 4, 2026-11-27; T-TM5): the Team
+// page keeps Summary, the member list (the one `members` access section, which
+// holds the invites), Budgets and Keys, and has one button: "Edit team" for a
+// caller who may write something on the Edit page, "Team settings" for a
+// read-only caller (the auditor). Add member, Team admins, Visibility and the
+// Pending section moved to /dashboard/manage/team/[teamId]/edit (its own page
+// test); the Edit team dialog is gone, so the Summary takes no canEdit.
+//
 // Contract for the developer (app/dashboard/manage/team/[teamId]/page.tsx):
 //   default async Server Component, props
 //   { params: Promise<{ teamId: string }> }. `team` flag false -> notFound().
@@ -31,8 +39,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //   open any known team. Renders
 //   <TeamPageContent teamId canRaiseLimits scopeLabel access /> (no
 //   canCreateTeam: New team lives on the list, D-TM4), and `access` is
-//   <AccessSections viewer stepUp sections teamId={teamId} /> with the four
-//   sections members, team-admins, pending-access, visibility.
+//   <AccessSections viewer stepUp sections teamId={teamId} /> with the one
+//   section `members` (TM2; was four), and `editLabel` ("Edit team" |
+//   "Team settings").
 const auth = vi.fn();
 vi.mock("@/auth", () => ({ auth: () => auth() }));
 vi.mock("server-only", () => ({}));
@@ -102,11 +111,13 @@ vi.mock("@/components/manage/TeamPageContent", () => ({
     canRaiseLimits: boolean;
     canCreateTeam?: boolean;
     scopeLabel: string | null;
+    editLabel?: string;
     access?: React.ReactNode;
     summary?: React.ReactNode;
   }) => (
     <div
       data-testid="team"
+      data-edit-label={props.editLabel ?? ""}
       data-team={props.teamId}
       data-raise={String(props.canRaiseLimits)}
       data-has-create={String(props.canCreateTeam !== undefined)}
@@ -118,7 +129,9 @@ vi.mock("@/components/manage/TeamPageContent", () => ({
   ),
 }));
 
-// Unit TP1 (Design System - Team page, round 3, Summary and Edit team). Contract
+// Unit TP1 (Design System - Team page, round 3, Summary; its Edit team part is
+// superseded by TM2: canEdit and editTarget left the Summary, the form is the
+// Details panel of the Edit page). Contract
 // for the developer: the page builds the summary on the server with
 // loadTeamSummary(entry, { global }) from lib/manage/team-summary.ts (server-only;
 // `global` is access.global: the LiteLLM alias and id are in the result only
@@ -155,16 +168,11 @@ vi.mock("@/lib/manage/team-summary", () => ({
     loadTeamSummary(entry as never, opts as never),
 }));
 vi.mock("@/components/manage/TeamSummaryPanel", () => ({
-  TeamSummaryPanel: (props: {
-    kind: string;
-    canEdit: boolean;
-    editTarget?: { teamId: string };
-  }) => (
+  TeamSummaryPanel: (props: { kind: string }) => (
     <div
       data-testid="summary"
       data-kind={props.kind}
-      data-can-edit={String(props.canEdit)}
-      data-edit-target={props.editTarget?.teamId ?? ""}
+      data-props={Object.keys(props).sort().join(",")}
     />
   ),
 }));
@@ -368,32 +376,31 @@ describe("TeamDetailPage (/dashboard/manage/team/[teamId])", () => {
   });
 });
 
-// D-TM2: the access sections get the route's team as a prop (no
-// dropdowns); B2-4: the page chooses the four team-level sections.
-describe("TeamDetailPage access sections (B2-4)", () => {
+// D-TM2: the access sections get the route's team as a prop (no dropdowns);
+// TM2 (T-TM5): the Team page mounts the member list only; the other three
+// sections and the pending section are on the Edit page.
+describe("TeamDetailsPage member list (TM2, T-TM5)", () => {
   it.each([
     ["a team lead", ["internal-viewer"], teamLead("t1")],
     ["an org admin", ["internal-org-admin"], {}],
     ["an admin", ["internal-admin"], {}],
     [
-      "the auditor (the sections' own filter hides what it may not read)",
+      "the auditor (the section's own filter hides what it may not read)",
       ["internal-auditor"],
       {},
     ],
   ])(
-    "%s gets the four team-level sections for the route's team",
+    "%s gets the member list alone for the route's team: no Team admins, Visibility or Pending section",
     async (_n, roles, authorization) => {
       as(roles, authorization);
       render(await open("t1"));
       const sections = screen.getByTestId("access-sections");
-      expect(sections).toHaveTextContent(
-        "members,team-admins,pending-access,visibility",
-      );
+      expect(sections).toHaveTextContent(/^members$/);
       expect(sections).toHaveAttribute("data-team", "t1");
     },
   );
 
-  it("passes the route's team, not a default, to the sections", async () => {
+  it("passes the route's team, not a default, to the member list", async () => {
     as(["internal-admin"]);
     render(await open("t9"));
     expect(screen.getByTestId("access-sections")).toHaveAttribute(
@@ -402,34 +409,62 @@ describe("TeamDetailPage access sections (B2-4)", () => {
     );
   });
 
-  // Q-B2 (review r1; Design System - "List, then the team", Department
-  // visibility on the team page): the page hands the sections the team's
-  // department so a caller with editDepartmentVisibility for it gets that
-  // department's Visibility panel (the section decides by the viewer's scopes).
-  it.each([
-    ["a department lead", deptLead("dept-eng"), "team-a", "dept-eng"],
-    ["an admin", {}, "t9", "dept-ops"],
-    ["a team lead", teamLead("t1"), "t1", "dept-eng"],
-  ])(
-    "%s: the sections get the team's department (Q-B2)",
-    async (_n, authorization, teamId, department) => {
-      as(
-        _n === "an admin" ? ["internal-admin"] : ["internal-viewer"],
-        authorization,
-      );
-      render(await open(teamId));
-      expect(screen.getByTestId("access-sections")).toHaveAttribute(
-        "data-department",
-        department,
-      );
-    },
-  );
-
-  it("mounts no access sections when the viewer cannot be resolved", async () => {
+  it("mounts no member list when the viewer cannot be resolved", async () => {
     as(["internal-admin"]);
     loadViewer.mockResolvedValue(undefined);
     render(await open("t1"));
     expect(screen.queryByTestId("access-sections")).not.toBeInTheDocument();
+  });
+});
+
+// T-TM5: the one button. Complete role table (Rule 60.24a: a security case):
+// every caller who may write something on the Edit page gets "Edit team", the
+// read-only auditor gets "Team settings". Guard: page.tsx derives the label from
+// accessCapabilities(viewer) and isMatrixWriter(roles) (planned); every write is
+// still decided by its route (no client-only gate).
+describe("TeamDetailsPage the one button (TM2, T-TM5)", () => {
+  it.each([
+    ["an internal-admin", ["internal-admin"], {}, "Edit team"],
+    ["an internal-org-admin", ["internal-org-admin"], {}, "Edit team"],
+    ["the legacy Admin alias outside prod", ["Admin"], {}, "Edit team"],
+    [
+      "a stored internal-org-admin grant on a viewer claim (Rule 50.4)",
+      ["internal-viewer"],
+      { roleGrants: [{ role: "internal-org-admin" }] },
+      "Edit team",
+    ],
+    ["a team Lead", ["internal-viewer"], teamLead("t1"), "Edit team"],
+    [
+      "a department Lead",
+      ["internal-viewer"],
+      deptLead("dept-eng"),
+      "Edit team",
+    ],
+    [
+      "the read-only internal-auditor",
+      ["internal-auditor"],
+      {},
+      "Team settings",
+    ],
+  ])(
+    "%s: the page's one button is Edit team or Team settings by right",
+    async (_n, roles, authorization, label) => {
+      as(roles, authorization);
+      render(await open("t1"));
+      expect(screen.getByTestId("team")).toHaveAttribute(
+        "data-edit-label",
+        label,
+      );
+    },
+  );
+
+  it("a team from an AWS account keeps the button for an admin (Add member, admins and visibility are still there)", async () => {
+    as(["internal-admin"]);
+    render(await open("t9"));
+    expect(screen.getByTestId("team")).toHaveAttribute(
+      "data-edit-label",
+      "Edit team",
+    );
   });
 });
 
@@ -485,59 +520,23 @@ describe("TeamDetailPage summary and Edit team (TP1)", () => {
     });
   });
 
-  it("a team from an AWS account is kind registry and carries no edit target", async () => {
+  it("a team from an AWS account is kind registry", async () => {
     as(["internal-admin"]);
     render(await settled(await open("t1")));
     expect(screen.getByTestId("summary")).toHaveAttribute(
       "data-kind",
       "registry",
     );
-    expect(screen.getByTestId("summary")).toHaveAttribute(
-      "data-edit-target",
-      "",
-    );
   });
 
-  it.each([
-    ["an internal-admin", ["internal-admin"], {}, "true"],
-    ["an internal-org-admin", ["internal-org-admin"], {}, "true"],
-    ["the legacy Admin alias outside prod", ["Admin"], {}, "true"],
-    ["the internal-auditor", ["internal-auditor"], {}, "false"],
-    [
-      "a department Lead of the team's department",
-      ["internal-viewer"],
-      deptLead("dept-eng"),
-      "false",
-    ],
-    [
-      "a team Lead of the team",
-      ["internal-viewer"],
-      teamLead(CREATED),
-      "false",
-    ],
-    [
-      "a stored internal-org-admin grant on a viewer claim (Rule 50.4)",
-      ["internal-viewer"],
-      { roleGrants: [{ role: "internal-org-admin" }] },
-      "true",
-    ],
-  ])(
-    "%s on a created team: canEdit follows the role table (T-TP7)",
-    async (_n, roles, authorization, canEdit) => {
-      as(roles, authorization);
-      render(await settled(await open(CREATED)));
-      expect(screen.getByTestId("summary")).toHaveAttribute(
-        "data-can-edit",
-        canEdit,
-      );
-      if (canEdit === "true") {
-        expect(screen.getByTestId("summary")).toHaveAttribute(
-          "data-edit-target",
-          CREATED,
-        );
-      }
-    },
-  );
+  it("the Summary takes no canEdit and no editTarget: the edit form moved to the Edit page (TM2, T-TM5)", async () => {
+    as(["internal-admin"]);
+    render(await settled(await open(CREATED)));
+    expect(screen.getByTestId("summary")).toHaveAttribute(
+      "data-props",
+      expect.not.stringMatching(/canEdit|editTarget/),
+    );
+  });
 
   it.each([
     ["an internal-admin", ["internal-admin"], {}, true],
@@ -587,22 +586,4 @@ describe("TeamDetailPage summary and Edit team (TP1)", () => {
     ]);
     expect(outcome).toBe("returned");
   });
-
-  // Nit (review r1): editTarget is the edit form's data; give it only to a
-  // caller who may edit. Guard: page.tsx passes editTarget only when canEdit.
-  it.each([
-    ["the internal-auditor", ["internal-auditor"], {}],
-    ["a department Lead", ["internal-viewer"], deptLead("dept-eng")],
-    ["a team Lead", ["internal-viewer"], teamLead(CREATED)],
-  ])(
-    "%s: the summary props carry no editTarget (T-TP7)",
-    async (_n, roles, authorization) => {
-      as(roles, authorization);
-      render(await settled(await open(CREATED)));
-      expect(screen.getByTestId("summary")).toHaveAttribute(
-        "data-edit-target",
-        "",
-      );
-    },
-  );
 });

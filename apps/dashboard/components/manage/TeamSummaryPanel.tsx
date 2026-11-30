@@ -3,10 +3,6 @@
 import Link from "next/link";
 
 import { Panel } from "@/components/display/Panel";
-import {
-  TeamEditDialog,
-  type TeamEditTarget,
-} from "@/components/manage/TeamEditDialog";
 
 export type TeamSummaryLiteLLM = {
   linked: boolean;
@@ -24,8 +20,6 @@ export type TeamSummaryPanelProps = {
   // Team page, round 3, ruling Q-B1).
   litellm: TeamSummaryLiteLLM;
   budgetResetsInRange: number;
-  canEdit: boolean;
-  editTarget?: TeamEditTarget;
 };
 
 function LiteLLMTeamValue({ litellm }: { litellm: TeamSummaryLiteLLM }) {
@@ -65,7 +59,7 @@ function LiteLLMTeamValue({ litellm }: { litellm: TeamSummaryLiteLLM }) {
   );
 }
 
-// Design System - Team page, round 3 (unit TP1), Summary and Edit team. The
+// Design System - Team page, round 3 (unit TP1), Summary (the Edit team form is the Details panel of the Edit page, round 4). The
 // server builds the props per request; the panel prints only what it is given.
 export function TeamSummaryPanel({
   name,
@@ -75,10 +69,7 @@ export function TeamSummaryPanel({
   memberCount,
   litellm,
   budgetResetsInRange,
-  canEdit,
-  editTarget,
 }: TeamSummaryPanelProps) {
-  const editable = canEdit && kind === "created" && editTarget !== undefined;
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: "Name", value: name },
     { label: "Department", value: departmentName },
@@ -96,11 +87,7 @@ export function TeamSummaryPanel({
   ];
 
   return (
-    <Panel
-      title="Summary"
-      boundaryTitle="summary"
-      actions={editable ? <TeamEditDialog team={editTarget} /> : undefined}
-    >
+    <Panel title="Summary" boundaryTitle="summary">
       <dl className="text-cell grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
         {rows.map((row) => (
           <div key={row.label} className="contents">

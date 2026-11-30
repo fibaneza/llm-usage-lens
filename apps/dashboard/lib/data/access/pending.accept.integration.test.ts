@@ -18,7 +18,11 @@ import {
   seedInvite,
   seedSignedIn,
 } from "@/test/support/invite-accept-support";
-import { clearTable, ensureTestTable } from "@/test/support/test-support";
+import {
+  clearTable,
+  ensureTestTable,
+  putRaw,
+} from "@/test/support/test-support";
 
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
@@ -56,7 +60,6 @@ import {
   acceptPendingInvite,
   listInviteCandidates,
   listPendingFor,
-  searchInviteDirectory,
 } from "./pending";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Accept a pending invite
@@ -68,7 +71,9 @@ import {
 //   acceptPendingInvite({ emailOrUpn, teamId, version, oid, reason }, ctx)
 //     -> AccessResult<MemberAffiliation>
 //   listInviteCandidates(emailOrUpn) -> Promise<InviteCandidate[]>
-//   searchInviteDirectory(query)     -> Promise<InviteCandidate[]>
+// (searchInviteDirectory is gone: unit TM2, "Approve, a confirmation" - the
+// target is always a server-computed candidate; T-TM2)
+//   `reason` is optional (unit TM2, 0-280, recorded only when sent)
 // The configured tenant is read from the Entra issuer in `@/env`
 // (sso-binding precedent).
 const REASON = "Confirmed by phone with the invitee";
@@ -165,6 +170,18 @@ describe("acceptPendingInvite", () => {
       (r) => r.action === "affiliation.invite.accept",
     );
     expect(accepts).toHaveLength(1);
+  });
+
+  it("T-TM2: without a reason the accept binds and the audit record carries no reason (Accept a pending invite: reason optional, stored only when sent)", async () => {
+    await seedInvite(KEY, "t1");
+    await seedSignedIn(JANE_OID, { upn: "jane.doe@company.com" });
+    ok(await accept({ reason: undefined }, "req-noreason"));
+    expect(await getAffiliation(JANE_OID)).toMatchObject({ teamId: "t1" });
+    const records = (await auditRecords()).filter(
+      (r) => r.requestId === "req-noreason",
+    );
+    expect(records).toHaveLength(1);
+    expect(JSON.stringify(records[0])).not.toContain('"reason"');
   });
 
   it("T-INV4: two accepts in flight at once bind once - one ok, one CONFLICT; one affiliation, one accept record", async () => {
@@ -281,6 +298,38 @@ describe("listInviteCandidates", () => {
     ]);
   });
 
+  // D-TM2d: listInviteCandidates and the accept route share one predicate
+  // (named by the key, in the tenant, a person); a non-person is out. It does
+  // not drop privileged identities (T-INV3 is the accept route's 409).
+  it("D-TM2d: excludes a non-person (authMethod master) and another-tenant identity that name the key, and keeps a privileged person", async () => {
+    await seedSignedIn(JANE_OID, { upn: KEY });
+    const master = "00000000-0000-4000-8000-0000000003d1";
+    await seedSignedIn(master, { upn: KEY });
+    await putRaw({
+      PK: `IDENT#${master}`,
+      SK: "META",
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${master}`,
+      oid: master,
+      tid: "11111111-1111-4111-8111-111111111111",
+      upn: KEY,
+      displayName: "Master",
+      lastSignInAt: "2026-01-01T00:00:00.000Z",
+      lastSeenRoles: ["internal-viewer"],
+      authMethod: "master",
+      version: 1,
+    });
+    await seedSignedIn("00000000-0000-4000-8000-0000000003d2", {
+      upn: KEY,
+      tid: FOREIGN_TENANT,
+    });
+    const privileged = "00000000-0000-4000-8000-0000000003d3";
+    await seedSignedIn(privileged, { upn: KEY, roles: ["internal-admin"] });
+    expect((await listInviteCandidates(KEY)).map((r) => r.oid).sort()).toEqual(
+      [JANE_OID, privileged].sort(),
+    );
+  });
+
   it("an identity holding only an admin scope still has no member team and is a candidate", async () => {
     await seedSignedIn(JANE_OID, { upn: KEY });
     await putScope(JANE_OID);
@@ -293,7 +342,6 @@ describe("listInviteCandidates", () => {
     await seedSignedIn(JANE_OID, { upn: KEY });
     tenant.issuer = undefined;
     expect(await listInviteCandidates(KEY)).toEqual([]);
-    expect(await searchInviteDirectory("jane")).toEqual([]);
     tenant.issuer = TENANT_ISSUER;
     expect(await listInviteCandidates(KEY)).toHaveLength(1);
   });
@@ -316,48 +364,6 @@ describe("listInviteCandidates", () => {
     ]);
     ok(await addMember({ oid: JANE_OID, teamId: "t9" }, ctxAt()));
     expect(await listInviteCandidates(KEY)).toEqual([]);
-  });
-});
-
-describe("searchInviteDirectory (internal-admin and internal-org-admin pick from the directory)", () => {
-  it("matches name, email or UPN case-insensitively, same tenant and unaffiliated only, at most 10", async () => {
-    await seedSignedIn(JANE_OID, {
-      upn: "jd@company.com",
-      displayName: "Jane Doe",
-    });
-    await seedSignedIn(OTHER_OID, {
-      upn: "x@company.com",
-      email: "JANE.SMITH@company.com",
-    });
-    const affiliated = "00000000-0000-4000-8000-0000000003d1";
-    await seedSignedIn(affiliated, { displayName: "Jane Affiliated" });
-    ok(await addMember({ oid: affiliated, teamId: "t9" }, ctxAt()));
-    await seedSignedIn("00000000-0000-4000-8000-0000000003d2", {
-      displayName: "Jane Foreign",
-      tid: FOREIGN_TENANT,
-    });
-    await seedSignedIn("00000000-0000-4000-8000-0000000003d3", {
-      displayName: "Bob",
-    });
-    const rows = await searchInviteDirectory("jane");
-    expect(rows.map((r) => r.oid).sort()).toEqual([JANE_OID, OTHER_OID].sort());
-    for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual([
-        "displayName",
-        "email",
-        "oid",
-        "upn",
-      ]);
-    }
-  });
-
-  it("returns at most 10 rows", async () => {
-    for (let i = 0; i < 12; i += 1) {
-      await seedSignedIn(manyOid(500 + i), {
-        displayName: `Sam ${i}`,
-      });
-    }
-    expect(await searchInviteDirectory("sam")).toHaveLength(10);
   });
 });
 

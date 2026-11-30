@@ -104,7 +104,7 @@ export async function createPendingItem(
     },
     ctx,
     conflictCodes: {
-      0: value.kind === "affiliation" ? "ALREADY_AFFILIATED" : "CONFLICT",
+      0: value.kind === "affiliation" ? "ALREADY_INVITED" : "CONFLICT",
     },
   });
   return result.ok ? { ok: true, value } : result;
@@ -184,7 +184,7 @@ export async function acceptPendingInvite(
     teamId: string;
     version: number;
     oid: string;
-    reason: string;
+    reason?: string | undefined;
   },
   ctx: AuditContext,
 ): Promise<AccessResult<MemberAffiliation>> {
@@ -229,7 +229,7 @@ export async function acceptPendingInvite(
       after: {
         ...affiliationSnapshot(value),
         emailOrUpn: key,
-        reason: input.reason,
+        ...(input.reason ? { reason: input.reason } : {}),
       },
     },
     ctx,
@@ -255,7 +255,25 @@ export function guestUpnPrefix(key: string): string | null {
   return `${key.slice(0, at)}_${key.slice(at + 1)}#ext#@`;
 }
 
-async function hasMemberTeam(oid: string): Promise<boolean> {
+// Access Control - "Accept a pending invite", D-TM2d: the one predicate for
+// "may this identity be bound to the invite" - named by the key, in the
+// invite's tenant, and a person (the master user is not). Candidates and the
+// accept route share it.
+export function isBindableIdentity(
+  identity: IdentityRecord,
+  inviteKey: string | ((identity: IdentityRecord) => boolean),
+  tenant: string,
+): boolean {
+  const matches =
+    typeof inviteKey === "string" ? keyMatcher(inviteKey) : inviteKey;
+  return (
+    identity.tid.toLowerCase() === tenant.toLowerCase() &&
+    identity.authMethod !== "master" &&
+    matches(identity)
+  );
+}
+
+export async function hasMemberTeam(oid: string): Promise<boolean> {
   return (await getItem(identPk(oid), AFFILIATION_SK)) !== null;
 }
 
@@ -281,7 +299,7 @@ async function collectCandidates(
     );
     for (const item of page.Items ?? []) {
       const identity = IdentityRecordSchema.parse(item);
-      if (identity.tid.toLowerCase() !== tenant || !matches(identity)) continue;
+      if (!isBindableIdentity(identity, matches, tenant)) continue;
       if (await hasMemberTeam(identity.oid)) continue;
       found.push(toCandidate(identity));
       if (found.length === MAX_CANDIDATES) return found;
@@ -291,31 +309,59 @@ async function collectCandidates(
   return found;
 }
 
-export function listInviteCandidates(
-  emailOrUpn: string,
-): Promise<InviteCandidateIdentity[]> {
+const keyMatcher = (emailOrUpn: string) => {
   const key = emailOrUpn.toLowerCase();
   const guest = guestUpnPrefix(key);
-  return collectCandidates((identity) => {
+  return (identity: IdentityRecord): boolean => {
     const upn = identity.upn?.toLowerCase();
     return (
       upn === key ||
       (guest !== null && upn !== undefined && upn.startsWith(guest)) ||
       identity.email?.toLowerCase() === key
     );
-  });
+  };
+};
+
+export function listInviteCandidates(
+  emailOrUpn: string,
+): Promise<InviteCandidateIdentity[]> {
+  return collectCandidates(keyMatcher(emailOrUpn));
 }
 
-export function searchInviteDirectory(
-  query: string,
-): Promise<InviteCandidateIdentity[]> {
-  const needle = query.trim().toLowerCase();
-  if (needle === "") return Promise.resolve([]);
-  return collectCandidates((identity) =>
-    [identity.displayName, identity.email, identity.upn].some((field) =>
-      field?.toLowerCase().includes(needle),
-    ),
-  );
+// Source: Access Control - "Invites in the member list" (T-TM4): the member
+// team of an identity whose email or UPN is the key; null when nobody who
+// matches belongs to a team. Read per request.
+export async function findMemberTeamOfKey(
+  emailOrUpn: string,
+): Promise<string | null> {
+  const tenant = configuredTenant();
+  const matches = keyMatcher(emailOrUpn);
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const page = await getDocumentClient().send(
+      new QueryCommand({
+        TableName: getTableName(),
+        IndexName: GSI1_NAME,
+        KeyConditionExpression: "gsi1pk = :pk AND begins_with(gsi1sk, :sk)",
+        ExpressionAttributeValues: { ":pk": IDENTS_GSI1PK, ":sk": "IDENT#" },
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    for (const item of page.Items ?? []) {
+      const identity = IdentityRecordSchema.parse(item);
+      // D-TM2a: a blocking check fails toward blocking, so with no tenant only the master is skipped.
+      const eligible = tenant
+        ? isBindableIdentity(identity, matches, tenant)
+        : identity.authMethod !== "master" && matches(identity);
+      if (!eligible) continue;
+      const affiliation = await getItem(identPk(identity.oid), AFFILIATION_SK);
+      if (affiliation && typeof affiliation.teamId === "string") {
+        return affiliation.teamId;
+      }
+    }
+    startKey = page.LastEvaluatedKey;
+  } while (startKey);
+  return null;
 }
 
 // The identity of a signed-in person in the configured tenant; null when the

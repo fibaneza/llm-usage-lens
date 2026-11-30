@@ -48,7 +48,10 @@ afterEach(() => {
 const BASE = "/dashboard/settings";
 const MASTER = { ...ADMIN, authMethod: "master" as const };
 
-const PEOPLE = ["members", "team-admins", "pending-access"];
+// Design System - Settings Page, Access sub-tabs (superseded 2026-11-27 by
+// *Team page, round 4*, unit TM2): no Pending and stale access section; the
+// invites are rows of the member and admin lists.
+const PEOPLE = ["members", "team-admins"];
 const ADMIN_SUB_TABS = [
   ["people", PEOPLE],
   ["visibility", ["visibility"]],
@@ -89,13 +92,14 @@ const MATRIX: Row[] = [
     ],
   },
   {
-    // D34: the auditor reads Pending and stale access but not Members,
-    // Team admins or Visibility.
+    // TM2, D-TM2e (Access Control - "The auditor keeps its read of invites";
+    // D-R4-4): the auditor keeps People, with the Members section alone
+    // (read-only); Team admins and Visibility stay matrix sections.
     name: "internal-auditor",
     viewer: AUDITOR,
     tabs: ["accounts", "sync", "litellm", "access"],
     subTabs: [
-      ["people", ["pending-access"]],
+      ["people", ["members"]],
       ["roles", ["group-mappings", "role-grants"]],
       ["identities", ["identity-links", "identity-mapping"]],
       ["sign-in", ["password-users", "per-user-approval"]],

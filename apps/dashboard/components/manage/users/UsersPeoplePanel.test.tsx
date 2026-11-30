@@ -689,7 +689,8 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
 
 // INV2: Design System - Management -> Users ("Placing a person by hand": "On
 // the People table and the user page, the same row actions as the Team page
-// (Invite, Add to team, Approve and add), from one set of components"; Add to
+// (Invite, Add to team, Approve; the label was "Approve and add" until unit
+// TM2, 2026-11-27: Design System - Team page, round 4), from one set of components"; Add to
 // team opens a team picker) and Access Control - "Placing a person by hand" (a
 // row carries a state for callers who may write members; readers get none,
 // T-IV5). A person on the People table has signed in, so the states are
@@ -698,7 +699,7 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
 // DirectoryRowSchema): `state?: "signed-in" | "invited"` and, when invited,
 // `invites: [{ teamId, key }, ...]` (one pending team and key per invite to
 // approve; review W4 of unit INV2). Each is its own action, the team named:
-// "Approve and add <name> (<team>)".
+// "Approve <name> (<team>)" (unit TM2).
 describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
   const SIGNED_IN = row({
     oid: "oid-sam",
@@ -739,7 +740,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     ["admin", STEPS.admin],
     ["org-admin", STEPS.orgAdmin],
   ])(
-    "%s: a signed-in person with no team gets Add to team, an invited one gets Approve and add, a member of a team gets neither",
+    "%s: a signed-in person with no team gets Add to team, an invited one gets Approve, a member of a team gets neither",
     async (_n, steps) => {
       stub([SIGNED_IN, INVITED, WITH_TEAM]);
       show(steps);
@@ -752,11 +753,11 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
         within(sam).getByRole("button", { name: "Add Sam Rowe to team" }),
       ).toBeVisible();
       expect(
-        within(sam).queryByRole("button", { name: /approve and add/i }),
+        within(sam).queryByRole("button", { name: /^approve/i }),
       ).toBeNull();
       expect(
         within(ivy).getByRole("button", {
-          name: "Approve and add Ivy Chen (Team A)",
+          name: "Approve Ivy Chen (Team A)",
         }),
       ).toBeVisible();
       expect(
@@ -764,7 +765,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
       ).toBeNull();
       expect(
         within(tea).queryByRole("button", {
-          name: /add .* to team|approve and add|invite/i,
+          name: /add .* to team|approve|invite/i,
         }),
       ).toBeNull();
     },
@@ -776,7 +777,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     await screen.findByText("Ada Lovelace");
     expect(
       screen.queryByRole("button", {
-        name: /add .* to team|approve and add|invite/i,
+        name: /add .* to team|approve|invite/i,
       }),
     ).toBeNull();
   });
@@ -796,21 +797,21 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     ).toBeInTheDocument();
   });
 
-  it("Approve and add opens the accept dialog for the invite's key and team, reading that team's candidates", async () => {
+  it("Approve opens the confirmation for the invite's key and team, reading that team's candidates (T-TM3)", async () => {
     const urls = stub([INVITED]);
     show();
     await userEvent.setup().click(
       await screen.findByRole("button", {
-        name: "Approve and add Ivy Chen (Team A)",
+        name: "Approve Ivy Chen (Team A)",
       }),
     );
-    const dialog = await screen.findByRole("dialog", {
-      name: /approve and add/i,
-    });
+    const dialog = await screen.findByRole("dialog", { name: /approve/i });
     expect(dialog).toHaveTextContent("ivy@example.com");
     expect(
-      await within(dialog).findByRole("radio", { name: /Ivy Chen/ }),
-    ).toBeChecked();
+      await within(dialog).findByText(
+        /Approve Ivy Chen \(ivy@example\.com\)\? They join Team A now/,
+      ),
+    ).toBeVisible();
     expect(
       urls.some((u) =>
         decodeURIComponent(u.pathname).endsWith(
@@ -827,12 +828,10 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     const approve = async (team: string) => {
       await u.click(
         await screen.findByRole("button", {
-          name: `Approve and add Ivy Chen (${team})`,
+          name: `Approve Ivy Chen (${team})`,
         }),
       );
-      const dialog = await screen.findByRole("dialog", {
-        name: /approve and add/i,
-      });
+      const dialog = await screen.findByRole("dialog", { name: /approve/i });
       expect(dialog).toHaveTextContent(team);
       await u.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -915,7 +914,7 @@ describe("UsersPeoplePanel round 3 (T-UP1, T-UP2, T-UP3, T-UP4)", () => {
   // dialog opened from the row bubbles its events through the React tree, so a
   // click on non-control content inside it must not navigate either.
   describe("T-UP4: a click inside a dialog opened from the row does not navigate", () => {
-    it("Approve and add (AcceptInviteDialog): the candidate label and the dialog text", async () => {
+    it("Approve (AcceptInviteDialog): the confirmation text and the dialog heading", async () => {
       stub([
         row({
           oid: "oid-ivy",
@@ -930,18 +929,13 @@ describe("UsersPeoplePanel round 3 (T-UP1, T-UP2, T-UP3, T-UP4)", () => {
       const u = userEvent.setup();
       await u.click(
         await screen.findByRole("button", {
-          name: "Approve and add Ivy Chen (Team A)",
+          name: "Approve Ivy Chen (Team A)",
         }),
       );
-      const dialog = await screen.findByRole("dialog", {
-        name: /approve and add/i,
-      });
-      const radio = await within(dialog).findByRole("radio", {
-        name: /Ivy Chen/,
-      });
+      const dialog = await screen.findByRole("dialog", { name: /approve/i });
+      const text = await within(dialog).findByText(/They join Team A now/);
       push.mockClear();
-      const label = radio.closest("label");
-      await u.click(label ?? within(dialog).getByText(/Ivy Chen/));
+      await u.click(text);
       await u.click(within(dialog).getByRole("heading"));
       expect(push).not.toHaveBeenCalled();
     });

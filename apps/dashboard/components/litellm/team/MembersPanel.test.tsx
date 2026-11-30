@@ -816,7 +816,7 @@ describe("MembersPanel members with no app membership (RS1 D6; INV2 Invite)", ()
 
     expect(
       within(rowOf("Ada Lovelace")).queryByRole("button", {
-        name: /invite|add .* to team|approve and add/i,
+        name: /invite|add .* to team|approve/i,
       }),
     ).not.toBeInTheDocument();
   });
@@ -840,7 +840,7 @@ describe("MembersPanel members with no app membership (RS1 D6; INV2 Invite)", ()
     expect(within(row).getByText(NOTE)).toBeVisible();
     expect(
       screen.queryByRole("button", {
-        name: /invite|add .* to team|approve and add/i,
+        name: /invite|add .* to team|approve/i,
       }),
     ).not.toBeInTheDocument();
   });
@@ -1116,8 +1116,8 @@ describe("MembersPanel RS2: resets for members with no app membership and the us
 // Control - "Placing a person by hand". For a caller who may write members each
 // row carries `state` (`signed-in`, `invited`, `unknown`) and the matching
 // action: Invite (unknown; { emailOrUpn }), Add to team (signed-in with no
-// team; { oid }), Approve and add (invited and signed in; opens the accept
-// dialog). Each confirm names the person and the team, Cancel focused first.
+// team; { oid }), Approve (invited and signed in; opens the accept
+// dialog; the label was "Approve and add" until unit TM2, 2026-11-27). Each confirm names the person and the team, Cancel focused first.
 //
 // Contract additions to the members response rows (packages/shared
 // LiteLLMMembersResponseSchema, route members/route.ts), member writers only:
@@ -1203,7 +1203,7 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
       within(r)
         .queryAllByRole("button")
         .map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "")
-        .filter((n) => /invite|add .* to team|approve and add/i.test(n));
+        .filter((n) => /invite|add .* to team|approve/i.test(n));
     expect(names(await rowByEmail("ext1@example.test"))).toEqual([
       "Invite ext1@example.test",
     ]);
@@ -1211,7 +1211,7 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
       "Add sam@example.test to team",
     ]);
     expect(names(await rowByEmail("ivy@example.test"))).toEqual([
-      "Approve and add ivy@example.test",
+      "Approve ivy@example.test",
     ]);
   });
 
@@ -1271,24 +1271,24 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
     },
   );
 
-  it("'Approve and add' opens the accept dialog for the invite key and team, and sends nothing yet", async () => {
+  it("'Approve' opens the confirmation for the invite key and team, and sends nothing yet (T-TM3)", async () => {
     const api = withRows();
     const u = user();
     renderPanel();
     const r = await rowByEmail("ivy@example.test");
     await u.click(
       within(r).getByRole("button", {
-        name: "Approve and add ivy@example.test",
+        name: "Approve ivy@example.test",
       }),
     );
-    const dialog = await screen.findByRole("dialog", {
-      name: /approve and add/i,
-    });
+    const dialog = await screen.findByRole("dialog", { name: /approve/i });
     expect(dialog).toHaveTextContent("ivy@example.test");
     expect(dialog).toHaveTextContent("Payments");
     expect(
-      await within(dialog).findByRole("radio", { name: /Ivy Chen/ }),
-    ).toBeChecked();
+      await within(dialog).findByText(
+        /Approve Ivy Chen \(ivy@example\.test\)\? They join Payments now/,
+      ),
+    ).toBeVisible();
     expect(api.writes()).toEqual([]);
   });
 
@@ -1308,7 +1308,7 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
     await rowByEmail("sam@example.test");
     expect(
       screen.queryByRole("button", {
-        name: /invite|add .* to team|approve and add/i,
+        name: /invite|add .* to team|approve/i,
       }),
     ).not.toBeInTheDocument();
   });

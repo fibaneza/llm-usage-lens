@@ -907,6 +907,79 @@ describe("TeamPageContent page frame (Management pages - Team)", () => {
   });
 });
 
+// Design System - Team page, round 4 (unit TM2, 2026-11-27): the Team page has
+// one button, "Edit team" for a caller who may write something on the Edit page
+// and "Team settings" for a read-only caller; it goes to
+// /dashboard/manage/team/[teamId]/edit. The page decides the label from the
+// caller's rights and passes it as `editLabel`; the component prints one link
+// and nothing else (T-TM5). The Edit team dialog and the access sections other
+// than the member list are no longer here (superseded by TM2).
+describe("TeamPageContent the one Edit button (Team page, round 4; T-TM5)", () => {
+  const editControls = () =>
+    [
+      ...screen.queryAllByRole("link"),
+      ...screen.queryAllByRole("button"),
+    ].filter((el) =>
+      /^(Edit team|Team settings)$/.test(el.textContent?.trim() ?? ""),
+    );
+
+  it.each([["Edit team"], ["Team settings"]] as const)(
+    "shows exactly one %s link to the team's Edit page",
+    async (label) => {
+      stub();
+      renderWithProviders(
+        <TeamPageContent
+          teamId="t1"
+          canRaiseLimits={false}
+          scopeLabel={null}
+          editLabel={label}
+        />,
+      );
+      await screen.findByRole("tablist");
+      const controls = editControls();
+      expect(controls).toHaveLength(1);
+      expect(controls[0]).toHaveAttribute(
+        "href",
+        "/dashboard/manage/team/t1/edit",
+      );
+      expect(controls[0]).toHaveTextContent(label);
+    },
+  );
+
+  it("an unlinked team keeps the one button too", async () => {
+    stub({
+      "GET /api/litellm/me": okData({
+        ...meWith(ALL_OPS),
+        teams: [
+          {
+            teamId: "t1",
+            teamName: "Payments",
+            linked: false,
+            configurable: false,
+          },
+        ],
+      }),
+    });
+    renderWithProviders(
+      <TeamPageContent
+        teamId="t1"
+        canRaiseLimits={false}
+        scopeLabel={null}
+        editLabel="Team settings"
+      />,
+    );
+    await screen.findByText(/no LiteLLM team of its own/);
+    expect(editControls()).toHaveLength(1);
+  });
+
+  it("without editLabel there is no Edit control", async () => {
+    stub();
+    renderConfig();
+    await screen.findByRole("tablist");
+    expect(editControls()).toHaveLength(0);
+  });
+});
+
 describe("TeamPageContent Budgets view (Design System - Management pages, Team page views and links; D7)", () => {
   // Design System - Team page views and links: Budgets holds "Budget and
   // limits" and "Spent this budget period" stays beside the budget (LD36);

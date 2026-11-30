@@ -43,17 +43,13 @@ import { GET } from "./route";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Accept a pending invite
 // (unit INV1)" (Target: candidates are unaffiliated, signed-in, same-tenant
-// identities whose UPN, guest UPN or stored email matches the key;
-// internal-admin and internal-org-admin may also pick from the directory),
-// "API routes" (GET .../candidates: `?q=` for internal-admin and
-// internal-org-admin only; at most 10; oid, display name, UPN and email
-// only), "Permission matrix" (accept a pending invite), T-INV1, T-INV5.
+// identities whose UPN, guest UPN or stored email matches the key),
+// "API routes" (GET .../candidates: no `q` from unit TM2; at most 10; oid,
+// display name, UPN and email only), "Permission matrix" (accept a pending invite), T-INV1, T-INV5.
 // The 401 and no-store cases come from the shared route-contract suite.
 // INV2 additions cite "Placing a person by hand" (candidate rows carry `exact`
 // and `signal`), T-IV2, T-IV3 and "API routes" (the candidates row).
-// Decisions: `?q=` from a lead is ignored (the key candidates are returned);
-// from an admin or org-admin it returns the directory matches of `q` instead
-// of the key candidates; an unknown key, a key pending for another team, or a
+// Decisions: `?q=` is ignored for every role (unit TM2); an unknown key, a key pending for another team, or a
 // pending admin scope is the same 404 as an out-of-scope team.
 // INV2: the candidate signal reads the LiteLLM user list (a GET on the in-process
 // fake); the variables are set before `@/env` is first loaded.
@@ -282,7 +278,12 @@ describe("candidate set (T-INV1)", () => {
   );
 });
 
-describe("?q= directory search (internal-admin and internal-org-admin only)", () => {
+// Source: Access Control - "Accept a pending invite" (Target: superseded
+// 2026-11-27 by "Approve, a confirmation", unit TM2: the target is always a
+// server-computed candidate), "API routes" (the candidates row: no `q`), T-TM2,
+// T-R4-1. Decision: a `q` is ignored, as it already was for a lead, so every
+// role gets the key candidates and no directory person.
+describe("no ?q= directory search for any role (T-TM2, T-R4-1)", () => {
   beforeEach(async () => {
     await seedSignedIn(OTHER_OID, {
       upn: "robert@company.com",
@@ -291,43 +292,23 @@ describe("?q= directory search (internal-admin and internal-org-admin only)", ()
     });
   });
 
-  it.each(["admin", "orgAdmin"] as const)(
-    "%s with ?q= gets the unaffiliated same-tenant directory matches of q, not the key candidates",
-    async (caller) => {
-      signInAs(caller);
-      const rows = await items(await read("team-a", KEY, "?q=robert"));
-      expect(rows.map((r) => r.oid)).toEqual([OTHER_OID]);
-      // Placing a person by hand: every row carries the fields; a person who
-      // matches the key by nothing is not exact.
-      expect(rows[0]).toMatchObject({ exact: false, signal: null });
-    },
-  );
-
-  it("the directory search is capped at 10 and excludes affiliated and foreign-tenant people", async () => {
-    for (let i = 0; i < 12; i += 1) {
-      await seedSignedIn(
-        `00000000-0000-4000-8000-${String(700 + i).padStart(12, "0")}`,
-        { displayName: `Sam ${i}` },
-      );
-    }
-    await seedSignedIn("00000000-0000-4000-8000-0000000007f1", {
-      displayName: "Sam Foreign",
-      tid: FOREIGN_TENANT,
-    });
-    expect((await items(await read("team-a", KEY, "?q=sam"))).length).toBe(10);
-    const names = (await items(await read("team-a", KEY, "?q=sam"))).map(
-      (r) => r.displayName,
-    );
-    expect(names).not.toContain("Sam Foreign");
-  });
-
-  it.each(["teamAdminA", "deptAdminEng"] as const)(
+  it.each(["admin", "orgAdmin", "teamAdminA", "deptAdminEng"] as const)(
     "%s with ?q= gets the key candidates only: q is ignored and no directory person leaks",
     async (caller) => {
       signInAs(caller);
       const rows = await items(await read("team-a", KEY, "?q=robert"));
       expect(rows.map((r) => r.oid)).toEqual([JANE_OID]);
       expect(JSON.stringify(rows)).not.toContain("Robert");
+    },
+  );
+
+  it.each(["admin", "orgAdmin"] as const)(
+    "%s gets the same rows with and without ?q= (T-TM2)",
+    async (caller) => {
+      signInAs(caller);
+      const plain = await items(await read("team-a", KEY));
+      const withQ = await items(await read("team-a", KEY, "?q=sam"));
+      expect(withQ).toEqual(plain);
     },
   );
 });

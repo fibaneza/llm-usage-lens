@@ -1152,7 +1152,7 @@ commit per unit. TD1 and AU1 start only after the user's answers (Q-R4-2,
 Q-R4-1) and apply their own spec text.
 
 - [ ] **MR4** Spec for TM2, UP2 and AD1 (`docs/management-round4`)
-- [ ] **TM2** Team page: one member list, Approve, the Edit page (`feature/team-members-edit-page`)
+- [x] **TM2** Team page: one member list, Approve, the Edit page (`feature/team-members-edit-page`)
   Verify: T-TM1–T-TM7 (Access Control — *Accept a pending invite*, *Invites in the member list*; Design System — *Team page, round 4*)
 - [ ] **TD1** Delete an app team (`feature/team-delete`; after Q-R4-2)
   Verify: T-TD1–T-TD4 (Access Control — *Delete a created team*)

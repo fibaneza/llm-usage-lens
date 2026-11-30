@@ -25,8 +25,9 @@ import { TeamListTable } from "./TeamListTable";
 //   New team = <TeamCreateDialog/> (button "New team"); onCreated pushes
 //   `/dashboard/manage/team/<teamId>` with next/navigation's router.
 const push = vi.fn();
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push, refresh, replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/dashboard/manage/team",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -86,6 +87,7 @@ beforeEach(() => {
 
 afterEach(() => {
   push.mockClear();
+  refresh.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -197,7 +199,10 @@ describe("TeamListTable New team (D-TM4; Design System - New team D5, D6)", () =
     ).toBeInTheDocument();
   });
 
-  it("on created, navigates to the new team's page (agent decision 2026-11-23, TM1)", async () => {
+  // Design System - Team page, round 4: D-R4-5 / T-TM6 - TeamCreateTrigger
+  // re-reads (invalidates ["litellm","me"] and ["access"], asserted in
+  // TeamCreateTrigger.test.tsx) and calls router.refresh() before it pushes.
+  it("on created, refreshes the list and then navigates to the new team's page (agent decision 2026-11-23, TM1; D-R4-5, T-TM6)", async () => {
     const u = userEvent.setup({ pointerEventsCheck: 0 });
     renderList({ canCreateTeam: true });
     await u.click(screen.getByRole("button", { name: "New team" }));
@@ -215,6 +220,10 @@ describe("TeamListTable New team (D-TM4; Design System - New team D5, D6)", () =
       expect(push).toHaveBeenCalledWith(
         `/dashboard/manage/team/${CREATED.teamId}`,
       ),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(
+      push.mock.invocationCallOrder[0] ?? 0,
     );
   });
 });

@@ -12,12 +12,19 @@ const MOVED_HASH_TARGETS: ReadonlyMap<string, string> = new Map([
   ["users", `${LITELLM_AREA_HREF}/users`],
 ]);
 
+// Unit TM2 (Design System - "Team page, round 4"): the Pending and stale access
+// section is retired; its invites are rows of the member list.
+const RETIRED_SLUGS: ReadonlyMap<string, string> = new Map([
+  ["pending-access", "members"],
+]);
+
 export function resolveSettingsHash(
   hash: string,
   tabs: readonly SettingsTab[],
 ): string | null {
-  const slug = hash.startsWith("#") ? hash.slice(1) : hash;
-  if (slug === "") return null;
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (raw === "") return null;
+  const slug = RETIRED_SLUGS.get(raw) ?? raw;
   const moved = MOVED_HASH_TARGETS.get(slug);
   if (moved !== undefined) return moved;
   const litellm = tabs

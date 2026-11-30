@@ -22,14 +22,20 @@ import { loadGrantedRoles } from "@/lib/data/access/authorization";
 import {
   acceptPendingInvite,
   findTenantIdentity,
-  listInviteCandidates,
+  hasMemberTeam,
+  isBindableIdentity,
 } from "@/lib/data/access/pending";
+import { configuredTenant } from "@/lib/data/access/sso-binding";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Accept a pending invite
-// (unit INV1)" (Who, Target, Refusals, Write, Details), "API routes", threats
-// T-INV1 to T-INV6. Check order: permission (403 before parsing), body, self
-// accept, the pending member item, the candidate check for a lead, the
-// privileged target, then the bind on the stored version.
+// (unit INV1)" (Who, Target, Refusals, Write), D-TM2d (bindable equals
+// candidates, every role), threats T-INV1 to T-INV6. Refusal order: permission
+// 403 before the body is parsed; id, key and body 400; self accept 403; invite
+// missing 409 CONFLICT for a replay, else 404; target not bindable 404 with a
+// denied record, any role; privileged target 409 PRIVILEGED_TARGET (T-INV3); a
+// Lead's affiliated target 404 with a denied record; on write, an affiliated
+// admin target 409 ALREADY_AFFILIATED (T-INV6), an SSO-sourced one
+// MANAGED_BY_SSO.
 type AcceptContext = { params: Promise<{ id: string; key: string }> };
 
 const PRIVILEGED = [
@@ -66,17 +72,15 @@ const handler = matrixWrite(
         : notFoundResponse();
     }
 
-    // A lead's probe is judged by the candidate set first, so an unknown,
-    // foreign-tenant or non-candidate oid is indistinguishable (R2-B1).
-    if (!isMatrixWriter(actor.roles)) {
-      const candidates = await listInviteCandidates(key);
-      if (!candidates.some((c) => c.oid === body.oid)) {
-        await recordDeniedWrite(request, session.user.oid, DENIED, "NOT_FOUND");
-        return notFoundResponse();
-      }
-    }
+    // Bindable == candidates for every role (D-TM2d, T-TM2, T-R4-1): the
+    // shared predicate judges first, so an unknown, foreign-tenant,
+    // non-person or non-matching oid is indistinguishable (R2-B1).
+    const tenant = configuredTenant();
     const identity = await findTenantIdentity(body.oid);
-    if (!identity) return notFoundResponse();
+    if (!tenant || !identity || !isBindableIdentity(identity, key, tenant)) {
+      await recordDeniedWrite(request, session.user.oid, DENIED, "NOT_FOUND");
+      return notFoundResponse();
+    }
 
     const held = new Set<string>([
       ...(resolveGlobalRoles(identity.lastSeenRoles, appEnv()) ?? []),
@@ -96,13 +100,21 @@ const handler = matrixWrite(
       );
     }
 
+    // A lead's target must be unaffiliated (candidate rule, learns nothing of
+    // membership); an administrator's affiliated target answers 409
+    // ALREADY_AFFILIATED from the write (T-INV6).
+    if (!isMatrixWriter(actor.roles) && (await hasMemberTeam(body.oid))) {
+      await recordDeniedWrite(request, session.user.oid, DENIED, "NOT_FOUND");
+      return notFoundResponse();
+    }
+
     const result = await acceptPendingInvite(
       {
         emailOrUpn: key,
         teamId,
         version: invite.version,
         oid: body.oid,
-        reason: body.reason,
+        ...(body.reason ? { reason: body.reason } : {}),
       },
       auditContext(session),
     );

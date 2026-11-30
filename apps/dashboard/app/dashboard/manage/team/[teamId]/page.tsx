@@ -9,13 +9,13 @@ import { TeamSummarySection } from "@/components/manage/TeamSummarySection";
 import { globalRolesOf, resolveScope } from "@/lib/auth/policy";
 import { resolveUrlRange } from "@/lib/date-range";
 import { INTERNAL_ADMIN_ROLE } from "@/lib/auth/roles";
+import type { AccessSectionSlug } from "@/lib/settings-tabs";
 import { loadSettingsAccessViewer } from "@/lib/auth/settings-access";
 import { isMatrixWriter } from "@/lib/auth/write-policy";
 import { authorizationFor } from "@/lib/litellm/route-guard";
 import { managementAccessFor } from "@/lib/manage-access";
 import { findTeamInScope } from "@/lib/manage/team-scope";
 import { scopeLabelFor } from "@/lib/scope-labels";
-import { isSectionVisible, type AccessSectionSlug } from "@/lib/settings-tabs";
 
 import {
   stepUpWithCredentials,
@@ -23,14 +23,9 @@ import {
   stepUpWithEntra,
 } from "../../../settings/step-up-actions";
 
-// The team-level access surface of a lead now that Settings is closed to it
-// (Design System - Management pages, Team; slice B2, B2-4).
-const ACCESS_SECTIONS: readonly AccessSectionSlug[] = [
-  "members",
-  "team-admins",
-  "pending-access",
-  "visibility",
-];
+// The Team page keeps the member list; the other access sections are on the
+// Edit page (Design System - Team page, round 4).
+const MEMBER_LIST: readonly AccessSectionSlug[] = ["members"];
 
 // Server-side gate (Access Control - Enforcement item 2, TM1 sentence): an
 // unknown team and a team outside the caller's scope are the same not-found
@@ -59,18 +54,22 @@ export default async function TeamDetailPage({
   const entry = await findTeamInScope(teamId, access.global, scope);
   if (!entry) notFound();
 
-  const canEdit = isMatrixWriter(roles);
-
+  // Design System - Team page, round 4 (T-TM5): the one button; a caller who
+  // may write something on the Edit page gets "Edit team", a read-only caller
+  // "Team settings". Every write is still decided by its route.
   const viewer = await loadSettingsAccessViewer(session);
   const capabilities = viewer ? accessCapabilities(viewer) : null;
-  const hasAccessSections =
-    viewer !== undefined &&
-    capabilities !== null &&
-    ACCESS_SECTIONS.some((slug) => isSectionVisible(slug, capabilities));
+  const mayEdit =
+    isMatrixWriter(roles) ||
+    (capabilities !== null &&
+      (capabilities.members ||
+        capabilities.teamAdmins ||
+        capabilities.visibility));
 
   return (
     <TeamPageContent
       teamId={teamId}
+      editLabel={mayEdit ? "Edit team" : "Team settings"}
       canRaiseLimits={roles.includes(INTERNAL_ADMIN_ROLE)}
       scopeLabel={access.global ? null : scopeLabelFor(scope)}
       summary={
@@ -79,12 +78,11 @@ export default async function TeamDetailPage({
             entry={entry}
             global={access.global}
             range={resolveUrlRange(dateFrom, dateTo)}
-            canEdit={canEdit}
           />
         </SectionBoundary>
       }
       access={
-        hasAccessSections ? (
+        viewer !== undefined ? (
           <AccessSections
             viewer={viewer}
             stepUp={{
@@ -92,9 +90,9 @@ export default async function TeamDetailPage({
               credentials: stepUpWithCredentials,
               devLogin: stepUpWithDevLogin,
             }}
-            sections={ACCESS_SECTIONS}
+            sections={MEMBER_LIST}
+            membersPart="list"
             teamId={teamId}
-            departmentId={entry.departmentId}
           />
         ) : undefined
       }

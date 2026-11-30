@@ -80,6 +80,12 @@ export function accessErrorResponse(code: AccessErrorCode): Response {
         "ALREADY_AFFILIATED",
         "The user is already affiliated with a team",
       );
+    case "ALREADY_INVITED":
+      return jsonError(
+        409,
+        "ALREADY_INVITED",
+        "This person already has a pending invite",
+      );
     case "CONFLICT":
       return jsonError(409, "CONFLICT", "The resource changed or conflicts");
     default: {

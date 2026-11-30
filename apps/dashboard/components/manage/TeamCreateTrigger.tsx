@@ -14,9 +14,9 @@ export function TeamCreateTrigger() {
     <TeamCreateDialog
       onCreated={(created) => {
         void queryClient.invalidateQueries({ queryKey: ["litellm", "me"] });
-        void queryClient.invalidateQueries({
-          queryKey: ["access", "org-units"],
-        });
+        void queryClient.invalidateQueries({ queryKey: ["access"] });
+        // D-R4-5, T-TM6: the list re-reads before the new team's page opens.
+        router.refresh();
         router.push(
           `/dashboard/manage/team/${encodeURIComponent(created.teamId)}`,
         );

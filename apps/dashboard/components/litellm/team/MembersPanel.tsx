@@ -358,8 +358,8 @@ function PlaceAction({
     return (
       <>
         <ActionButton
-          label={`Approve and add ${email}`}
-          text="Approve and add"
+          label={`Approve ${email}`}
+          text="Approve"
           disabled={pending}
           onClick={() => setApproving(true)}
         />
@@ -368,7 +368,6 @@ function PlaceAction({
             teamId={teamId}
             teamName={teamName}
             inviteKey={email}
-            canSearch={false}
             onClose={() => setApproving(false)}
             onAccepted={() => {
               setApproving(false);

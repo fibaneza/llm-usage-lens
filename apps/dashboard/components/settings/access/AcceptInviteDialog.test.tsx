@@ -8,30 +8,26 @@ import { renderWithProviders } from "@/test/support/render-providers";
 import { AcceptInviteDialog } from "./AcceptInviteDialog";
 
 // Sources: Access Control - "Accept a pending invite" (INV1: server-computed
-// candidates, the key shown against UPN and email with the mismatch marked,
-// required reason 1-280, refusals), "API routes" rows .../candidates (GET,
-// `?q=` for internal-admin and internal-org-admin only, at most 10 rows: oid,
-// displayName, upn, email) and .../accept (POST { oid, reason }); threats
-// T-INV1, T-INV3, T-INV4, T-INV6; Design System - Management improvements,
-// "Accept a pending invite" (AlertDialog names the person and the team; no
-// candidate -> say so, nothing to type); Rule 60.24a.
+// candidates, never typed; the key shown against UPN and email with the
+// mismatch marked; refusals) as amended by unit TM2, 2026-11-27 ("Approve, a
+// confirmation": one candidate -> "Approve <name> (<email>)? They join <team>
+// now."; none -> "This person has not signed in yet. They join at their first
+// SSO sign-in." and no Approve button; several -> a choice among the
+// candidates; `reason` optional and not asked; no directory search), the API
+// routes row .../candidates (no `q`), "Placing a person by hand" (INV2:
+// preselect only when exactly one candidate is exact, T-IV2); tests T-TM2,
+// T-TM3, T-R4-1; threats T-INV1, T-INV3, T-INV4, T-INV6; Rule 60.24a.
 //
 // Module under test: `components/settings/access/AcceptInviteDialog.tsx`
 //   <AcceptInviteDialog
 //     teamId="team-pay" teamName="Payments" inviteKey="jane@example.com"
-//     canSearch={boolean}            // admin / org-admin only
 //     onClose={() => void}
 //     onAccepted={(oid: string) => void} />
-// Opens as role "dialog" and loads GET /api/teams/<teamId>/members/pending/
-// <encodeURIComponent(inviteKey)>/candidates; the response is
-// { data: { items: Candidate[] } } (page shape of every access list).
-// Candidates are radios named by displayName; a textbox "Reason"; button
-// "Confirm" opens an alertdialog whose action is "Add to team".
-// INV2 (Access Control - "Placing a person by hand"): each candidate row also
-// carries `exact` (boolean) and `signal` ("upn" | "guest-upn" | "email" |
-// "litellm-link"); the dialog preselects a candidate only when exactly one is
-// exact, never an email-only one (T-IV2), the reason stays required, and the
-// dialog is titled "Approve and add <key>" (it replaces "Accept invite").
+// (TM2: the `canSearch` prop is gone.) Opens as role "dialog" and loads GET
+// /api/teams/<teamId>/members/pending/<encodeURIComponent(inviteKey)>/candidates
+// with no query string; the response is { data: { items: Candidate[] } }.
+// The one write is POST .../accept with { oid } (no reason), from the button
+// "Approve".
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -57,9 +53,17 @@ const exact = {
   exact: true,
   signal: "upn",
 };
+const emailOnly = {
+  oid: "oid-mail",
+  displayName: "Mail Only",
+  upn: "mo@corp.example.com",
+  email: KEY,
+  exact: false,
+  signal: "email",
+};
 const list = (...items: unknown[]) => ({ items });
 
-function setup(routes: Record<string, unknown>, { canSearch = false } = {}) {
+function setup(routes: Record<string, unknown>) {
   const api = stubAccessApi(routes);
   const onClose = vi.fn();
   const onAccepted = vi.fn();
@@ -68,7 +72,6 @@ function setup(routes: Record<string, unknown>, { canSearch = false } = {}) {
       teamId="team-pay"
       teamName="Payments"
       inviteKey={KEY}
-      canSearch={canSearch}
       onClose={onClose}
       onAccepted={onAccepted}
     />,
@@ -76,24 +79,59 @@ function setup(routes: Record<string, unknown>, { canSearch = false } = {}) {
   return { api, onClose, onAccepted };
 }
 
-async function fillAndConfirm(
-  user: ReturnType<typeof userEvent.setup>,
-  who = /Jane Doe/,
-  reason = "Same person, guest UPN",
-) {
+const approveButton = (dialog: HTMLElement) =>
+  within(dialog).getByRole("button", { name: "Approve" });
+
+async function approveOne(user: ReturnType<typeof userEvent.setup>) {
   const dialog = await screen.findByRole("dialog");
-  await user.click(await within(dialog).findByRole("radio", { name: who }));
-  await user.type(within(dialog).getByLabelText(/reason/i), reason);
-  await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+  await within(dialog).findByText(/They join Payments now/);
+  await user.click(approveButton(dialog));
 }
 
-describe("AcceptInviteDialog", () => {
-  it("lists the candidates with name, UPN and email (T-INV1: server-computed only)", async () => {
-    setup({ [CANDIDATES]: list(guest, exact) });
-    const jane = await screen.findByRole("radio", { name: /Jane Doe/ });
+// T-TM3: one candidate confirms, none explains, several offers the choice.
+describe("AcceptInviteDialog states (T-TM3)", () => {
+  it("one candidate: 'Approve <name> (<email>)? They join <team> now.' and the button Approve, no radio", async () => {
+    setup({ [CANDIDATES]: list(guest) });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/They join Payments now/);
+    expect(dialog).toHaveTextContent(
+      "Approve Jane Doe (jane@example.com)? They join Payments now.",
+    );
+    expect(approveButton(dialog)).toBeEnabled();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("no candidate: says the person has not signed in yet, offers Close only and no Approve", async () => {
+    setup({ [CANDIDATES]: list() });
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText(
+        "This person has not signed in yet. They join at their first SSO sign-in.",
+      ),
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByRole("button", { name: /approve/i }),
+    ).not.toBeInTheDocument();
+    const buttons = within(dialog).getAllByRole("button");
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) expect(b).toHaveAccessibleName(/^close$/i);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("several candidates: a radio choice listing name, UPN and email; Approve is off until one is chosen", async () => {
+    const user = userEvent.setup();
+    setup({ [CANDIDATES]: list(guest, emailOnly) });
+    const dialog = await screen.findByRole("dialog");
+    const jane = await within(dialog).findByRole("radio", { name: /Jane Doe/ });
     expect(jane.closest("label, li, div")).toHaveTextContent(guest.upn);
     expect(jane.closest("label, li, div")).toHaveTextContent(guest.email);
-    expect(screen.getByRole("radio", { name: /Jane Other/ })).toBeVisible();
+    expect(
+      within(dialog).getByRole("radio", { name: /Mail Only/ }),
+    ).toBeVisible();
+    expect(approveButton(dialog)).toBeDisabled();
+    await user.click(jane);
+    expect(approveButton(dialog)).toBeEnabled();
   });
 
   it("marks where the UPN or email differs from the invite key, and only there", async () => {
@@ -117,107 +155,81 @@ describe("AcceptInviteDialog", () => {
     expect(rowOf(/Xavier/)).toHaveTextContent(/email differs/i);
   });
 
-  it("offers no search box to a lead (D37: no free search over people)", async () => {
-    setup({ [CANDIDATES]: list(guest) }, { canSearch: false });
-    await screen.findByRole("radio", { name: /Jane Doe/ });
+  // T-TM3, spec "Accept a pending invite": no directory search, no reason.
+  it.each([
+    ["one candidate", [guest], /They join Payments now/],
+    ["several candidates", [guest, exact], /Jane Other/],
+    ["no candidate", [], /has not signed in yet/],
+  ])(
+    "%s: no search box, no reason field, and the candidates read carries no query",
+    async (_name, candidates, settled) => {
+      const { api } = setup({ [CANDIDATES]: list(...candidates) });
+      await screen.findByText(settled);
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/reason/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /search/i }),
+      ).not.toBeInTheDocument();
+      expect(api.to(CANDIDATES).length).toBeGreaterThan(0);
+      for (const call of api.to(CANDIDATES)) expect(call.search).toBe("");
+    },
+  );
+
+  it("is titled with the invite key and the word Approve, never 'Approve and add' or 'Accept invite' (T-TM3 label)", async () => {
+    setup({ [CANDIDATES]: list(guest) });
+    const dialog = await screen.findByRole("dialog", { name: /approve/i });
+    expect(dialog).toHaveTextContent(KEY);
+    expect(screen.queryByText(/approve and add/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/accept invite/i)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("textbox", { name: /search/i }),
+      screen.queryByRole("button", { name: /approve and add|add to team/i }),
     ).not.toBeInTheDocument();
   });
 
-  it("offers a search box to an admin and passes ?q= to the candidates read", async () => {
-    const user = userEvent.setup();
-    const { api } = setup(
-      {
-        [CANDIDATES]: (call: { search: string }) =>
-          ok(
-            call.search.includes("q=carol")
-              ? list({
-                  oid: "oid-carol",
-                  displayName: "Carol Chen",
-                  upn: "carol@corp.example.com",
-                  email: "carol@example.com",
-                  exact: false,
-                  signal: "email",
-                })
-              : list(guest),
-          ),
-      },
-      { canSearch: true },
-    );
-    await screen.findByRole("radio", { name: /Jane Doe/ });
-    await user.type(screen.getByRole("textbox", { name: /search/i }), "carol");
-    await user.click(screen.getByRole("button", { name: "Search" }));
+  it("a candidates read that fails shows an inline alert and no Approve button", async () => {
+    setup({ [CANDIDATES]: () => fail(404, "NOT_FOUND") });
+    const message = await screen.findByRole("alert");
+    expect(message).toHaveTextContent(/no longer exists/i);
     expect(
-      await screen.findByRole("radio", { name: /Carol Chen/ }),
-    ).toBeVisible();
-    expect(api.to(CANDIDATES).some((c) => c.search.includes("q=carol"))).toBe(
-      true,
-    );
+      screen.queryByRole("button", { name: "Approve" }),
+    ).not.toBeInTheDocument();
   });
+});
 
-  it("with no candidate it says so and offers nothing to type", async () => {
-    setup({ [CANDIDATES]: list() });
-    expect(await screen.findByText(/no candidate/i)).toBeVisible();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
-  });
-
-  it("with no candidate and a searching admin, the search box stays (admins may pick from the directory)", async () => {
-    setup({ [CANDIDATES]: list() }, { canSearch: true });
-    expect(await screen.findByText(/no candidate/i)).toBeVisible();
-    expect(screen.getByRole("textbox", { name: /search/i })).toBeVisible();
-  });
-
-  it("Confirm needs a chosen candidate and a reason of 1-280 characters", async () => {
-    const user = userEvent.setup();
-    setup({ [CANDIDATES]: list(guest) });
-    const confirm = () => screen.getByRole("button", { name: "Confirm" });
-    await user.click(await screen.findByRole("radio", { name: /Jane Doe/ }));
-    expect(confirm()).toBeDisabled();
-    const reason = screen.getByLabelText(/reason/i);
-    await user.type(reason, "ok");
-    expect(confirm()).toBeEnabled();
-    await user.clear(reason);
-    await user.click(reason);
-    await user.paste("x".repeat(281));
-    expect(confirm()).toBeDisabled();
-    await user.clear(reason);
-    await user.paste("x".repeat(280));
-    expect(confirm()).toBeEnabled();
-  });
-
-  it("Confirm opens an AlertDialog naming the person and the team; nothing is sent before it", async () => {
-    const user = userEvent.setup();
-    const { api } = setup({ [CANDIDATES]: list(guest) });
-    await fillAndConfirm(user);
-    const alert = await screen.findByRole("alertdialog");
-    expect(alert).toHaveTextContent("Jane Doe");
-    expect(alert).toHaveTextContent("Payments");
-    expect(api.writes()).toEqual([]);
-    await user.click(within(alert).getByRole("button", { name: /cancel/i }));
-    expect(api.writes()).toEqual([]);
-  });
-
-  it("the confirmed accept posts exactly { oid, reason } and reports the oid", async () => {
+// T-TM2 (client side): the body is { oid } only; the one write is the
+// button Approve; refusals stay inline and change nothing.
+describe("AcceptInviteDialog approve (T-TM2, T-R4-1)", () => {
+  it("Approve with one candidate posts exactly { oid } (no reason), once, and reports the oid", async () => {
     const user = userEvent.setup();
     const { api, onAccepted } = setup({
       [CANDIDATES]: list(guest),
       [ACCEPT]: () => ok({ oid: "oid-jane", teamId: "team-pay" }),
     });
-    await fillAndConfirm(user);
-    await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: "Add to team",
-      }),
-    );
+    await approveOne(user);
     await waitFor(() => expect(onAccepted).toHaveBeenCalledWith("oid-jane"));
     expect(api.writes()).toHaveLength(1);
-    expect(api.writes()[0]?.body).toEqual({
-      oid: "oid-jane",
-      reason: "Same person, guest UPN",
+    expect(api.writes()[0]?.body).toEqual({ oid: "oid-jane" });
+  });
+
+  it("nothing is sent before Approve is clicked", async () => {
+    const { api } = setup({ [CANDIDATES]: list(guest) });
+    await screen.findByText(/They join Payments now/);
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("Approve with several candidates posts the chosen oid only", async () => {
+    const user = userEvent.setup();
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: list(guest, emailOnly),
+      [ACCEPT]: () => ok({ oid: "oid-mail", teamId: "team-pay" }),
     });
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      await within(dialog).findByRole("radio", { name: /Mail Only/ }),
+    );
+    await user.click(approveButton(dialog));
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledWith("oid-mail"));
+    expect(api.writes()[0]?.body).toEqual({ oid: "oid-mail" });
   });
 
   // T-INV3, T-INV4, T-INV6 and the matrix: 409 refusals stay inline, no change.
@@ -234,34 +246,25 @@ describe("AcceptInviteDialog", () => {
         [CANDIDATES]: list(guest),
         [ACCEPT]: () => fail(409, code),
       });
-      await fillAndConfirm(user);
-      await user.click(
-        within(await screen.findByRole("alertdialog")).getByRole("button", {
-          name: "Add to team",
-        }),
-      );
+      await approveOne(user);
       const message = await screen.findByRole("alert");
       expect(message).toHaveTextContent(pattern);
       expect(message).not.toHaveTextContent(code);
       expect(message).not.toHaveTextContent("server text");
       expect(onAccepted).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeVisible();
     },
   );
 
-  // Q-W1 / T-INV5: a 404 (key gone, out of scope, or not a candidate) reads as
-  // "no longer exists" through accessErrorMessage, never the server text.
+  // Q-W1 / T-INV5 / T-TM2: a 404 (key gone, out of scope, or a target that is
+  // not a candidate) reads as "no longer exists", never the server text.
   it("a 404 NOT_FOUND shows the no-longer-exists message inline and changes nothing", async () => {
     const user = userEvent.setup();
     const { onAccepted } = setup({
       [CANDIDATES]: list(guest),
       [ACCEPT]: () => fail(404, "NOT_FOUND"),
     });
-    await fillAndConfirm(user);
-    await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: "Add to team",
-      }),
-    );
+    await approveOne(user);
     const message = await screen.findByRole("alert");
     expect(message).toHaveTextContent(/no longer exists/i);
     expect(message).not.toHaveTextContent("NOT_FOUND");
@@ -270,10 +273,10 @@ describe("AcceptInviteDialog", () => {
 });
 
 // INV2: Access Control - "Placing a person by hand" (preselect only when
-// exactly one candidate is exact: a UPN match or the LiteLLM link; the reason
-// stays required) and T-IV2 (an unverified LiteLLM email selects no one: the
-// email alone is shown, never selected).
-describe("AcceptInviteDialog preselection (INV2, T-IV2)", () => {
+// exactly one candidate is exact: a UPN match or the LiteLLM link) and T-IV2
+// (an email-only candidate is shown, never selected). With one candidate the
+// dialog confirms that person (T-TM3), so preselection concerns several.
+describe("AcceptInviteDialog preselection among several (INV2, T-IV2)", () => {
   const linked = {
     oid: "oid-linked",
     displayName: "Linked Person",
@@ -282,24 +285,13 @@ describe("AcceptInviteDialog preselection (INV2, T-IV2)", () => {
     exact: true,
     signal: "litellm-link",
   };
-  const emailOnly = {
-    oid: "oid-mail",
-    displayName: "Mail Only",
-    upn: "mo@corp.example.com",
-    email: KEY,
-    exact: false,
-    signal: "email",
-  };
 
-  it("preselects the one exact candidate, and the reason is still required before Confirm", async () => {
-    const user = userEvent.setup();
+  it("preselects the one exact candidate, so Approve is enabled at once", async () => {
     setup({ [CANDIDATES]: list(guest, exact) });
     const radio = await screen.findByRole("radio", { name: /Jane Other/ });
     expect(radio).toBeChecked();
     expect(screen.getByRole("radio", { name: /Jane Doe/ })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
-    await user.type(screen.getByLabelText(/reason/i), "Checked with the lead");
-    expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
   });
 
   it("preselects the identity linked to the LiteLLM user (signal litellm-link)", async () => {
@@ -310,11 +302,13 @@ describe("AcceptInviteDialog preselection (INV2, T-IV2)", () => {
     expect(screen.getByRole("radio", { name: /Mail Only/ })).not.toBeChecked();
   });
 
-  it("never preselects an email-only candidate, even when it is the only one (T-IV2)", async () => {
-    setup({ [CANDIDATES]: list(emailOnly) });
+  it("never preselects an email-only candidate among several (T-IV2); Approve stays off", async () => {
+    setup({ [CANDIDATES]: list(emailOnly, guest) });
+    await screen.findByRole("radio", { name: /Mail Only/ });
     expect(
-      await screen.findByRole("radio", { name: /Mail Only/ }),
-    ).not.toBeChecked();
+      screen.getAllByRole("radio").some((r) => r.matches(":checked")),
+    ).toBe(false);
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
   });
 
   it("preselects no one when two candidates are exact", async () => {
@@ -332,26 +326,8 @@ describe("AcceptInviteDialog preselection (INV2, T-IV2)", () => {
       [ACCEPT]: () => ok({ oid: "oid-other", teamId: "team-pay" }),
     });
     await screen.findByRole("radio", { name: /Jane Other/ });
-    await user.type(screen.getByLabelText(/reason/i), "Exact UPN");
-    await user.click(screen.getByRole("button", { name: "Confirm" }));
-    await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: "Add to team",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
-    expect(api.writes()[0]?.body).toEqual({
-      oid: "oid-other",
-      reason: "Exact UPN",
-    });
-  });
-
-  it("is titled 'Approve and add <key>' and shows no 'Accept invite' (INV2 label)", async () => {
-    setup({ [CANDIDATES]: list(guest) });
-    const dialog = await screen.findByRole("dialog", {
-      name: /approve and add/i,
-    });
-    expect(dialog).toHaveTextContent(KEY);
-    expect(screen.queryByText(/accept invite/i)).not.toBeInTheDocument();
+    expect(api.writes()[0]?.body).toEqual({ oid: "oid-other" });
   });
 });

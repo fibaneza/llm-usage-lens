@@ -33,6 +33,11 @@ import { expectFieldHelp } from "@/test/support/team-field-help";
 import { AccessSections } from "./AccessSections";
 import type { AccessViewer, StepUpActions } from "./types";
 
+// The member and admin lists refresh the page after a write (T-TM6).
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
+
 // Source: docs/specs/2026-11-10-access-control.md - "Permission matrix",
 // "API routes (additions)" (reads: internal-admin and internal-auditor on the
 // admin-only sections); design-system "Settings Page" ("Sections a caller
@@ -66,7 +71,6 @@ const HEADINGS = {
   members: "Members",
   "team-admins": "Team admins",
   visibility: "Visibility",
-  "pending-access": "Pending and stale access",
   "group-mappings": "Group mappings",
   "role-grants": "Role grants",
   "identity-links": "Identity links",
@@ -77,12 +81,7 @@ const HEADINGS = {
 } as const;
 type Slug = keyof typeof HEADINGS;
 const ALL = Object.keys(HEADINGS) as Slug[];
-const MATRIX: Slug[] = [
-  "members",
-  "team-admins",
-  "visibility",
-  "pending-access",
-];
+const MATRIX: Slug[] = ["members", "team-admins", "visibility"];
 const CONFIG: Slug[] = ALL.filter((s) => !MATRIX.includes(s));
 
 function baseRoutes(): RouteTable {
@@ -152,13 +151,10 @@ describe("AccessSections - role gating", () => {
   it.each([
     ["internal-admin", ADMIN, ALL],
     ["internal-org-admin", ORG_ADMIN, MATRIX],
-    // D34 reversed (user, 2026-11-15): the auditor also reads the pending and
-    // stale lists.
-    [
-      "internal-auditor",
-      AUDITOR,
-      [...CONFIG.filter((s) => s !== "members"), "pending-access"],
-    ],
+    // D-TM2e (Access Control - "The auditor keeps its read of invites"): no
+    // separate pending section, but the auditor reads the Members list
+    // (members and invites), plus the configuration sections.
+    ["internal-auditor", AUDITOR, [...CONFIG, "members"]],
     ["a team-scope admin", TEAM_ADMIN, MATRIX],
     ["a department-scope admin", DEPT_ADMIN, MATRIX],
     ["a plain viewer", PLAIN_VIEWER, []],
@@ -182,13 +178,32 @@ describe("AccessSections - role gating", () => {
     },
   );
 
+  // Design System - Team page, round 4 (unit TM2): "The separate 'Pending
+  // invitations' section is retired wherever it was mounted".
+  it("mounts no pending section for any role: no 'Pending and stale access' heading, no 'Pending invitations' or 'Stale access' list", async () => {
+    stubAccessApi(baseRoutes());
+    renderSections(ADMIN);
+    await screen.findByRole("heading", { level: 2, name: "Members" });
+    expect(
+      screen.queryByRole("heading", { name: /pending and stale access/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /pending invitations/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /^stale access$/i }),
+    ).not.toBeInTheDocument();
+    expect(document.getElementById("pending-access")).toBeNull();
+  });
+
   it("does not fetch data for a section the viewer cannot see", async () => {
     const api = stubAccessApi(baseRoutes());
     renderSections(AUDITOR);
     await screen.findByRole("heading", { level: 2, name: "Audit log" });
-    expect(api.calls.filter((c) => c.path.startsWith("/api/teams/"))).toEqual(
-      [],
-    );
+    // D-TM2e: the auditor reads members, never admins or visibility.
+    expect(
+      api.calls.filter((c) => /\/(admins|visibility)$/.test(c.path)),
+    ).toEqual([]);
   });
 
   it("anchors each section by its slug, including #role-grants for the step-up redirect", async () => {
@@ -318,7 +333,6 @@ describe("AccessSections - one failure never breaks the others (Rule 40.4)", () 
       "GET /api/teams/team-pay/visibility",
       /couldn't load .*visibility/i,
     ],
-    ["pending-access", "GET /api/access/pending", /couldn't load .*pending/i],
     [
       "group-mappings",
       "GET /api/group-mappings",
@@ -477,16 +491,11 @@ describe("AccessSections - sections prop (unit D)", () => {
 
 // Unit TM1, D-TM2 (Design System - Management pages, Team, "List, then the team"): AccessSections
 // takes an optional `teamId` and passes it to Members, Team admins, Visibility
-// and Pending access, so none of them shows a team or scope dropdown. Without
+// so none of them shows a team or scope dropdown. Without
 // it the sections keep their dropdowns (Settings -> Access). Prop contract:
 // `<AccessSections viewer stepUp teamId="team-risk" sections=[...] />`.
 describe("AccessSections with a teamId prop (TM1 D-TM2)", () => {
-  const teamSections = [
-    "members",
-    "team-admins",
-    "visibility",
-    "pending-access",
-  ] as const;
+  const teamSections = ["members", "team-admins", "visibility"] as const;
   const riskRoutes = (): RouteTable => ({
     ...baseRoutes(),
     "GET /api/teams/team-risk/members": page([
@@ -502,7 +511,7 @@ describe("AccessSections with a teamId prop (TM1 D-TM2)", () => {
     },
   });
 
-  it("renders no Team or Scope dropdown in the four team sections and reads the route's team", async () => {
+  it("renders no Team or Scope dropdown in the three team sections and reads the route's team", async () => {
     const api = stubAccessApi(riskRoutes());
     renderWithProviders(
       <AccessSections
@@ -525,10 +534,10 @@ describe("AccessSections with a teamId prop (TM1 D-TM2)", () => {
     expect(api.to("GET /api/teams/team-pay/visibility")).toEqual([]);
   });
 
-  // Design System - "List, then the team", Pending and stale access: GET
-  // /api/access/pending and /stale take an optional teamId query and the
-  // filter runs on the server; AccessSections only passes the route's team.
-  it("passes the team to Pending access: both lists are requested with ?teamId=<route team>", async () => {
+  // T-TM1: the team's invites are rows of the member list; AccessSections
+  // passes the route's team, and the filter runs on the server (the real
+  // pending route keeps member invitations of ?teamId= only).
+  it("the member list on the team page lists that team's invites and reads them with ?teamId=<route team>", async () => {
     const rows = [
       {
         kind: "affiliation",
@@ -547,37 +556,34 @@ describe("AccessSections with a teamId prop (TM1 D-TM2)", () => {
         version: 1,
       },
     ];
-    const serverFiltered = (call: { search: string }) => {
-      const id = new URLSearchParams(call.search).get("teamId");
-      return ok(
-        page(
-          id === null
-            ? rows
-            : rows.filter((r) => r.kind === "affiliation" && r.teamId === id),
-        ),
-      );
-    };
     const api = stubAccessApi({
       ...riskRoutes(),
-      "GET /api/access/pending": serverFiltered,
-      "GET /api/access/stale": serverFiltered,
+      "GET /api/access/pending": (call: { search: string }) => {
+        const id = new URLSearchParams(call.search).get("teamId");
+        return ok(
+          page(
+            id === null
+              ? rows
+              : rows.filter((r) => r.kind === "affiliation" && r.teamId === id),
+          ),
+        );
+      },
     });
     renderWithProviders(
       <AccessSections
         viewer={ADMIN}
         stepUp={stepUp}
         teamId="team-risk"
-        sections={["pending-access"]}
+        sections={["members"]}
       />,
     );
-    await screen.findByRole("row", { name: /risk\.hire@/ });
+    const row = await screen.findByRole("row", { name: /risk\.hire@/ });
+    expect(row).toHaveTextContent("Invited — not a member yet");
     expect(screen.queryByRole("row", { name: /pay\.hire@/ })).toBeNull();
-    for (const key of ["GET /api/access/pending", "GET /api/access/stale"]) {
-      const searches = api.to(key).map((c) => c.search);
-      expect(searches.length).toBeGreaterThan(0);
-      for (const q of searches) {
-        expect(new URLSearchParams(q).get("teamId")).toBe("team-risk");
-      }
+    const searches = api.to("GET /api/access/pending").map((c) => c.search);
+    expect(searches.length).toBeGreaterThan(0);
+    for (const q of searches) {
+      expect(new URLSearchParams(q).get("teamId")).toBe("team-risk");
     }
   });
 

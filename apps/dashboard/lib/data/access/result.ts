@@ -5,6 +5,7 @@ export type AccessErrorCode =
   | "CONFLICT"
   | "MANAGED_BY_SSO"
   | "ALREADY_AFFILIATED"
+  | "ALREADY_INVITED"
   | "NOT_FOUND"
   | "BAD_CURSOR";
 

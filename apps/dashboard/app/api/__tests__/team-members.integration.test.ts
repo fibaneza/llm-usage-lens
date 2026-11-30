@@ -39,7 +39,16 @@ import {
   signInAs,
   type CallerName,
 } from "@/test/support/matrix-route-support";
-import { clearTable, ensureTestTable } from "@/test/support/test-support";
+import {
+  clearTable,
+  ensureTestTable,
+  putRaw,
+} from "@/test/support/test-support";
+import { loadManager } from "@/lib/api/matrix-route";
+import {
+  FOREIGN_TENANT,
+  seedSignedIn,
+} from "@/test/support/invite-accept-support";
 
 import { DELETE } from "../teams/[id]/members/[oid]/route";
 import { GET, POST } from "../teams/[id]/members/route";
@@ -71,6 +80,28 @@ vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("next/cache", async () => {
   const mod = await import("@/test/fakes/next-cache-fake");
   return mod.passThroughNextCache;
+});
+
+// D-TM2a / B4: the configured Entra tenant is the one the seeded identities
+// (matrix-route-support seedIdentity) belong to; a foreign-tenant identity is
+// seeded explicitly. B3: loadManager delegates to the real one and a test makes
+// it answer null once.
+const SEEDED_TENANT = "00000000-0000-4000-8000-0000000000ff";
+let tenantConfigured = true;
+vi.mock("@/env", async (orig) => {
+  const env = { ...(await orig<typeof import("@/env")>()).env };
+  Object.defineProperty(env, "AUTH_MICROSOFT_ENTRA_ID_ISSUER", {
+    get: () =>
+      tenantConfigured
+        ? "https://login.microsoftonline.com/00000000-0000-4000-8000-0000000000ff/v2.0"
+        : undefined,
+    enumerable: true,
+  });
+  return { env };
+});
+vi.mock("@/lib/api/matrix-route", async (orig) => {
+  const real = await orig<typeof import("@/lib/api/matrix-route")>();
+  return { ...real, loadManager: vi.fn(real.loadManager) };
 });
 
 const LIST = "/api/teams/[id]/members";
@@ -567,16 +598,21 @@ describe("POST /api/teams/[id]/members", () => {
       expect(members.items.map((m) => m.oid).join()).not.toContain("jane");
     });
 
-    it("409 ALREADY_AFFILIATED when the address already has a pending member item", async () => {
+    // T-TM4 (Access Control - Invites in the member list, D-R4-3): one email
+    // holds one invite; ALREADY_AFFILIATED is kept for a member of a team.
+    it("T-TM4: 409 ALREADY_INVITED when the address already has a pending member item (any case, any team); no second item, no record", async () => {
       await expectData(
         await add("team-a", { emailOrUpn: "jane@company.com" }),
         [200, 201],
       );
+      const before = (await auditToday()).length;
       await expectError(
         await add("team-b", { emailOrUpn: "JANE@company.com" }),
         409,
-        "ALREADY_AFFILIATED",
+        "ALREADY_INVITED",
       );
+      expect(await listPendingFor(["jane@company.com"])).toHaveLength(1);
+      expect((await auditToday()).length).toBe(before);
     });
 
     it("an out-of-scope team admin gets the 404 and one denied record, and no pending item is written", async () => {
@@ -821,4 +857,289 @@ describe("POST /api/teams/[id]/members - Invite and Add to team make no LiteLLM 
       expect(fake.calls).toEqual([]);
     },
   );
+});
+
+// Source: Access Control - "Invites in the member list (unit TM2)" (409
+// ALREADY_INVITED for an email that already has a pending invite;
+// ALREADY_AFFILIATED for the email of a member of a team; both messages name
+// the other team only when the caller may see it, otherwise "another team";
+// agent decision D-R4-3), T-TM4, threat T15 (a Lead must not learn the teams
+// outside its scope). Two created app teams carry distinctive names: Guild
+// dept-eng (in the scope of deptAdminEng) and Guild dept-ops (not).
+describe("POST /api/teams/[id]/members by email - ALREADY_INVITED and ALREADY_AFFILIATED name the other team only in scope (T-TM4)", () => {
+  const seedGuild = async (departmentId: "dept-eng" | "dept-ops") =>
+    ok(
+      await createAppTeam(
+        {
+          name: `Guild ${departmentId}`,
+          departmentId,
+          departmentName: departmentId === "dept-eng" ? "Engineering" : "Ops",
+        },
+        ctxAt(undefined, `req-seed-${departmentId}`),
+      ),
+    );
+  const MESSAGE_LEAKS = ["Guild dept-ops", "dept-ops"];
+
+  it("an existing invite to a team in the caller's scope: 409 ALREADY_INVITED naming that team (internal-admin and a department lead)", async () => {
+    const eng = await seedGuild("dept-eng");
+    ok(
+      await createPendingItem(
+        {
+          kind: "affiliation",
+          emailOrUpn: "jane@company.com",
+          teamId: eng.teamId,
+        },
+        seedCtx(),
+      ),
+    );
+    for (const caller of ["admin", "deptAdminEng"] as const) {
+      signInAs(caller);
+      const res = await expectError(
+        await add("team-a", { emailOrUpn: "Jane@company.com" }),
+        409,
+        "ALREADY_INVITED",
+      );
+      expect(res.error.message).toContain("Guild dept-eng");
+    }
+  });
+
+  it("an existing invite to a team outside the caller's scope: the department lead gets ALREADY_INVITED with 'another team' and no name; internal-admin gets the name", async () => {
+    const ops = await seedGuild("dept-ops");
+    ok(
+      await createPendingItem(
+        {
+          kind: "affiliation",
+          emailOrUpn: "jane@company.com",
+          teamId: ops.teamId,
+        },
+        seedCtx(),
+      ),
+    );
+    signInAs("deptAdminEng");
+    const lead = await expectError(
+      await add("team-a", { emailOrUpn: "jane@company.com" }),
+      409,
+      "ALREADY_INVITED",
+    );
+    expect(lead.error.message).toContain("another team");
+    for (const leak of MESSAGE_LEAKS) {
+      expect(JSON.stringify(lead)).not.toContain(leak);
+    }
+    signInAs("admin");
+    const admin = await expectError(
+      await add("team-a", { emailOrUpn: "jane@company.com" }),
+      409,
+      "ALREADY_INVITED",
+    );
+    expect(admin.error.message).toContain("Guild dept-ops");
+  });
+
+  it("the email of a member of a team in scope: 409 ALREADY_AFFILIATED naming that team, no invite written", async () => {
+    const eng = await seedGuild("dept-eng");
+    await seedMember(bob.oid, eng.teamId);
+    signInAs("deptAdminEng");
+    const res = await expectError(
+      await add("team-a", { emailOrUpn: bob.email.toUpperCase() }),
+      409,
+      "ALREADY_AFFILIATED",
+    );
+    expect(res.error.message).toContain("Guild dept-eng");
+    expect(await listPendingFor([bob.email])).toEqual([]);
+    expect(await affiliationOf(bob.oid)).toMatchObject({ teamId: eng.teamId });
+  });
+
+  it("the email of a member of a team outside the caller's scope: ALREADY_AFFILIATED with 'another team' and no name for the lead; the name for internal-admin; no invite written", async () => {
+    const ops = await seedGuild("dept-ops");
+    await seedMember(bob.oid, ops.teamId);
+    signInAs("deptAdminEng");
+    const lead = await expectError(
+      await add("team-a", { emailOrUpn: bob.email }),
+      409,
+      "ALREADY_AFFILIATED",
+    );
+    expect(lead.error.message).toContain("another team");
+    for (const leak of MESSAGE_LEAKS) {
+      expect(JSON.stringify(lead)).not.toContain(leak);
+    }
+    signInAs("admin");
+    const admin = await expectError(
+      await add("team-a", { emailOrUpn: bob.email }),
+      409,
+      "ALREADY_AFFILIATED",
+    );
+    expect(admin.error.message).toContain("Guild dept-ops");
+    expect(await listPendingFor([bob.email])).toEqual([]);
+  });
+
+  // The spec says only that ALREADY_AFFILIATED "keeps its meaning: the person
+  // is a member of a team" (Invites in the member list); a member of this very
+  // team is a member of a team, as the oid add already answers.
+  it("the email of a member of this team is ALREADY_AFFILIATED, and no redundant invite is written", async () => {
+    await seedMember(alice.oid, "team-a");
+    await expectError(
+      await add("team-a", { emailOrUpn: alice.email }),
+      409,
+      "ALREADY_AFFILIATED",
+    );
+    expect(await listPendingFor([alice.email])).toEqual([]);
+  });
+
+  it("an email nobody holds still creates the invite: 201 (case d, unchanged)", async () => {
+    await expectData(
+      await add("team-a", { emailOrUpn: "fresh@company.com" }),
+      [200, 201],
+    );
+    expect(await listPendingFor(["fresh@company.com"])).toHaveLength(1);
+  });
+
+  // D-R4-3 (the message reads as the spec says), T-TM4 (the team clause: "to
+  // <team>" in scope, "another team" otherwise).
+  it("ALREADY_INVITED reads exactly 'This person already has a pending invite to <team>' in scope and '... to another team' out of scope (D-R4-3, T-TM4)", async () => {
+    const eng = await seedGuild("dept-eng");
+    const ops = await seedGuild("dept-ops");
+    ok(
+      await createPendingItem(
+        {
+          kind: "affiliation",
+          emailOrUpn: "in@company.com",
+          teamId: eng.teamId,
+        },
+        seedCtx(),
+      ),
+    );
+    ok(
+      await createPendingItem(
+        {
+          kind: "affiliation",
+          emailOrUpn: "out@company.com",
+          teamId: ops.teamId,
+        },
+        seedCtx(),
+      ),
+    );
+    signInAs("deptAdminEng");
+    const inScope = await expectError(
+      await add("team-a", { emailOrUpn: "in@company.com" }),
+      409,
+      "ALREADY_INVITED",
+    );
+    expect(inScope.error.message).toBe(
+      "This person already has a pending invite to Guild dept-eng",
+    );
+    const outScope = await expectError(
+      await add("team-a", { emailOrUpn: "out@company.com" }),
+      409,
+      "ALREADY_INVITED",
+    );
+    expect(outScope.error.message).toBe(
+      "This person already has a pending invite to another team",
+    );
+  });
+
+  // D-TM2a (add by email of a member is ALREADY_AFFILIATED), T-TM4, T-R4-1:
+  // the check must not be skipped when the manager lookup answers null; the
+  // route uses the actor matrixWrite resolved, or fails closed.
+  it.each(CAN_WRITE_TEAM_A)(
+    "%s: when the manager lookup answers null the add-by-email of a member still writes no invite and is not 201 (D-TM2a, fail closed)",
+    async (caller) => {
+      await seedMember(alice.oid, "team-c");
+      signInAs(caller);
+      vi.mocked(loadManager).mockResolvedValueOnce(null);
+      const res = await add("team-a", { emailOrUpn: alice.email });
+      expect(res.status).not.toBe(201);
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(await listPendingFor([alice.email])).toEqual([]);
+      expect(await affiliationOf(alice.oid)).toMatchObject({
+        teamId: "team-c",
+      });
+    },
+  );
+
+  // T-R4-1 (one bindable predicate: the invite's tenant, a person): an
+  // identity that could never bind to the invite must not block it.
+  it.each([
+    [
+      "an identity of another tenant",
+      async (email: string) =>
+        seedSignedIn("00000000-0000-4000-8000-0000000003f5", {
+          email,
+          upn: email,
+          tid: FOREIGN_TENANT,
+        }),
+      "00000000-0000-4000-8000-0000000003f5",
+    ],
+    [
+      "the master user (a non-person)",
+      async (email: string) =>
+        putRaw({
+          PK: "IDENT#00000000-0000-4000-8000-0000000003f6",
+          SK: "META",
+          gsi1pk: "IDENTS",
+          gsi1sk: "IDENT#00000000-0000-4000-8000-0000000003f6",
+          oid: "00000000-0000-4000-8000-0000000003f6",
+          tid: SEEDED_TENANT,
+          upn: email,
+          email,
+          displayName: "Master",
+          lastSignInAt: "2026-01-01T00:00:00.000Z",
+          lastSeenRoles: ["internal-viewer"],
+          authMethod: "master",
+          version: 1,
+        }),
+      "00000000-0000-4000-8000-0000000003f6",
+    ],
+  ] as const)(
+    "%s with the same email, a member of another team, does not make the add-by-email 409 ALREADY_AFFILIATED: the invite is created (T-R4-1, D-TM2d)",
+    async (_name, seed, oid) => {
+      const email = "shared@company.com";
+      await seed(email);
+      await seedMember(oid, "team-c");
+      signInAs("admin");
+      await expectData(await add("team-a", { emailOrUpn: email }), [201]);
+      expect(await listPendingFor([email])).toHaveLength(1);
+    },
+  );
+
+  // D-TM2a (fail toward blocking): with no tenant configured, a member of
+  // another team still blocks; a master identity alone does not (T-R4-1).
+  describe("no tenant configured", () => {
+    beforeEach(() => {
+      tenantConfigured = false;
+    });
+    afterEach(() => {
+      tenantConfigured = true;
+    });
+
+    it("a member of another team: 409 ALREADY_AFFILIATED, no invite written; a master identity with the email alone does not block (201) (D-TM2a, T-R4-1)", async () => {
+      await seedMember(alice.oid, "team-c");
+      signInAs("admin");
+      await expectError(
+        await add("team-a", { emailOrUpn: alice.email }),
+        409,
+        "ALREADY_AFFILIATED",
+      );
+      expect(await listPendingFor([alice.email])).toEqual([]);
+
+      const email = "solo-master@company.com";
+      const oid = "00000000-0000-4000-8000-0000000003f7";
+      await putRaw({
+        PK: `IDENT#${oid}`,
+        SK: "META",
+        gsi1pk: "IDENTS",
+        gsi1sk: `IDENT#${oid}`,
+        oid,
+        tid: SEEDED_TENANT,
+        upn: email,
+        email,
+        displayName: "Master",
+        lastSignInAt: "2026-01-01T00:00:00.000Z",
+        lastSeenRoles: ["internal-viewer"],
+        authMethod: "master",
+        version: 1,
+      });
+      await seedMember(oid, "team-c");
+      await expectData(await add("team-a", { emailOrUpn: email }), [201]);
+      expect(await listPendingFor([email])).toHaveLength(1);
+    });
+  });
 });

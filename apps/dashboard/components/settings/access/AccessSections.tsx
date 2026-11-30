@@ -8,7 +8,6 @@ import { accessCapabilities } from "@/components/settings/access/capabilities";
 import { GroupMappingsSection } from "@/components/settings/access/GroupMappingsSection";
 import { IdentityLinksSection } from "@/components/settings/access/IdentityLinksSection";
 import { MembersSection } from "@/components/settings/access/MembersSection";
-import { PendingAccessSection } from "@/components/settings/access/PendingAccessSection";
 import { PasswordUsersSection } from "@/components/settings/access/PasswordUsersSection";
 import { PerUserApprovalSection } from "@/components/settings/access/PerUserApprovalSection";
 import { RoleGrantsSection } from "@/components/settings/access/RoleGrantsSection";
@@ -32,6 +31,7 @@ export function AccessSections({
   sections,
   teamId,
   departmentId,
+  membersPart,
 }: {
   viewer: AccessViewer;
   stepUp: StepUpActions;
@@ -42,6 +42,8 @@ export function AccessSections({
   teamId?: string;
   // The team's department, for its Visibility panel (Q-B2).
   departmentId?: string;
+  // Unit TM2: the Team page shows the member list without the add form.
+  membersPart?: "all" | "list" | "form";
 }) {
   const capabilities = accessCapabilities(viewer);
   const visible = (slug: AccessSectionSlug) =>
@@ -63,7 +65,7 @@ export function AccessSections({
           }
           description="Each person belongs to at most one team."
         >
-          <MembersSection viewer={viewer} teamId={teamId} />
+          <MembersSection viewer={viewer} teamId={teamId} part={membersPart} />
         </AccessSection>
       ) : null}
       {visible("team-admins") ? (
@@ -94,16 +96,6 @@ export function AccessSections({
             teamId={teamId}
             departmentId={departmentId}
           />
-        </AccessSection>
-      ) : null}
-      {visible("pending-access") ? (
-        <AccessSection
-          slug="pending-access"
-          heading="Pending and stale access"
-          title="the pending and stale access"
-          description="Invitations not yet bound to a sign-in, and access whose person has not signed in lately."
-        >
-          <PendingAccessSection viewer={viewer} teamId={teamId} />
         </AccessSection>
       ) : null}
       {visible("group-mappings") ? (

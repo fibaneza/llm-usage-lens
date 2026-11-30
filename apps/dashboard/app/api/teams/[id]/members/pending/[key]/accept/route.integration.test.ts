@@ -51,7 +51,11 @@ import {
   type CallerName,
 } from "@/test/support/matrix-route-support";
 import { ok } from "@/test/support/access-test-support";
-import { clearTable, ensureTestTable } from "@/test/support/test-support";
+import {
+  clearTable,
+  ensureTestTable,
+  putRaw,
+} from "@/test/support/test-support";
 
 import { POST } from "./route";
 
@@ -292,8 +296,11 @@ describe("POST .../pending/[key]/accept - role x action matrix (permission matri
 });
 
 describe("T-INV1 - only a server-computed target, strict body", () => {
-  it.each(["teamAdminA", "deptAdminEng"] as const)(
-    "%s cannot bind an oid outside the candidate set: the same 404 body as a missing key, one denied NOT_FOUND record, nothing else written (T-INV1; Audit log D17, T22; coordinator ruling Q-W1)",
+  // T-TM2, T-R4-1 (Accept a pending invite, Target, superseded 2026-11-27 by
+  // Approve, a confirmation): the target is a server-computed candidate for
+  // every role, so internal-admin and internal-org-admin get the same 404.
+  it.each(["admin", "orgAdmin", "teamAdminA", "deptAdminEng"] as const)(
+    "%s cannot bind an oid outside the candidate set (T-TM2, T-R4-1): the same 404 body as a missing key, one denied NOT_FOUND record, nothing else written (T-INV1; Audit log D17, T22; coordinator ruling Q-W1)",
     async (caller) => {
       await seedSignedIn(PEOPLE.bob.oid, {
         upn: "bob@company.com",
@@ -387,20 +394,29 @@ describe("T-INV1 - only a server-computed target, strict body", () => {
     expect(await nonAuditItems()).toEqual(before);
   });
 
+  // T-TM2 (was: admin and org-admin may pick from the directory; superseded
+  // 2026-11-27 by Approve, a confirmation: no directory pick for any role).
   it.each(["admin", "orgAdmin"] as const)(
-    "%s may pick any unaffiliated same-tenant identity from the directory, not only a key match",
+    "%s naming an unaffiliated same-tenant identity that is not a key match is 404, one denied NOT_FOUND record, nothing written (T-TM2, T-R4-1)",
     async (caller) => {
       await seedSignedIn(PEOPLE.bob.oid, {
         upn: "robert@company.com",
         email: "robert@company.com",
       });
       signInAs(caller);
-      await expectData(
+      const before = await nonAuditItems();
+      await expectError(
         await accept("team-a", KEY, { oid: PEOPLE.bob.oid, reason: REASON }),
-        [200, 201],
+        404,
+        "NOT_FOUND",
       );
-      expect(await affiliationOf(PEOPLE.bob.oid)).toMatchObject({
-        teamId: "team-a",
+      expect(await nonAuditItems()).toEqual(before);
+      expect(await affiliationOf(PEOPLE.bob.oid)).toBeNull();
+      expect(await acceptRecords()).toEqual([]);
+      await expectOneDenied({
+        actor: CALLERS[caller].oid,
+        action: "affiliation.invite.accept",
+        code: "NOT_FOUND",
       });
     },
   );
@@ -415,9 +431,6 @@ describe("T-INV1 - only a server-computed target, strict body", () => {
   it.each([
     ["an extra key", { oid: JANE_OID, reason: REASON, teamId: "team-a" }],
     ["an extra version key", { oid: JANE_OID, reason: REASON, version: 1 }],
-    ["a missing reason", { oid: JANE_OID }],
-    ["an empty reason", { oid: JANE_OID, reason: "" }],
-    ["a blank reason", { oid: JANE_OID, reason: "   " }],
     [
       "a reason over 280 characters",
       { oid: JANE_OID, reason: "r".repeat(281) },
@@ -437,6 +450,32 @@ describe("T-INV1 - only a server-computed target, strict body", () => {
     await expectError(await accept("team-a", KEY, body), 400, "BAD_REQUEST");
     expect(await nonAuditItems()).toEqual(before);
     expect(await acceptRecords()).toEqual([]);
+  });
+
+  // T-TM2 (API routes: `reason` optional, 0-280, stored only when sent).
+  it.each(["admin", "orgAdmin", "teamAdminA", "deptAdminEng"] as const)(
+    "%s accepts with no reason: 201, the member is bound and the audit record carries no reason (T-TM2)",
+    async (caller) => {
+      signInAs(caller);
+      await expectData(
+        await accept("team-a", KEY, { oid: JANE_OID }),
+        [200, 201],
+      );
+      expect(await affiliationOf(JANE_OID)).toMatchObject({ teamId: "team-a" });
+      const records = await acceptRecords();
+      expect(records).toHaveLength(1);
+      expect(JSON.stringify(records[0])).not.toContain('"reason"');
+    },
+  );
+
+  it("an empty reason (length 0) is accepted and stored as no reason (T-TM2: 0-280)", async () => {
+    await expectData(
+      await accept("team-a", KEY, { oid: JANE_OID, reason: "" }),
+      [200, 201],
+    );
+    const records = await acceptRecords();
+    expect(records).toHaveLength(1);
+    expect(JSON.stringify(records[0])).not.toContain('"reason"');
   });
 
   it("accepts a reason of exactly 280 characters", async () => {
@@ -529,6 +568,136 @@ describe("T-INV3 - a target with a global role is PRIVILEGED_TARGET", () => {
         action: "affiliation.invite.accept",
         result: "denied",
         actor: CALLERS.admin.oid,
+      });
+    },
+  );
+});
+
+// D-TM2d (Accept a pending invite -> the accept target for each role), T-TM2,
+// T-R4-1: ONE predicate decides bindability - named by the invite key, in the
+// invite's tenant, a person (authMethod "master" is a non-person) - and it is
+// refused first, for every role, with 404 and exactly one denied record.
+// T-INV3 (409 PRIVILEGED_TARGET) and T-INV6 stay as asserted above.
+describe("D-TM2d - the shared bindable predicate is refused first with 404, for every role (T-TM2, T-R4-1)", () => {
+  const NOT_NAMED_OID = PEOPLE.bob.oid;
+  const FOREIGN = "00000000-0000-4000-8000-0000000003f5";
+  const MASTER = "00000000-0000-4000-8000-0000000003f6";
+  // The master user: same tenant, named by the key, but authMethod "master".
+  const seedMaster = async (oid: string, upn: string) => {
+    await seedSignedIn(oid, { upn, email: upn });
+    await putRaw({
+      PK: `IDENT#${oid}`,
+      SK: "META",
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${oid}`,
+      oid,
+      tid: "11111111-1111-4111-8111-111111111111",
+      upn,
+      email: upn,
+      displayName: "Master",
+      lastSignInAt: "2026-01-01T00:00:00.000Z",
+      lastSeenRoles: ["internal-viewer"],
+      authMethod: "master",
+      version: 1,
+    });
+  };
+  const CLASSES = [
+    [
+      "key not named (a directory member with a different email)",
+      NOT_NAMED_OID,
+      async () =>
+        seedSignedIn(NOT_NAMED_OID, {
+          upn: "bob@company.com",
+          email: "bob@company.com",
+        }),
+    ],
+    [
+      "another tenant (named by the key)",
+      FOREIGN,
+      async () => seedSignedIn(FOREIGN, { upn: KEY, tid: FOREIGN_TENANT }),
+    ],
+    [
+      "a non-person (authMethod master naming the key)",
+      MASTER,
+      async () => seedMaster(MASTER, KEY),
+    ],
+  ] as const;
+
+  it.each(
+    ALLOWED.flatMap((caller) =>
+      CLASSES.map(([name, oid, seed]) => [caller, name, oid, seed] as const),
+    ),
+  )(
+    "%s naming %s: 404 NOT_FOUND, one denied record, nothing written, the invite stays pending (D-TM2d)",
+    async (caller, _name, oid, seed) => {
+      await seed();
+      signInAs(caller);
+      const before = await nonAuditItems();
+      await expectError(
+        await accept("team-a", KEY, { oid, reason: REASON }),
+        404,
+        "NOT_FOUND",
+      );
+      expect(await nonAuditItems()).toEqual(before);
+      expect(await affiliationOf(oid)).toBeNull();
+      expect(await listPendingFor([KEY])).toHaveLength(1);
+      expect(await acceptRecords()).toEqual([]);
+      await expectOneDenied({
+        actor: CALLERS[caller].oid,
+        action: "affiliation.invite.accept",
+        code: "NOT_FOUND",
+      });
+    },
+  );
+
+  it.each(ALLOWED)(
+    "%s naming a non-person that is also a member: 404, not 409 ALREADY_AFFILIATED - the predicate is checked before affiliation (D-TM2d order)",
+    async (caller) => {
+      await seedMaster(MASTER, KEY);
+      await seedMember(MASTER, "team-c");
+      signInAs(caller);
+      const before = await nonAuditItems();
+      await expectError(
+        await accept("team-a", KEY, { oid: MASTER, reason: REASON }),
+        404,
+        "NOT_FOUND",
+      );
+      expect(await nonAuditItems()).toEqual(before);
+      expect(await affiliationOf(MASTER)).toMatchObject({ teamId: "team-c" });
+      expect(await listPendingFor([KEY])).toHaveLength(1);
+      await expectOneDenied({
+        actor: CALLERS[caller].oid,
+        action: "affiliation.invite.accept",
+        code: "NOT_FOUND",
+      });
+    },
+  );
+
+  // D-TM2d (a Lead's target must be unaffiliated, learns nothing of
+  // membership), T-TM1, T-R4-1: the Lead's affiliated-target branch is the
+  // only guard once the candidate scan is gone.
+  it.each(["teamAdminA", "deptAdminEng"] as const)(
+    "%s naming a bindable target who is a member of another team: the same 404 body as a missing key, one denied NOT_FOUND, nothing written, the invite still pending (D-TM2d, T-R4-1)",
+    async (caller) => {
+      signInAs(caller);
+      const missing = await expectError(
+        await acceptJane("team-a", NOBODY),
+        404,
+        "NOT_FOUND",
+      );
+      resetDeniedAudit();
+      await seedMember(JANE_OID, "team-c");
+      const before = await nonAuditItems();
+      const refused = await expectError(await acceptJane(), 404, "NOT_FOUND");
+      expectSameBody(missing, refused, "team-c", "jane", "member");
+      expect(await nonAuditItems()).toEqual(before);
+      expect(await affiliationOf(JANE_OID)).toMatchObject({ teamId: "team-c" });
+      expect(await listPendingFor([KEY])).toHaveLength(1);
+      expect(await acceptRecords()).toEqual([]);
+      await expectOneDenied({
+        actor: CALLERS[caller].oid,
+        action: "affiliation.invite.accept",
+        code: "NOT_FOUND",
       });
     },
   );

@@ -34,11 +34,17 @@ import type { AccessViewer, StepUpActions } from "./access/types";
 //     each admin sub-tab renders its own headings (here); Account registry /
 //     Data retention headings live in AccountsTab.test.tsx / SyncTab.test.tsx.
 //   - "auditor sees only the read-only sections, no Members, no Add account":
-//     the auditor rows below (only Pending and
-//     stale on People); no Add account in AccountsTab.test.tsx.
+//     the auditor rows below (the auditor keeps a People sub-tab with the
+//     read-only member list, members and invites, but no Team admins or
+//     Visibility, per Access Control agent decision D-TM2e); no Add account in
+//     AccountsTab.test.tsx.
 //   - "plain viewer sees no access heading": the last test below plus the empty
 //     tab set in lib/settings-tabs.test.ts.
 //   - "unchanged when no access prop": obsolete (there is no combined page).
+// The member and admin lists refresh the page after a write (T-TM6).
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -53,7 +59,6 @@ const stepUp: StepUpActions = {
 const HEADINGS: Record<string, string> = {
   members: "Members",
   "team-admins": "Team admins",
-  "pending-access": "Pending and stale access",
   visibility: "Visibility",
   "group-mappings": "Group mappings",
   "role-grants": "Role grants",
@@ -154,9 +159,16 @@ describe("access sections per tab", () => {
     },
   );
 
-  it("the auditor's People tab holds Pending and stale access only: no Members", async () => {
+  // Access Control - D-TM2e (2026-11-30, coordinator ruling), D-R4-4, T-TM1:
+  // the auditor keeps a People tab holding the merged member list read-only;
+  // no admins or visibility; the pending section is gone for everyone.
+  it("the auditor has a People tab with the Members list and no Team admins, Visibility or pending heading (D-TM2e)", async () => {
     stubAll();
     const people = groupsOf(AUDITOR).find((g) => g.id === "people");
+    expect(people).toBeDefined();
+    expect(people?.sections).toContain("members");
+    expect(people?.sections).not.toContain("team-admins");
+    expect(people?.sections).not.toContain("visibility");
     renderWithProviders(
       <AccessSections
         viewer={AUDITOR}
@@ -165,13 +177,15 @@ describe("access sections per tab", () => {
       />,
     );
     expect(
-      await screen.findByRole("heading", {
-        level: 2,
-        name: "Pending and stale access",
-      }),
+      await screen.findByRole("heading", { level: 2, name: "Members" }),
     ).toBeInTheDocument();
+    for (const name of ["Team admins", "Visibility"]) {
+      expect(
+        screen.queryByRole("heading", { level: 2, name }),
+      ).not.toBeInTheDocument();
+    }
     expect(
-      screen.queryByRole("heading", { level: 2, name: "Members" }),
+      screen.queryByRole("heading", { name: /pending and stale access/i }),
     ).not.toBeInTheDocument();
   });
 

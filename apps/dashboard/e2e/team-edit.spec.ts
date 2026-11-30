@@ -1,17 +1,22 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { waitForAnimations } from "./support/animations";
 import { expectNoBlockingViolations } from "./support/axe";
 import { E2E_BASE_URL } from "./support/constants";
 import { waitForHydration } from "./support/hydration";
 import { signInAsTestUser } from "./support/session";
 
-// Sources: Design System - Team page, round 3 (unit TP1): Summary (T-TP1:
+// Sources: Design System - Team page, round 4 (unit TM2, 2026-11-27): the Edit
+// team dialog is retired; the Team page has one link, "Edit team" (or "Team
+// settings" for a read-only caller), to /dashboard/manage/team/[teamId]/edit,
+// whose panels are Details (name and department; created teams; internal-admin
+// and internal-org-admin), Add member, Team admins and Visibility (T-TM5); a
+// save shows its result without a reload (D-R4-5, T-TM6); axe at 375px and
+// desktop, after animations (T-TM7). Team page, round 3 (unit TP1): Summary (T-TP1:
 // name, department, kind, lead names, member count, LiteLLM team, budget
-// resets) and Edit team (T-TP7: the button for internal-admin and
-// internal-org-admin on a created team; a registry team says "Edited in
-// Settings -> AWS accounts"; a click for admin and org-admin; axe with the
-// dialog open and with a FieldHelp popover open at 375px and desktop; the
-// stale-version path, T-TP3); Access Control - Edit a created team (the
+// resets) and Edit team (T-TP7, T-TP3: the Details form, now a panel of the Edit
+// page: a registry team says "Edited in Settings -> AWS accounts" and has no
+// Details; the stale-version path); Access Control - Edit a created team (the
 // version the caller was shown; 409 when stale). The route's role table, 400
 // and 404 cases run once in the route-contract suite and the route's own file
 // (Rule 60.24a); the lead's journey is in team-edit-role-landing.spec.ts (the
@@ -76,8 +81,17 @@ async function openTeam(page: Page, team: { teamId: string; name: string }) {
   await expect(page.getByRole("region", { name: "Summary" })).toBeVisible();
 }
 
-const editButton = (page: Page) =>
-  page.getByRole("button", { name: "Edit team" });
+const editLink = (page: Page) => page.getByRole("link", { name: "Edit team" });
+const editUrl = (team: { teamId: string }) =>
+  `/dashboard/manage/team/${team.teamId}/edit`;
+const panel = (page: Page, name: string) =>
+  page.getByRole("region", { name, exact: true });
+
+async function openEdit(page: Page, team: { teamId: string }) {
+  await page.goto(editUrl(team));
+  await waitForHydration(page);
+  await expect(panel(page, "Add member")).toBeVisible();
+}
 
 test.describe("Team summary (T-TP1)", () => {
   test("an admin reads the name, department, kind, members and LiteLLM state of a team from an AWS account", async ({
@@ -92,10 +106,9 @@ test.describe("Team summary (T-TP1)", () => {
     await expect(summary).toContainText("From an AWS account");
     await expect(summary).toContainText("Not linked");
     await expect(summary).toContainText("Edited in Settings → AWS accounts");
-    await expect(editButton(page)).toHaveCount(0);
   });
 
-  test("a created team reads 'Created here' with Edit team for an admin", async ({
+  test("a created team reads 'Created here' and the Summary panel has no edit control of its own", async ({
     page,
     context,
   }) => {
@@ -106,54 +119,105 @@ test.describe("Team summary (T-TP1)", () => {
     await expect(summary).toContainText(team.name);
     await expect(summary).toContainText("Created here");
     await expect(summary).not.toContainText("Edited in Settings");
-    await expect(editButton(page)).toBeVisible();
+    await expect(
+      summary.getByRole("button", { name: "Edit team" }),
+    ).toHaveCount(0);
   });
 });
 
-test.describe("Edit team (T-TP7)", () => {
+test.describe("Team page, one button (T-TM5)", () => {
+  test("an admin has exactly one Edit team link, to the team's Edit page, and no access sections but the member list", async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    const team = await createTeam(page, `E2E Button ${run}`);
+    await openTeam(page, team);
+    await expect(editLink(page)).toHaveCount(1);
+    await expect(editLink(page)).toHaveAttribute("href", editUrl(team));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    for (const name of [
+      "Team admins",
+      "Visibility",
+      "Pending and stale access",
+    ]) {
+      await expect(panel(page, name)).toHaveCount(0);
+    }
+    // The add form moved to the Edit page (Design System - Team page, round 4).
+    await expect(panel(page, "Add member")).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: /work email or upn/i }),
+    ).toHaveCount(0);
+    await editLink(page).click();
+    await expect(page).toHaveURL(new RegExp(`${editUrl(team)}$`));
+    await expect(panel(page, "Add member")).toBeVisible();
+  });
+
+  test("the auditor has the one link 'Team settings' and no 'Edit team'", async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-auditor"] });
+    await openTeam(page, SEEDED_CREATED);
+    await expect(editLink(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Team settings" })).toHaveCount(
+      1,
+    );
+  });
+});
+
+test.describe("Edit page (T-TM5, T-TM7; T-TP3, T-TP7 moved here)", () => {
   for (const role of ["internal-admin", "internal-org-admin"]) {
-    test(`${role} clicks Edit team, renames the team, saves and sees the new name`, async ({
+    test(`${role}: the Edit page shows Details, Add member, Team admins and Visibility; renaming saves and the page shows the new name without a reload`, async ({
       page,
       context,
     }) => {
       await signInAsTestUser(context, { roles: [role] });
       const team = await createTeam(page, `E2E Edit ${role} ${run}`);
-      await openTeam(page, team);
+      await openEdit(page, team);
 
-      await editButton(page).click();
-      const dialog = page.getByRole("dialog", { name: "Edit team" });
-      await expect(dialog).toBeVisible();
+      const crumbs = page.getByRole("navigation", { name: /breadcrumb/i });
+      await expect(crumbs).toContainText(team.name);
+      for (const name of [
+        "Details",
+        "Add member",
+        "Team admins",
+        "Visibility",
+      ]) {
+        await expect(panel(page, name)).toBeVisible();
+      }
+      const details = panel(page, "Details");
       await expect(
-        dialog.getByRole("textbox", { name: "Team name" }),
+        details.getByRole("textbox", { name: "Team name" }),
       ).toHaveValue(team.name);
       const renamed = `${team.name} renamed`;
-      await dialog.getByRole("textbox", { name: "Team name" }).fill(renamed);
-      await dialog.getByRole("button", { name: "Save" }).click();
+      await details.getByRole("textbox", { name: "Team name" }).fill(renamed);
+      await details.getByRole("button", { name: "Save" }).click();
 
-      await expect(dialog).toHaveCount(0);
+      // D-R4-5 / T-TM6: the header re-reads, no reload.
+      await expect(crumbs).toContainText(renamed);
+      await crumbs.getByRole("link", { name: renamed }).click();
       await expect(page.getByRole("region", { name: "Summary" })).toContainText(
         renamed,
       );
     });
   }
 
-  test("a name another team has shows the creation error and keeps the dialog open (T-TP3)", async ({
+  test("a name another team has shows the creation error on the field (T-TP3)", async ({
     page,
     context,
   }) => {
     await signInAsTestUser(context, { roles: ["internal-admin"] });
     const team = await createTeam(page, `E2E Taken ${run}`);
-    await openTeam(page, team);
-    await editButton(page).click();
-    const dialog = page.getByRole("dialog", { name: "Edit team" });
-    await dialog
+    await openEdit(page, team);
+    const details = panel(page, "Details");
+    await details
       .getByRole("textbox", { name: "Team name" })
       .fill(REGISTRY_TEAM.name);
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await details.getByRole("button", { name: "Save" }).click();
     await expect(
-      dialog.getByText("A team with this name already exists"),
+      details.getByText("A team with this name already exists"),
     ).toBeVisible();
-    await expect(dialog).toBeVisible();
   });
 
   test("a stale version says the team changed and reloads the other person's name (T-TP3)", async ({
@@ -162,10 +226,9 @@ test.describe("Edit team (T-TP7)", () => {
   }) => {
     await signInAsTestUser(context, { roles: ["internal-admin"] });
     const team = await createTeam(page, `E2E Stale ${run}`);
-    await openTeam(page, team);
-    await editButton(page).click();
-    const dialog = page.getByRole("dialog", { name: "Edit team" });
-    await dialog
+    await openEdit(page, team);
+    const details = panel(page, "Details");
+    await details
       .getByRole("textbox", { name: "Team name" })
       .fill(`${team.name} mine`);
 
@@ -181,77 +244,71 @@ test.describe("Edit team (T-TP7)", () => {
     });
     expect(other.status()).toBe(200);
 
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog.getByRole("alert")).toContainText(/team changed/i);
-    // Access Control - Edit a created team ("a stale one is 409"); Design
-    // System - Team page, round 3, T-TP3. The open modal hides the page behind
-    // it from the accessibility tree, so close it as a user would, then read
-    // the summary the 409 refreshed.
-    await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByRole("region", { name: "Summary" })).toContainText(
-      `${team.name} theirs`,
-    );
+    await details.getByRole("button", { name: "Save" }).click();
+    await expect(details.getByRole("alert")).toContainText(/team changed/i);
+    await expect(
+      page.getByRole("navigation", { name: /breadcrumb/i }),
+    ).toContainText(`${team.name} theirs`);
   });
 
-  // The seeded created team is only read, never renamed, so it needs no
-  // second sign-in in one context.
-  test("the auditor sees the summary of a created team and no Edit team button", async ({
+  test("a team from an AWS account has no Details panel; Add member, Team admins and Visibility are there for an admin", async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    await openEdit(page, REGISTRY_TEAM);
+    await expect(panel(page, "Details")).toHaveCount(0);
+    for (const name of ["Add member", "Team admins", "Visibility"]) {
+      await expect(panel(page, name)).toBeVisible();
+    }
+  });
+
+  test("the auditor opens the Edit page read-only: Details without Save, no Add member, Team admins or Visibility panel", async ({
     page,
     context,
   }) => {
     await signInAsTestUser(context, { roles: ["internal-auditor"] });
-    await openTeam(page, SEEDED_CREATED);
-    await expect(page.getByRole("region", { name: "Summary" })).toContainText(
-      SEEDED_CREATED.name,
+    await page.goto(editUrl(SEEDED_CREATED));
+    await waitForHydration(page);
+    const details = panel(page, "Details");
+    await expect(details).toBeVisible();
+    await expect(details.getByRole("button", { name: "Save" })).toHaveCount(0);
+    for (const name of ["Add member", "Team admins", "Visibility"]) {
+      await expect(panel(page, name)).toHaveCount(0);
+    }
+  });
+
+  test("a team that does not exist is the missing page", async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    const response = await page.goto(
+      "/dashboard/manage/team/no-such-team/edit",
     );
-    await expect(page.getByRole("region", { name: "Summary" })).toContainText(
-      "Created here",
-    );
-    await expect(editButton(page)).toHaveCount(0);
+    expect(response?.status()).toBe(404);
   });
 
   for (const width of [375, 1440]) {
-    test(`axe is clean and nothing scrolls sideways at ${width}px with the Edit team dialog open and with a FieldHelp popover open`, async ({
+    test(`axe is clean and nothing scrolls sideways at ${width}px on the Edit page, after animations (T-TM7)`, async ({
       page,
       context,
     }) => {
       await signInAsTestUser(context, { roles: ["internal-admin"] });
       await page.setViewportSize({ width, height: 900 });
       const team = await createTeam(page, `E2E Axe ${width} ${run}`);
-      await openTeam(page, team);
+      await openEdit(page, team);
+      await expect(panel(page, "Details")).toBeVisible();
 
-      const noOverflow = async (label: string) => {
-        const size = await page.evaluate(() => ({
-          scrollWidth: document.documentElement.scrollWidth,
-          clientWidth: document.documentElement.clientWidth,
-        }));
-        expect(
-          size.scrollWidth,
-          `${label} overflows at ${width}px`,
-        ).toBeLessThanOrEqual(size.clientWidth);
-      };
-
-      // One FieldHelp popover open on the page itself (T-TP6): Members, in the
-      // access section the admin sees.
-      await page.getByRole("button", { name: "About Members" }).click();
-      await expect(
-        page.getByText(
-          "The people in this team. A person is in one team at most.",
-        ),
-      ).toBeVisible();
-      await noOverflow("FieldHelp popover");
-      await expectNoBlockingViolations(page);
-      await page.keyboard.press("Escape");
-      await expect(
-        page.getByRole("button", { name: "About Members" }),
-      ).toBeFocused();
-
-      await editButton(page).click();
-      await expect(
-        page.getByRole("dialog", { name: "Edit team" }),
-      ).toBeVisible();
-      await noOverflow("Edit team dialog");
+      const size = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(
+        size.scrollWidth,
+        `Edit page overflows at ${width}px`,
+      ).toBeLessThanOrEqual(size.clientWidth);
+      await waitForAnimations(page);
       await expectNoBlockingViolations(page);
     });
   }

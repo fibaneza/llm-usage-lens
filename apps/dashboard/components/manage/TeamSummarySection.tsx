@@ -9,22 +9,24 @@ export async function TeamSummarySection({
   entry,
   global,
   range,
-  canEdit,
 }: {
   entry: TeamDirectoryEntry;
   global: boolean;
   range: DateRange;
-  canEdit: boolean;
 }) {
-  const { editTarget, ...summary } = await loadTeamSummary(entry, {
+  const summary = await loadTeamSummary(entry, {
     global,
     range,
   });
   return (
     <TeamSummaryPanel
-      {...summary}
-      canEdit={canEdit}
-      {...(canEdit && editTarget !== undefined ? { editTarget } : {})}
+      name={summary.name}
+      departmentName={summary.departmentName}
+      kind={summary.kind}
+      leadNames={summary.leadNames}
+      memberCount={summary.memberCount}
+      litellm={summary.litellm}
+      budgetResetsInRange={summary.budgetResetsInRange}
     />
   );
 }

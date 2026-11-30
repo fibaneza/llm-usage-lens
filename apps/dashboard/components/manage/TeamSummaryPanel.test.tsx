@@ -1,13 +1,14 @@
 import { screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { TeamSummaryPanel } from "./TeamSummaryPanel";
 
-// Sources: Design System - Team page, round 3 (unit TP1), Summary (a panel
+// Sources: Design System - Team page, round 4 (unit TM2, 2026-11-27): the Edit
+// team dialog is retired and its form is the Details panel of the Edit page, so
+// the Summary panel has no edit control and takes no canEdit / editTarget
+// (T-TM5); Team page, round 3 (unit TP1), Summary (a panel
 // with the team name, department, kind "From an AWS account" or "Created
 // here", lead names, member count, the LiteLLM team and the budget resets in
 // the range; a lead sees "Linked" or "Not linked" and never the LiteLLM team
@@ -15,22 +16,18 @@ import { TeamSummaryPanel } from "./TeamSummaryPanel";
 // the roles that may; a registry team says "Edited in Settings -> AWS
 // accounts"; T-TP7). Rules 60.21, 60.24a.
 //
-// Contract for the developer (components/manage/TeamSummaryPanel.tsx, "use
-// client", named export TeamSummaryPanel). Props, computed on the server:
+// Contract for the developer (components/manage/TeamSummaryPanel.tsx, named
+// export TeamSummaryPanel; TM2 removes canEdit, editTarget and the Edit team
+// control). Props, computed on the server:
 //   { name, departmentName, kind: "registry" | "created", leadNames: string[],
 //     memberCount: number,
 //     litellm: { linked: boolean; alias?: string; teamId?: string } | null,
-//     budgetResetsInRange: number, canEdit: boolean,
-//     editTarget?: { teamId, name, departmentId, version } }
+//     budgetResetsInRange: number }
 // It renders a Panel titled "Summary" holding a <dl> whose <dt> labels are
 // "Name", "Department", "Kind", "Team admins", "Members", "LiteLLM team" and
 // "Budget resets in range", each with its <dd>. The server omits the LiteLLM
 // alias and id for a caller who is not a global role; the panel shows what it
-// is given. The Edit team control is <TeamEditDialog team={editTarget} />,
-// rendered only when canEdit and kind is "created" and editTarget is given.
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
-}));
+// is given.
 
 type Props = Parameters<typeof TeamSummaryPanel>[0];
 
@@ -42,13 +39,6 @@ const BASE: Props = {
   memberCount: 5,
   litellm: { linked: true, alias: "platform-guild", teamId: "ll-team-9f3" },
   budgetResetsInRange: 2,
-  canEdit: true,
-  editTarget: {
-    teamId: "appteam-00000000-0000-4000-8000-000000000001",
-    name: "Platform Guild",
-    departmentId: "dept-eng",
-    version: 3,
-  },
 };
 
 const show = (over: Partial<Props> = {}) =>
@@ -65,10 +55,6 @@ function valueOf(label: string): HTMLElement {
   return value;
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("TeamSummaryPanel (T-TP1)", () => {
   it("is a region named Summary with the name, department, kind, leads, member count and budget resets", () => {
     show();
@@ -84,7 +70,7 @@ describe("TeamSummaryPanel (T-TP1)", () => {
   });
 
   it("a team from an AWS account reads 'From an AWS account'", () => {
-    show({ kind: "registry", editTarget: undefined });
+    show({ kind: "registry" });
     expect(valueOf("Kind")).toHaveTextContent("From an AWS account");
   });
 
@@ -118,38 +104,19 @@ describe("TeamSummaryPanel (T-TP1)", () => {
   });
 });
 
-describe("TeamSummaryPanel Edit team (T-TP7)", () => {
-  it("a caller who may edit a created team gets the Edit team button, which opens the dialog", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        apiResponse({
-          data: {
-            teams: [],
-            departments: [{ id: "dept-eng", name: "Engineering" }],
-          },
-        }),
-      ),
-    );
-    show();
-    await userEvent
-      .setup({ pointerEventsCheck: 0 })
-      .click(screen.getByRole("button", { name: "Edit team" }));
-    expect(
-      await screen.findByRole("dialog", { name: "Edit team" }),
-    ).toBeVisible();
+describe("TeamSummaryPanel after the Edit page (T-TM5; T-TP7 superseded by TM2)", () => {
+  // The one button of the Team page is in the page header (TeamPageContent).
+  it.each([
+    ["a created team", { kind: "created" as const }],
+    ["a team from an AWS account", { kind: "registry" as const }],
+  ])("%s: the Summary panel has no Edit team button", (_n, over) => {
+    show(over);
+    expect(screen.queryByRole("button", { name: "Edit team" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  // Guard: the server page sets canEdit only for internal-admin and
-  // internal-org-admin (app/dashboard/manage/team/[teamId]/page.tsx, planned).
-  it("without canEdit (a lead, the auditor, a member) there is no Edit team button", () => {
-    show({ canEdit: false });
-    expect(screen.queryByRole("button", { name: "Edit team" })).toBeNull();
-  });
-
-  it("a team from an AWS account has no Edit team button even with canEdit, and says where it is edited", () => {
-    show({ kind: "registry", canEdit: true, editTarget: undefined });
-    expect(screen.queryByRole("button", { name: "Edit team" })).toBeNull();
+  it("a team from an AWS account says where it is edited", () => {
+    show({ kind: "registry" });
     const panel = screen.getByRole("region", { name: "Summary" });
     expect(
       within(panel).getByText("Edited in Settings → AWS accounts"),

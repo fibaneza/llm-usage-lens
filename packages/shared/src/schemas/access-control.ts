@@ -73,7 +73,7 @@ export const PendingItemSchema = z.discriminatedUnion("kind", [
 // free text.
 export const AcceptInviteBodySchema = z.strictObject({
   oid: IdSchema.max(128),
-  reason: z.string().trim().min(1).max(280),
+  reason: z.string().trim().max(280).optional(),
 });
 
 // One candidate identity for an invite: the fields the dialog needs to compare

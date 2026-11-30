@@ -23,7 +23,6 @@ export type LiteLLMSubTabId = "connection" | "guardrails" | "gateway";
 export type AccessSectionSlug =
   | "members"
   | "team-admins"
-  | "pending-access"
   | "visibility"
   | "group-mappings"
   | "role-grants"
@@ -65,7 +64,7 @@ const SUB_TABS: readonly {
   {
     id: "people",
     label: "People",
-    sections: ["members", "team-admins", "pending-access"],
+    sections: ["members", "team-admins"],
   },
   { id: "visibility", label: "Visibility", sections: ["visibility"] },
   {
@@ -91,11 +90,11 @@ export function isSectionVisible(
 ): boolean {
   switch (slug) {
     case "members":
-      return capabilities.members;
+      // D-TM2e: the auditor reads the member list; the write controls follow
+      // capabilities.members, never this flag.
+      return capabilities.pendingAccess;
     case "team-admins":
       return capabilities.teamAdmins;
-    case "pending-access":
-      return capabilities.pendingAccess;
     case "visibility":
       return capabilities.visibility;
     case "group-mappings":

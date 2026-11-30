@@ -1,12 +1,20 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
+import { waitForAnimations } from "./support/animations";
 import { waitForHydration } from "./support/hydration";
 import { signInAsTestUser } from "./support/session";
 
-// Sources: Access Control - "Placing a person by hand" (unit INV2: Invite
-// { emailOrUpn }, Add to team { oid }, Approve and add through the accept
-// route with a required reason; the states reach member writers only, T-IV5);
+// Sources: Access Control - "Accept a pending invite" and "Invites in the
+// member list" (unit TM2, 2026-11-27; T-TM1, T-TM3, T-TM7): an invite is a row
+// of the team's member list marked "Invited - not a member yet" with Approve
+// and Cancel invite; Approve is a confirmation (one candidate: "Approve <name>
+// (<email>)? They join <team> now."), with no search box and no reason field,
+// and sends { oid } only; after Approve the list shows the member without a
+// reload (Design System - Team page, round 4; D-R4-5). Access Control -
+// "Placing a person by hand" (unit INV2: Invite { emailOrUpn }, Add to team
+// { oid }, Approve through the accept route; the states reach member writers
+// only, T-IV5; its label "Approve and add" is superseded by "Approve", TM2);
 // Design System - Members panel ("Placing a person by hand": each action
 // opens a confirm dialog naming the person and the team, Cancel focused
 // first; readers see no state and no action) and Management -> Users (the
@@ -296,7 +304,7 @@ async function expectClean(page: Page) {
   expect(overflow.dialogs).toEqual([]);
 }
 
-const ACTION = /^(invite|add .* to team|approve and add)/i;
+const ACTION = /^(invite|add .* to team|approve)/i;
 
 for (const role of ["internal-admin", "internal-org-admin"] as const) {
   test.describe(`${role}: placing a person by hand (INV2)`, () => {
@@ -304,7 +312,7 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
       await signInAsTestUser(context, { roles: [role] });
     });
 
-    test("Team page: Invite, Add to team and Approve and add each send their write and show the result", async ({
+    test("Team page: Invite, Add to team and Approve each send their write and show the result", async ({
       page,
     }) => {
       const written = await mockTeamPage(page, true);
@@ -349,29 +357,26 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
         body: { oid: "oid-sam" },
       });
 
-      await panel
-        .getByRole("button", { name: `Approve and add ${IVY_KEY}` })
-        .click();
-      const accept = page.getByRole("dialog", { name: /approve and add/i });
-      await expect(
-        accept.getByRole("radio", { name: /Ivy Chen/ }),
-      ).toBeChecked();
-      await accept.getByLabel(/reason/i).fill("Same person");
-      await accept.getByRole("button", { name: "Confirm" }).click();
-      await page
-        .getByRole("alertdialog")
-        .getByRole("button", { name: "Add to team" })
+      await panel.getByRole("button", { name: `Approve ${IVY_KEY}` }).click();
+      // T-TM3: one candidate, a confirmation: no search box, no reason field.
+      const accept = page.getByRole("dialog", { name: /approve/i });
+      await expect(accept).toContainText("Ivy Chen");
+      await expect(accept).toContainText("Payments");
+      await expect(accept.getByRole("textbox")).toHaveCount(0);
+      await expect(accept.getByRole("searchbox")).toHaveCount(0);
+      await accept
+        .getByRole("button", { name: "Approve", exact: true })
         .click();
       await expect(
         panel.getByRole("button", { name: "Remove Ivy Chen" }),
       ).toBeVisible();
       expect(written[2]).toEqual({
         path: "accept",
-        body: { oid: "oid-ivy", reason: "Same person" },
+        body: { oid: "oid-ivy" },
       });
     });
 
-    test("Users page: Add to team through the picker, Approve and add on a person, Invite from Not signed in yet", async ({
+    test("Users page: Add to team through the picker, Approve on a person, Invite from Not signed in yet", async ({
       page,
     }) => {
       const written = await mockUsersPage(page, true);
@@ -400,13 +405,11 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
       ]);
 
       await people
-        .getByRole("button", { name: "Approve and add Ivy Chen (Payments)" })
+        .getByRole("button", { name: "Approve Ivy Chen (Payments)" })
         .click();
       await expect(
-        page
-          .getByRole("dialog", { name: /approve and add/i })
-          .getByRole("radio", { name: /Ivy Chen/ }),
-      ).toBeChecked();
+        page.getByRole("dialog", { name: /approve/i }),
+      ).toContainText("Ivy Chen");
       await page.keyboard.press("Escape");
 
       const waiting = page.getByRole("region", { name: "Not signed in yet" });
@@ -436,7 +439,7 @@ test.describe("internal-auditor: a reader sees no placement action (T-IV5)", () 
     await signInAsTestUser(context, { roles: ["internal-auditor"] });
   });
 
-  test("the Team page and the Users page list the people with no Invite, Add to team or Approve and add", async ({
+  test("the Team page and the Users page list the people with no Invite, Add to team or Approve", async ({
     page,
   }) => {
     await mockTeamPage(page, false);
@@ -461,13 +464,13 @@ test.describe("internal-auditor: a reader sees no placement action (T-IV5)", () 
 });
 
 // Review sheet section 3: axe and one 375 px check with each new dialog open.
-test.describe("dialogs open at 375px (INV2): no serious or critical axe violation, no overflow", () => {
+test.describe("dialogs open at 375px (INV2, TM2): no serious or critical axe violation, no overflow", () => {
   test.beforeEach(async ({ context, page }) => {
     await signInAsTestUser(context, { roles: ["internal-admin"] });
     await page.setViewportSize({ width: 375, height: 800 });
   });
 
-  test("Team page: the confirm dialog and the Approve and add dialog", async ({
+  test("Team page: the confirm dialog and the Approve dialog", async ({
     page,
   }) => {
     await mockTeamPage(page, true);
@@ -482,15 +485,10 @@ test.describe("dialogs open at 375px (INV2): no serious or critical axe violatio
     await expectClean(page);
     await page.getByRole("button", { name: "Cancel" }).click();
 
-    await panel
-      .getByRole("button", { name: `Approve and add ${IVY_KEY}` })
-      .click();
-    const accept = page.getByRole("dialog", { name: /approve and add/i });
-    await expect(accept.getByRole("radio", { name: /Ivy Chen/ })).toBeVisible();
-    await accept.getByLabel(/reason/i).fill("Same person");
-    await expectClean(page);
-    await accept.getByRole("button", { name: "Confirm" }).click();
-    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await panel.getByRole("button", { name: `Approve ${IVY_KEY}` }).click();
+    const accept = page.getByRole("dialog", { name: /approve/i });
+    await expect(accept).toContainText("Ivy Chen");
+    await waitForAnimations(page);
     await expectClean(page);
   });
 
@@ -514,3 +512,218 @@ test.describe("dialogs open at 375px (INV2): no serious or critical axe violatio
     await expectClean(page);
   });
 });
+
+// T-TM7 (Design System - Team page, round 4; Access Control - Invites in the
+// member list, Accept a pending invite): the one member list. Invite on the
+// Edit page, see the invite as a row of the Team page's member list ("Invited
+// - not a member yet", Approve, Cancel invite), Approve it, see the member
+// without a reload. Why mocked: the harness has no signed-in identity for the
+// invite to bind to (Rule 60.24); the app-membership reads, the invite write,
+// the candidates and the accept route are fulfilled from fixtures, with state
+// shared by the pages of one test. The route logic is tested with the routes.
+const HIRE_KEY = "new.hire@example.test";
+const EDIT_URL = `${TEAM_URL}/edit`;
+
+async function mockMemberList(page: Page) {
+  const written: Written[] = [];
+  let invited = false;
+  let approved = false;
+  await page.route(/\/api\/sync-status(\?|$)/, (route) =>
+    route.fulfill({ json: { data: { state: "never-synced" } } }),
+  );
+  await page.route(/\/api\/litellm\/me(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          linked: false,
+          enabledOperations: [],
+          teams: [
+            {
+              teamId: TEAM_ID,
+              teamName: "Payments",
+              linked: false,
+              configurable: false,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route(/\/api\/access\/org-units(\?|$)/, (route) =>
+    route.fulfill({ json: { data: ORG_UNITS } }),
+  );
+  await page.route(/\/api\/access\/stale(\?|$)/, (route) =>
+    route.fulfill({ json: { data: { items: [] } } }),
+  );
+  await page.route(/\/api\/access\/pending(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          items:
+            invited && !approved
+              ? [
+                  {
+                    kind: "affiliation",
+                    emailOrUpn: HIRE_KEY,
+                    teamId: TEAM_ID,
+                    createdBy: "oid-admin",
+                    createdAt: "2026-11-20T10:00:00.000Z",
+                    version: 1,
+                  },
+                ]
+              : [],
+        },
+      },
+    }),
+  );
+  await page.route(
+    new RegExp(`/api/teams/${TEAM_ID}/members(\\?|$)`),
+    (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { emailOrUpn?: string };
+        written.push({ path: "members", body });
+        invited = true;
+        return route.fulfill({ status: 201, json: { data: { ok: true } } });
+      }
+      return route.fulfill({
+        json: {
+          data: {
+            items: approved
+              ? [
+                  {
+                    oid: "oid-hire",
+                    displayName: "New Hire",
+                    email: HIRE_KEY,
+                    teamId: TEAM_ID,
+                    source: "ui",
+                    version: 1,
+                    createdAt: "2026-11-20T10:00:00.000Z",
+                    updatedAt: "2026-11-20T10:00:00.000Z",
+                    createdBy: "oid-admin",
+                  },
+                ]
+              : [],
+          },
+        },
+      });
+    },
+  );
+  await page.route(
+    /\/members\/pending\/new\.hire(%40|@)example\.test\//,
+    (route) => {
+      if (route.request().method() === "POST") {
+        written.push({ path: "accept", body: route.request().postDataJSON() });
+        approved = true;
+        return route.fulfill({
+          json: { data: { oid: "oid-hire", teamId: TEAM_ID } },
+        });
+      }
+      return route.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                oid: "oid-hire",
+                displayName: "New Hire",
+                upn: HIRE_KEY,
+                email: HIRE_KEY,
+                exact: true,
+                signal: "upn",
+              },
+            ],
+          },
+        },
+      });
+    },
+  );
+  return written;
+}
+
+for (const role of ["internal-admin", "internal-org-admin"] as const) {
+  test(`${role}: invite on the Edit page, see the invite row in the member list, Approve, see the member (T-TM7)`, async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: [role] });
+    const written = await mockMemberList(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.goto(EDIT_URL);
+    await waitForHydration(page);
+    const add = page.getByRole("region", { name: "Add member" });
+    await add
+      .getByRole("textbox", { name: /work email or upn/i })
+      .fill(HIRE_KEY);
+    await add.getByRole("button", { name: "Add member" }).click();
+    await expect.poll(() => written.length).toBe(1);
+    expect(written[0]).toEqual({
+      path: "members",
+      body: { emailOrUpn: HIRE_KEY },
+    });
+
+    await page.goto(TEAM_URL);
+    await waitForHydration(page);
+    const list = page.getByRole("region", { name: "Members" });
+    const invite = list.getByRole("row", { name: new RegExp(HIRE_KEY) });
+    await expect(invite).toContainText("Invited — not a member yet");
+    await expect(
+      invite.getByRole("button", { name: /^Approve/ }),
+    ).toBeVisible();
+    await expect(
+      invite.getByRole("button", { name: /^Cancel invite/ }),
+    ).toBeVisible();
+    // No separate pending section (T-TM1).
+    await expect(
+      page.getByRole("region", { name: "Pending and stale access" }),
+    ).toHaveCount(0);
+
+    await invite.getByRole("button", { name: /^Approve/ }).click();
+    const dialog = page.getByRole("dialog", { name: /approve/i });
+    await expect(dialog).toContainText("New Hire");
+    await expect(dialog).toContainText("Payments");
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+
+    // D-R4-5: the list re-reads, no reload.
+    const member = list.getByRole("row", { name: /New Hire/ });
+    await expect(member).toBeVisible();
+    await expect(member).not.toContainText("Invited");
+    await expect(
+      list.getByRole("row", { name: new RegExp(HIRE_KEY) }),
+    ).not.toContainText("Invited — not a member yet");
+    expect(written[1]).toEqual({ path: "accept", body: { oid: "oid-hire" } });
+  });
+}
+
+for (const width of [375, 1440]) {
+  test(`the member list with an invite and the Approve dialog at ${width}px: no serious or critical axe violation, no overflow (T-TM7)`, async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    const written = await mockMemberList(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(EDIT_URL);
+    await waitForHydration(page);
+    const add = page.getByRole("region", { name: "Add member" });
+    await add
+      .getByRole("textbox", { name: /work email or upn/i })
+      .fill(HIRE_KEY);
+    await add.getByRole("button", { name: "Add member" }).click();
+    await expect.poll(() => written.length).toBe(1);
+
+    await page.goto(TEAM_URL);
+    await waitForHydration(page);
+    const invite = page
+      .getByRole("region", { name: "Members" })
+      .getByRole("row", { name: new RegExp(HIRE_KEY) });
+    await expect(invite).toBeVisible();
+    await waitForAnimations(page);
+    await expectClean(page);
+
+    await invite.getByRole("button", { name: /^Approve/ }).click();
+    await expect(page.getByRole("dialog", { name: /approve/i })).toBeVisible();
+    await waitForAnimations(page);
+    await expectClean(page);
+  });
+}

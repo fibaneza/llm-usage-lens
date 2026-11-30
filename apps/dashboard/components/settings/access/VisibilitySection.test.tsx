@@ -16,6 +16,11 @@ import { expectFieldHelp } from "@/test/support/team-field-help";
 
 import { VisibilitySection } from "./VisibilitySection";
 
+// The sections re-read after a write and may refresh the page (T-TM6).
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
+
 // Source: docs/specs/2026-11-10-access-control.md - "Visibility and
 // inheritance" (team level visible/hidden default visible; user level
 // all/own/none default own; department level default hidden and its cap
@@ -478,4 +483,38 @@ describe("VisibilitySection FieldHelp (T-TP6)", () => {
       await expectFieldHelp(field);
     },
   );
+});
+
+// Design System - Team page, round 4 (unit TM2), D-R4-5 and T-TM6: after
+// Save visibility the setting is read again without a reload, so the version
+// the next save sends is the stored one (a second save is not a stale 409).
+describe("VisibilitySection re-reads after Save (T-TM6)", () => {
+  it("saving reads the team's visibility again, and a second save sends the new version", async () => {
+    const user = userEvent.setup();
+    let stored = { ...TEAM_VIS };
+    const api = stubAccessApi(
+      routes({
+        "GET /api/teams/team-pay/visibility": () => ok(stored),
+        "PUT /api/teams/team-pay/visibility": (call: { body: unknown }) => {
+          const body = call.body as { userLevel: string };
+          stored = { ...stored, userLevel: body.userLevel, version: 4 };
+          return ok(stored);
+        },
+      }),
+    );
+    renderWithProviders(<VisibilitySection viewer={ADMIN} teamId="team-pay" />);
+    const level = await screen.findByLabelText("User level");
+    const reads = () => api.to("GET /api/teams/team-pay/visibility").length;
+    const before = reads();
+    await user.selectOptions(level, "None");
+    await user.click(screen.getByRole("button", { name: "Save visibility" }));
+    await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await user.selectOptions(screen.getByLabelText("User level"), "Own");
+    await user.click(screen.getByRole("button", { name: "Save visibility" }));
+    await vi.waitFor(() => expect(api.writes()).toHaveLength(2));
+    expect(api.writes()[1]?.body).toMatchObject({
+      userLevel: "own",
+      version: 4,
+    });
+  });
 });

@@ -10,6 +10,8 @@ const MESSAGES: Record<string, string> = {
   MANAGED_BY_SSO: "This is managed in Entra. Change it there.",
   ALREADY_AFFILIATED:
     "This person already belongs to a team. Use Move to change their team.",
+  ALREADY_INVITED:
+    "This address already has a pending invite. Approve or cancel it in the member list.",
   SSO_BOUND:
     "This user signs in with single sign-on (Entra), so password actions don't apply.",
   WEAK_PASSWORD: "That password is too weak. Choose a longer one.",

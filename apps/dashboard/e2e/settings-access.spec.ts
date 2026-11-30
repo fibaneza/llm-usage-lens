@@ -5,6 +5,12 @@ import { waitForHydration } from "./support/hydration";
 import { signInAsTestUser } from "./support/session";
 import { mockApi, SETUP_LINK, SETUP_TOKEN } from "./support/settings-api";
 
+// Unit TM2 (Access Control - "Invites in the member list", T-TM1; Design System -
+// Team page, round 4, Settings -> Access -> People): the section "Pending and
+// stale access" is retired; a pending member invite is a row of the Members
+// list ("Invited - not a member yet", with its team's stale mark), so the People
+// tab holds Members and Team admins only, for every role.
+//
 // Source: docs/specs/2026-11-10-access-control.md - "Permission matrix",
 // "API routes (additions)" (reads: internal-admin and internal-auditor on the
 // admin-only sections), "Password users" (Setup D22: the link is shown in one
@@ -42,6 +48,7 @@ async function open(page: Page, path: string) {
 
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 2, name, exact: true });
+// TM2: the retired section; asserted absent, never present.
 const PENDING = "Pending and stale access";
 // D-ST6: the export is on the Audit page twice - a header action (outside any
 // section) and the Access review section's own link (inside its region).
@@ -57,7 +64,7 @@ const sectionExport = (page: Page) =>
 
 // Which sections each tab shows for an admin (Design System sub-tab table).
 const ADMIN_TABS: [string, string[]][] = [
-  [PEOPLE, ["Members", "Team admins", PENDING]],
+  [PEOPLE, ["Members", "Team admins"]],
   [VISIBILITY, ["Visibility"]],
   [ROLES, ["Group mappings", "Role grants"]],
   [IDENTITIES, ["Identity links", "Identity mapping"]],
@@ -234,20 +241,37 @@ test.describe("settings access tabs - internal-admin", () => {
     });
   }
 
-  test("the pending and stale lists show the pending invitation and the idle access with their reasons", async ({
+  test("a pending invitation is a row of the Members list, marked as not a member yet, and there is no Pending and stale access section (T-TM1)", async ({
     page,
   }) => {
     await mockApi(page);
     await open(page, PEOPLE);
-    const section = page.getByRole("region", {
-      name: "Pending and stale access",
-    });
+    await expect(heading(page, PENDING)).toHaveCount(0);
+    await expect(page.getByRole("region", { name: PENDING })).toHaveCount(0);
+    const members = page.getByRole("region", { name: "Members" });
+    const invite = members.getByRole("row", { name: /new\.hire@example\.com/ });
+    await expect(invite).toContainText("Invited — not a member yet");
     await expect(
-      section.getByRole("row", { name: /new\.hire@example\.com/ }),
-    ).toContainText("Payments");
-    const idle = section.getByRole("row", { name: /Alice Adams/ });
-    await expect(idle).toContainText(/no sign-in for 90 days/i);
-    await expect(idle).toContainText("2026-06-01");
+      invite.getByRole("button", { name: /^Approve/ }),
+    ).toBeVisible();
+    await expect(
+      invite.getByRole("button", { name: /^Cancel invite/ }),
+    ).toBeVisible();
+    // The accepted member stays a plain row.
+    await expect(
+      members.getByRole("row", { name: /Alice Adams/ }).first(),
+    ).not.toContainText("Invited");
+  });
+
+  test("an old #pending-access link opens the member list (T-TM1; Design System - Settings Page)", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${PEOPLE}#pending-access`);
+    await waitForHydration(page);
+    await expect(heading(page, "Members")).toBeVisible();
+    await expect(heading(page, PENDING)).toHaveCount(0);
   });
 
   test("the Members team picker lists a registry team that has no usage (F10)", async ({
@@ -404,11 +428,10 @@ test.describe("settings access tabs - other roles", () => {
         await expect(heading(page, name)).toBeVisible();
       }
     }
-    // D34 reversed (Access Control spec): the auditor reads Pending and stale
-    // access, and nothing else on People.
-    await open(page, PEOPLE);
-    await expect(heading(page, PENDING)).toBeVisible();
-    for (const name of ["Members", "Team admins"]) {
+    // TM2: no Pending and stale access section any more; the auditor has no
+    // member, admin or invite list on People.
+    await page.goto(PEOPLE);
+    for (const name of ["Members", "Team admins", PENDING]) {
       await expect(heading(page, name)).toHaveCount(0);
     }
     // No write controls on any tab.
@@ -440,9 +463,10 @@ test.describe("settings access tabs - other roles", () => {
     await signInAsTestUser(context, { roles: ["internal-org-admin"] });
     await mockApi(page);
     await open(page, PEOPLE);
-    for (const name of ["Members", "Team admins", PENDING]) {
+    for (const name of ["Members", "Team admins"]) {
       await expect(heading(page, name)).toBeVisible();
     }
+    await expect(heading(page, PENDING)).toHaveCount(0);
     await open(page, VISIBILITY);
     await expect(heading(page, "Visibility")).toBeVisible();
     // The configuration tabs are not rendered in the tab rows.
@@ -462,7 +486,7 @@ test.describe("settings access tabs - other roles", () => {
     for (const path of [`${BASE}/accounts`, PEOPLE, SIGN_IN]) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(404);
-      for (const name of ALL_HEADINGS) {
+      for (const name of [...ALL_HEADINGS, PENDING]) {
         await expect(heading(page, name)).toHaveCount(0);
       }
     }

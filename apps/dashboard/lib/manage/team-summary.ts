@@ -5,6 +5,7 @@ import { trace } from "@opentelemetry/api";
 import { isAdminScopeSuspended, runBounded } from "@llm-usage-lens/shared";
 import type { AdminScope } from "@llm-usage-lens/shared";
 
+import type { TeamEditTarget } from "@/components/manage/team-edit/TeamDetailsPanel";
 import type { TeamSummaryPanelProps } from "@/components/manage/TeamSummaryPanel";
 import { cursorSecret } from "@/lib/api/access-route";
 import type { TeamDirectoryEntry } from "@/lib/api/team-directory";
@@ -24,7 +25,10 @@ import { listProxyTeams } from "@/lib/litellm/operations";
 // ruling Q-B1: the LiteLLM alias and id only for a global role; a lead sees
 // Linked or Not linked). Built per request from existing reads; nothing here
 // is cached (Rule 60.10).
-export type TeamSummary = Omit<TeamSummaryPanelProps, "canEdit">;
+// The edit target feeds the Edit page's Details panel (round 4, T-TM5).
+export type TeamSummary = TeamSummaryPanelProps & {
+  editTarget?: TeamEditTarget;
+};
 
 const IDENTITY_READ_CONCURRENCY = 5;
 

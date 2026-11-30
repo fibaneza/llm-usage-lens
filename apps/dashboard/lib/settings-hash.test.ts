@@ -5,6 +5,7 @@ import {
   AUDITOR,
   ORG_ADMIN,
   PLAIN_VIEWER,
+  TEAM_ADMIN,
 } from "@/test/fixtures/access-viewers";
 
 import { resolveSettingsHash } from "./settings-hash";
@@ -26,7 +27,6 @@ const MANAGE_LITELLM = "/dashboard/manage/litellm";
 const OLD_SLUGS: [string, string][] = [
   ["members", `${BASE}/access/people`],
   ["team-admins", `${BASE}/access/people`],
-  ["pending-access", `${BASE}/access/people`],
   ["visibility", `${BASE}/access/visibility`],
   ["group-mappings", `${BASE}/access/roles`],
   ["role-grants", `${BASE}/access/roles`],
@@ -88,13 +88,33 @@ describe("resolveSettingsHash", () => {
     ).toBeNull();
   });
 
-  it("ignores a slug whose section the caller cannot use inside a sub-tab they can", () => {
-    // The auditor has People, with Pending and stale access only (D34).
-    const tabs = settingsTabsFor(AUDITOR);
-    expect(resolveSettingsHash("#members", tabs)).toBeNull();
-    expect(resolveSettingsHash("#pending-access", tabs)).toBe(
-      `${BASE}/access/people#pending-access`,
+  // Design System - Settings Page, Access sub-tabs (unit TM2, 2026-11-27):
+  // "an old #pending-access link opens the member list".
+  it("#pending-access opens the member list: the People sub-tab, anchored on #members", () => {
+    expect(resolveSettingsHash("#pending-access", settingsTabsFor(ADMIN))).toBe(
+      `${BASE}/access/people#members`,
     );
+    expect(
+      resolveSettingsHash("pending-access", settingsTabsFor(TEAM_ADMIN)),
+    ).toBe(`${BASE}/access/people#members`);
+  });
+
+  // D-TM2e, D-R4-4, T-TM1: the auditor reads the member list, so its old
+  // #pending-access link lands on People too.
+  it("#pending-access and #members open the member list for the auditor (D-TM2e)", () => {
+    const tabs = settingsTabsFor(AUDITOR);
+    expect(resolveSettingsHash("#pending-access", tabs)).toBe(
+      `${BASE}/access/people#members`,
+    );
+    expect(resolveSettingsHash("#members", tabs)).toBe(
+      `${BASE}/access/people#members`,
+    );
+  });
+
+  it("#pending-access and #members are ignored for a caller with no People sub-tab (a plain viewer)", () => {
+    const tabs = settingsTabsFor(PLAIN_VIEWER);
+    expect(resolveSettingsHash("#pending-access", tabs)).toBeNull();
+    expect(resolveSettingsHash("#members", tabs)).toBeNull();
   });
 });
 

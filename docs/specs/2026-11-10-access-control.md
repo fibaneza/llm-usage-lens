@@ -755,7 +755,10 @@ scope stays a grant). Rules:
   (`NOT_FOUND`), no existence oracle (amended 2026-11-18, INV1 review
   R2-B1; D17, T22); for `internal-admin` and `internal-org-admin` the
   target must be an identity in the tenant (`404`) → privileged `409` →
-  the bind (`409` conflicts).
+  the bind (`409` conflicts). *(Check order superseded 2026-11-30 by D-TM2d,
+  unit TM2: one shared bindable predicate runs first for every role, then
+  privileged `409`, then a Lead's affiliated target `404`, then the bind —
+  see* Invites in the member list *→ D-TM2d.)*
 
 **Approve, a confirmation (unit TM2, 2026-11-27; user: "rename to approve
 and we dont need a search people to approve - only a confirmation and
@@ -881,6 +884,57 @@ team" for a person who was in no list.
   D-R4-3, 2026-11-27; reason: a Lead must not learn the teams outside its scope).
   Both messages add "to <team>" / "of <team>" when the other team is in the
   caller's scope, and "another team" otherwise.
+- **Add by email of a member** (agent decision D-TM2a, 2026-11-30, unit TM2
+  diagnosis; reason: the diagnosis found `POST /api/teams/[id]/members` created
+  an invite with `201` for an email whose identity is already a member — of
+  another team or of this team — an invite that can never bind usefully). The
+  route looks the email up first: a member of any team, this one included,
+  answers `409 ALREADY_AFFILIATED` (the team named by the rule above) and no
+  invite is written.
+  The lookup uses the same tenant and person rule as D-TM2d, so an identity
+  of another tenant or a non-person (the master user) with the same email
+  never blocks an invite; with no tenant configured it skips non-persons only
+  and still blocks a member, because a blocking check fails toward blocking
+  (TM2 review round 1, B4; agent decision, 2026-12-01). The check always runs
+  with the actor the permission check resolved; there is no path to `201`
+  without it (B3).
+- **The auditor keeps its read of invites** (agent decision D-TM2e,
+  2026-11-30, coordinator ruling; reason: the auditor keeps its read — D-R4-4,
+  no permission change). With the separate pending section gone, Settings →
+  People shows `internal-auditor` the merged member list (members and invite
+  rows, "Invited — not a member yet", "Stale") read-only: no Approve, Cancel
+  invite, Move or Remove control is rendered. It uses the read routes the
+  auditor could already call; no new read scope; every write stays `403`
+  before parsing.
+- **The candidates route takes no `q`** (agent decision D-TM2b, 2026-11-30;
+  reason: the directory search is gone for every role, T-TM2): a `q` in the
+  query is ignored, not refused, as a Lead's already was.
+- **The accept target for each role** (agent decision D-TM2d, 2026-11-30,
+  unit TM2; accepted by coordinator ruling, 2026-11-30; reason: T-TM2 and
+  T-R4-1 close the directory pick, while T-INV6 keeps `409` for a target who
+  is already a member, which the candidate set leaves out). **Bindable ==
+  candidates, for every role:** one shared predicate decides whether an
+  identity may be bound to the invite, and `listInviteCandidates` uses the
+  same predicate: the identity is named by the invite key, is in the
+  invite's tenant, and is a person (a non-person identity, such as the master
+  user, is out). An identity outside it is refused with `404` and one
+  `denied` record, for a Lead and for `internal-admin` / `internal-org-admin`
+  alike, first; nothing is written. Then, unchanged, a privileged target is
+  `409 PRIVILEGED_TARGET` for every role (T-INV3) and a self-accept is `403`
+  (INV1). The one difference: for
+  `internal-admin` and `internal-org-admin` a key-matching identity that is
+  already a member answers `409 ALREADY_AFFILIATED` (they may see affiliation;
+  it is never bound, and it answers the race where the person joins a team
+  between the list and the accept), where a Lead gets `404` and learns nothing
+  about membership. The accept route's refusal codes do not change (coordinator
+  clarification, 2026-11-30), with one consequence of the order, accepted by
+  the coordinator (TM2 review round 1, 2026-12-01): a Lead naming a
+  privileged identity that already belongs to a team now gets `409
+  PRIVILEGED_TARGET` instead of `404`, because the privileged check runs
+  before the affiliation split. Reason: it reveals that the identity is
+  privileged — which the privileged refusal already shows for any key-named
+  identity — not its membership. T-TM2's "for every role" is read with this
+  clarification.
 
 | Test | Proves |
 |---|---|

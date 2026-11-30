@@ -1,6 +1,7 @@
 "use client";
 
 import { parseAsStringLiteral, useQueryState } from "nuqs";
+import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
@@ -14,6 +15,7 @@ import { MembersPanel } from "@/components/litellm/team/MembersPanel";
 import { ModelsPanel } from "@/components/litellm/team/ModelsPanel";
 import { useMeQuery } from "@/components/litellm/use-me-query";
 import { useTeamDetailState } from "@/components/litellm/use-team-detail";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const PANEL_SKELETON = <Skeleton className="h-40 w-full" />;
@@ -44,6 +46,9 @@ type TeamPageContentProps = {
   access?: ReactNode;
   // Server-rendered team summary (Design System - Team page, round 3, TP1).
   summary?: ReactNode;
+  // The page's one button, a link to the Edit page (Design System - Team page,
+  // round 4, T-TM5); the server decides the label by the caller's rights.
+  editLabel?: "Edit team" | "Team settings";
 };
 
 // The Team Management page body (Design System - Management pages, Team; LiteLLM
@@ -56,8 +61,19 @@ export function TeamPageContent({
   scopeLabel,
   access,
   summary,
+  editLabel,
 }: TeamPageContentProps) {
   const me = useMeQuery();
+  const actions =
+    editLabel !== undefined ? (
+      <Button asChild variant="outline" size="sm">
+        <Link
+          href={`/dashboard/manage/team/${encodeURIComponent(teamId)}/edit`}
+        >
+          {editLabel}
+        </Link>
+      </Button>
+    ) : undefined;
 
   if (me.isPending) return <Skeleton className="h-40 w-full" />;
   if (me.data?.status !== "ok") {
@@ -72,7 +88,7 @@ export function TeamPageContent({
   if (!team) {
     return (
       <div className="flex flex-col gap-4">
-        <PageHeader description={DESCRIPTION} />
+        <PageHeader description={DESCRIPTION} actions={actions} />
         {summary}
         <p className="text-muted-foreground text-sm">
           This team is not available.
@@ -86,6 +102,7 @@ export function TeamPageContent({
     <div className="flex flex-col gap-4">
       <PageHeader
         description={DESCRIPTION}
+        actions={actions}
         scopeLine={
           scopeLabel
             ? { label: scopeLabel, names: teams.map((t) => t.teamName) }

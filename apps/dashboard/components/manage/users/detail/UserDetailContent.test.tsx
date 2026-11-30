@@ -830,7 +830,7 @@ describe("every edit calls the existing route (D-US7, D-US9)", () => {
 
 // INV2: Design System - Management -> Users ("Placing a person by hand": "On
 // the People table and the user page, the same row actions as the Team page
-// (Invite, Add to team, Approve and add), from one set of components") and
+// (Invite, Add to team, Approve; label superseded 2026-11-27 by Team page, round 4, unit TM2), from one set of components") and
 // Access Control - "Placing a person by hand" (a caller who may write members
 // gets the person's state; readers get none, T-IV5). Contract addition to
 // IdentityDetail: `state?: "signed-in" | "invited"` and, when invited,
@@ -858,7 +858,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("an invited person with no team offers Approve and add, which opens the accept dialog for the invite's team and key", async () => {
+  it("an invited person with no team offers Approve, which opens the confirmation for the invite's team and key (T-TM3)", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     overrides = {
       "GET /api/teams/team-a/members/pending/alice@company.com/candidates":
@@ -886,16 +886,16 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     );
     await user.click(
       await within(teamRegion()).findByRole("button", {
-        name: "Approve and add Alice Anderson (Payments)",
+        name: "Approve Alice Anderson (Payments)",
       }),
     );
-    const dialog = await screen.findByRole("dialog", {
-      name: /approve and add/i,
-    });
+    const dialog = await screen.findByRole("dialog", { name: /approve/i });
     expect(dialog).toHaveTextContent("alice@company.com");
     expect(
-      await within(dialog).findByRole("radio", { name: /Alice Anderson/ }),
-    ).toBeChecked();
+      await within(dialog).findByText(
+        /Approve Alice Anderson \(alice@company\.com\)\? They join Payments now/,
+      ),
+    ).toBeVisible();
     expect(writes()).toEqual([]);
   });
 
@@ -911,12 +911,12 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     );
     expect(
       await within(teamRegion()).findByRole("button", {
-        name: "Approve and add Alice Anderson (Payments)",
+        name: "Approve Alice Anderson (Payments)",
       }),
     ).toBeVisible();
     expect(
       within(teamRegion()).getByRole("button", {
-        name: "Approve and add Alice Anderson (Ledger)",
+        name: "Approve Alice Anderson (Ledger)",
       }),
     ).toBeVisible();
   });
@@ -926,7 +926,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     await within(teamRegion()).findByText("No team.");
     expect(
       within(teamRegion()).queryByRole("button", {
-        name: /add .* to team|approve and add|invite/i,
+        name: /add .* to team|approve|invite/i,
       }),
     ).toBeNull();
     unmount();
@@ -934,7 +934,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     await within(teamRegion()).findByText("Payments");
     expect(
       within(teamRegion()).queryByRole("button", {
-        name: /add .* to team|approve and add|invite/i,
+        name: /add .* to team|approve|invite/i,
       }),
     ).toBeNull();
   });

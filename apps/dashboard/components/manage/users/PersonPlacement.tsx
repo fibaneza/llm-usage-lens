@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 
 // Source: Design System - Management -> Users, "Placing a person by hand"
 // (INV2): the People table and the user page offer Add to team (signed in, no
-// team) and Approve and add (an invite exists) from one set of components.
+// team) and Approve (an invite exists) from one set of components.
 // `state` arrives only for callers who may write members (T-IV5); the routes
 // decide every write again.
 export function PersonPlacement({
@@ -72,10 +72,10 @@ export function PersonPlacement({
           type="button"
           variant="outline"
           size="sm"
-          aria-label={`Approve and add ${name} (${teamName(invite.teamId)})`}
+          aria-label={`Approve ${name} (${teamName(invite.teamId)})`}
           onClick={() => setApproving(`${invite.teamId}\u0000${invite.key}`)}
         >
-          Approve and add
+          Approve
         </Button>
       ))}
       {target ? (
@@ -83,7 +83,6 @@ export function PersonPlacement({
           teamId={target.teamId}
           teamName={teamName(target.teamId)}
           inviteKey={target.key}
-          canSearch={false}
           onClose={() => setApproving(null)}
           onAccepted={() => {
             setApproving(null);

@@ -1,9 +1,10 @@
 "use client";
 
 import { AdminScopeRowSchema } from "@llm-usage-lens/shared";
-import type { AdminScopeRow } from "@llm-usage-lens/shared";
+import type { AdminScopeRow, PendingItem } from "@llm-usage-lens/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
@@ -17,7 +18,10 @@ import {
   useOrgUnits,
 } from "@/components/settings/access/access-queries";
 import { IgnoredSchema } from "@/components/settings/access/access-schemas";
-import { accessCapabilities } from "@/components/settings/access/capabilities";
+import {
+  accessCapabilities,
+  canAcceptInvite,
+} from "@/components/settings/access/capabilities";
 import { ConfirmDialog } from "@/components/settings/access/ConfirmDialog";
 import {
   FormError,
@@ -25,6 +29,12 @@ import {
   FormStatus,
   NativeSelect,
 } from "@/components/settings/access/form-controls";
+import {
+  staleKeys,
+  usePendingInvites,
+  useStaleInvites,
+  utcDay,
+} from "@/components/settings/access/invite-queries";
 import type { AccessViewer } from "@/components/settings/access/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,6 +58,8 @@ import { sectionData } from "@/lib/query/section-data";
 // (additions)". The write routes enforce the matrix again (Rule 10.3).
 const EmailSchema = z.email("Enter a valid email address");
 
+type AdminInvite = PendingItem & { kind: "adminScope" };
+
 type ScopeOption = {
   key: string;
   type: "team" | "department";
@@ -69,6 +81,7 @@ export function TeamAdminsSection({
 }) {
   const capabilities = accessCapabilities(viewer);
   const queryClient = useQueryClient();
+  const router = useRouter();
   const orgUnits = sectionData(useOrgUnits());
 
   const [chosen, setChosen] = useState<string | null>(null);
@@ -76,6 +89,7 @@ export function TeamAdminsSection({
   const [emailError, setEmailError] = useState<string | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<AdminScopeRow | null>(null);
+  const [cancelling, setCancelling] = useState<AdminInvite | null>(null);
 
   const options: ScopeOption[] = teamId
     ? [
@@ -116,9 +130,40 @@ export function TeamAdminsSection({
     enabled: scope !== undefined,
   });
   const admins = sectionData(adminsQuery);
+  // Unit TM2 (Access Control - "Invites in the member list"): the admin invites
+  // of the scope join the list; the read has no ?teamId= (that keeps member
+  // invitations only). A failing read leaves the admins.
+  const invitesQuery = usePendingInvites(undefined, scope !== undefined);
+  const invites = (invitesQuery.data ?? []).filter(
+    (i): i is AdminInvite =>
+      i.kind === "adminScope" &&
+      i.scopeType === scope?.type &&
+      i.scopeId === scope.id,
+  );
+  const staleQuery = useStaleInvites(undefined, scope !== undefined);
+  const stale = staleKeys(
+    staleQuery.data,
+    (r) =>
+      r.kind === "adminScope" &&
+      r.scopeType === scope?.type &&
+      r.scopeId === scope?.id,
+  );
+  // Cancel follows the grant and remove rows: a team scope for the callers of
+  // the team (admin, org-admin, a lead or department admin in scope), a
+  // department scope for admin and org-admin only. The routes decide again.
+  const mayCancel = (invite: AdminInvite): boolean => {
+    if (invite.scopeType === "department") {
+      return capabilities.grantDepartmentAdmin;
+    }
+    const team = orgUnits?.teams.find((t) => t.id === invite.scopeId);
+    return (
+      team !== undefined &&
+      canAcceptInvite(viewer, { id: team.id, departmentId: team.departmentId })
+    );
+  };
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["access", "admins"] });
+  // D-R4-5: a write re-reads every access list.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
 
   const add = useMutation({
     mutationFn: (emailOrUpn: string) =>
@@ -136,6 +181,20 @@ export function TeamAdminsSection({
       void refresh();
     },
   });
+  const cancelInvite = useMutation({
+    mutationFn: (invite: AdminInvite) =>
+      mutateApi(
+        `${scopePath(invite.scopeType, invite.scopeId)}/${idPath(invite.emailOrUpn)}`,
+        "DELETE",
+        { version: invite.version },
+        IgnoredSchema,
+      ),
+    onSuccess: () => {
+      setCancelling(null);
+      void refresh();
+    },
+    onError: () => void refresh(),
+  });
   const revoke = useMutation({
     mutationFn: (admin: AdminScopeRow) =>
       mutateApi(
@@ -147,6 +206,7 @@ export function TeamAdminsSection({
     onSuccess: () => {
       setRevoking(null);
       void refresh();
+      router.refresh();
     },
     onError: () => void refresh(),
   });
@@ -155,7 +215,7 @@ export function TeamAdminsSection({
     return <Skeleton className="h-48 w-full" />;
   }
   if (scope === undefined) return <EmptyState title="No teams to manage." />;
-  if (admins === undefined) {
+  if (admins === undefined || invitesQuery.isPending) {
     return <Skeleton className="h-48 w-full" />;
   }
 
@@ -198,7 +258,7 @@ export function TeamAdminsSection({
         </div>
       ) : null}
 
-      {admins.length === 0 ? (
+      {admins.length === 0 && invites.length === 0 ? (
         <EmptyState title={`No admins for this ${scope.type} yet.`} />
       ) : (
         <Table>
@@ -253,6 +313,38 @@ export function TeamAdminsSection({
                 </TableRow>
               );
             })}
+            {invites.map((invite) => (
+              <TableRow key={`invite:${invite.emailOrUpn}`}>
+                <TableCell>{invite.emailOrUpn}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">Invited — not an admin yet</Badge>
+                    {stale.has(invite.emailOrUpn.toLowerCase()) ? (
+                      <Badge variant="outline">Stale</Badge>
+                    ) : null}
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {utcDay(invite.createdAt)}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className="bg-card sticky right-0">
+                  {mayCancel(invite) ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Cancel invite ${invite.emailOrUpn}`}
+                      onClick={() => {
+                        cancelInvite.reset();
+                        setCancelling(invite);
+                      }}
+                    >
+                      Cancel invite
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       )}
@@ -285,6 +377,19 @@ export function TeamAdminsSection({
         {notice ? <FormStatus>{notice}</FormStatus> : null}
       </form>
 
+      {cancelling ? (
+        <ConfirmDialog
+          title="Cancel invite"
+          description={`Cancel the invite for ${cancelling.emailOrUpn}? They will not become an admin at their first sign-in.`}
+          confirmLabel="Cancel invite"
+          pending={cancelInvite.isPending}
+          error={
+            cancelInvite.isError ? accessErrorMessage(cancelInvite.error) : null
+          }
+          onConfirm={() => cancelInvite.mutate(cancelling)}
+          onClose={() => setCancelling(null)}
+        />
+      ) : null}
       {revoking ? (
         <ConfirmDialog
           title="Revoke admin"

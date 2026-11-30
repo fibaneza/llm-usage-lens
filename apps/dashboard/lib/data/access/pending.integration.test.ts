@@ -72,14 +72,16 @@ describe("createPendingItem", () => {
     });
   });
 
-  it("returns ALREADY_AFFILIATED for a second pending affiliation (any case), no record", async () => {
+  // T-TM4 (Access Control - Invites in the member list: one email holds one
+  // invite, answered ALREADY_INVITED; ALREADY_AFFILIATED keeps meaning "a member").
+  it("T-TM4: returns ALREADY_INVITED for a second pending affiliation (any case, any team), no record", async () => {
     ok(await createPendingItem(affiliation("ada@example.com"), ctx));
     expect(
       await createPendingItem(
         affiliation("ADA@example.com", "t2"),
         ctxAt(NOW, "req-2"),
       ),
-    ).toEqual({ ok: false, code: "ALREADY_AFFILIATED" });
+    ).toEqual({ ok: false, code: "ALREADY_INVITED" });
     expect(await auditRecords()).toHaveLength(1);
   });
 

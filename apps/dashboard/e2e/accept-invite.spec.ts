@@ -6,10 +6,10 @@ import { signInAsTestUser } from "./support/session";
 import { mockApi, NOW } from "./support/settings-api";
 
 // Sources: Access Control - "Accept a pending invite" (unit INV1: an admin
-// binds a pending member invitation to a signed-in identity chosen from the
-// candidates, with a reason, confirmed in an AlertDialog), API routes
-// (.../candidates, .../accept); Design System - Management improvements
-// ("Accept a pending invite"). Component and refusal cases live in
+// binds a pending member invitation to a signed-in identity; unit TM2: the
+// invite is a row of the member list and Approve is one confirmation dialog,
+// no search box and no reason field, T-TM1, T-TM3), API routes
+// (.../candidates, .../accept); Design System - Team page, round 4. Component and refusal cases live in
 // AcceptInviteDialog.test.tsx / PendingAccessSection.test.tsx (Rule 60.24a);
 // this covers the real shell once. Why mocked: the harness seeds no pending
 // invite and a forged session cannot also be a signed-in candidate identity,
@@ -21,7 +21,7 @@ const BASE = "/api/teams/team-pay/members/pending/new.hire%40example.com";
 
 async function mockInvite(page: Page) {
   await mockApi(page);
-  let accepted: { oid: string; reason: string } | null = null;
+  let accepted: { oid: string } | null = null;
   const posts: unknown[] = [];
   const json = (data: unknown, status = 200) => ({ status, json: { data } });
   await page.route(/\/api\/access\/pending/, (route) =>
@@ -80,10 +80,7 @@ async function mockInvite(page: Page) {
     ),
   );
   await page.route(`**${BASE}/accept`, (route) => {
-    const body = route.request().postDataJSON() as {
-      oid: string;
-      reason: string;
-    };
+    const body = route.request().postDataJSON() as { oid: string };
     posts.push(body);
     accepted = body;
     return route.fulfill(json({ oid: body.oid, teamId: "team-pay" }));
@@ -96,7 +93,7 @@ test.describe("accept a pending invite (INV1)", () => {
     await signInAsTestUser(context, { roles: ["internal-admin"] });
   });
 
-  test("an admin picks the candidate, gives a reason, confirms, and the person is a member", async ({
+  test("an admin approves the one candidate in a confirmation, with no reason, and the invite row becomes a member (T-TM1, T-TM3)", async ({
     page,
   }) => {
     const posts = await mockInvite(page);
@@ -104,43 +101,33 @@ test.describe("accept a pending invite (INV1)", () => {
     await page.goto(PEOPLE);
     await waitForHydration(page);
 
-    const pending = page.getByRole("region", {
-      name: "Pending and stale access",
-    });
-    await pending
-      .getByRole("button", { name: /approve and add.*new\.hire@example\.com/i })
+    const members = page.getByRole("region", { name: "Members" });
+    await members
+      .getByRole("button", { name: /^Approve new\.hire@example\.com/ })
       .click();
 
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("radio", { name: /Jane Doe/ }).check();
-    await expect(dialog).toContainText(/UPN differs/i);
-    await dialog.getByLabel(/reason/i).fill("Same person, guest UPN");
-    await dialog.getByRole("button", { name: "Confirm" }).click();
-
-    const alert = page.getByRole("alertdialog");
-    await expect(alert).toContainText("Jane Doe");
-    await expect(alert).toContainText("Payments");
+    await expect(dialog).toContainText(
+      "Approve Jane Doe (new.hire@example.com)? They join Payments now.",
+    );
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+    await expect(dialog.getByLabel(/reason/i)).toHaveCount(0);
     expect(posts).toEqual([]);
-    await alert.getByRole("button", { name: "Add to team" }).click();
+    await dialog.getByRole("button", { name: "Approve", exact: true }).click();
 
+    await expect(members.getByRole("row", { name: /Jane Doe/ })).toBeVisible();
     await expect(
-      pending.getByRole("row", { name: /new\.hire@example\.com/ }),
+      members.getByRole("button", { name: /^Approve new\.hire/ }),
     ).toHaveCount(0);
-    expect(posts).toEqual([
-      { oid: "oid-jane", reason: "Same person, guest UPN" },
-    ]);
-    await expect(
-      page
-        .getByRole("region", { name: "Members" })
-        .getByRole("row", { name: /Jane Doe/ }),
-    ).toBeVisible();
+    expect(posts).toEqual([{ oid: "oid-jane" }]);
   });
 
   // U-B1 (INV1 review): Design System - Layout (375 / 1440, no horizontal
-  // overflow) and WCAG 2 A/AA; the dialog and the confirmation are the only
-  // new surfaces and the smoke pass cannot see them.
+  // overflow) and WCAG 2 A/AA; the confirmation dialog is the only new
+  // surface and the smoke pass cannot see it.
   for (const width of [375, 1440]) {
-    test(`the dialog and the confirmation at ${width}px: no serious or critical axe violation, no horizontal overflow`, async ({
+    test(`the Approve confirmation at ${width}px: no serious or critical axe violation, no horizontal overflow`, async ({
       page,
     }) => {
       await mockInvite(page);
@@ -149,14 +136,11 @@ test.describe("accept a pending invite (INV1)", () => {
       await waitForHydration(page);
 
       await page
-        .getByRole("region", { name: "Pending and stale access" })
-        .getByRole("button", {
-          name: /approve and add.*new\.hire@example\.com/i,
-        })
+        .getByRole("region", { name: "Members" })
+        .getByRole("button", { name: /^Approve new\.hire@example\.com/ })
         .click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("radio", { name: /Jane Doe/ }).check();
-      await dialog.getByLabel(/reason/i).fill("Same person, guest UPN");
+      await expect(dialog).toContainText("They join Payments now.");
 
       const check = async () => {
         const results = await new AxeBuilder({ page })
@@ -184,9 +168,6 @@ test.describe("accept a pending invite (INV1)", () => {
         expect(overflow.dialogs).toEqual([]);
       };
 
-      await check();
-      await dialog.getByRole("button", { name: "Confirm" }).click();
-      await expect(page.getByRole("alertdialog")).toBeVisible();
       await check();
     });
   }

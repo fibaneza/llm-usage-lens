@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useQueryState, parseAsString } from "nuqs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,11 +14,24 @@ import {
   page,
   stubAccessApi,
 } from "@/test/fakes/access-ui-stubs";
-import { ADMIN, TEAM_ADMIN } from "@/test/fixtures/access-viewers";
+import {
+  ADMIN,
+  AUDITOR,
+  DEPT_ADMIN,
+  ORG_ADMIN,
+  PLAIN_VIEWER,
+  TEAM_ADMIN,
+} from "@/test/fixtures/access-viewers";
 import { renderWithProviders } from "@/test/support/render-providers";
 import { expectFieldHelp } from "@/test/support/team-field-help";
 
 import { MembersSection } from "./MembersSection";
+
+// T-TM6: a write re-reads the lists and refreshes the page's server data.
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }),
+}));
 
 // Source: docs/specs/2026-11-10-access-control.md - "Membership, admin scopes
 // and lifecycle" (member: at most one team; Joiner: a work email becomes a
@@ -41,6 +54,7 @@ import { MembersSection } from "./MembersSection";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  refresh.mockClear();
 });
 
 const MEMBERS_URL = "GET /api/teams/team-pay/members";
@@ -53,6 +67,8 @@ function routes(extra: Record<string, unknown> = {}) {
       memberItem({ oid: "oid-bob", source: "sso", version: 5 }),
     ]),
     "GET /api/teams/team-risk/members": page([]),
+    "GET /api/access/pending": page([]),
+    "GET /api/access/stale": page([]),
     ...extra,
   };
 }
@@ -480,5 +496,500 @@ describe("MembersSection FieldHelp (T-TP6)", () => {
     await screen.findByRole("row", { name: /Alice Adams/ });
     expect(screen.getByLabelText("Work email or UPN")).toBeInTheDocument();
     await expectFieldHelp("Work email or UPN (add member)");
+  });
+});
+
+// Unit TM2, T-TM1 (Access Control - "Invites in the member list"; Design
+// System - "Team page, round 4", One member list): the member list is also the
+// team's pending member invites, read from GET /api/access/pending?teamId=
+// (member invitations only, filtered on the server) and GET /api/access/stale
+// (the stale mark). An invite row: the email, the badge "Invited — not a
+// member yet", the invite date (UTC), "Stale" from the stale read, Approve for
+// a caller of the accept-invite matrix row and Cancel invite (the existing
+// pending delete, DELETE /api/teams/<id>/members/<email> { version }).
+const invite = (over: Record<string, unknown> = {}) => ({
+  kind: "affiliation",
+  emailOrUpn: "new.hire@example.com",
+  teamId: "team-pay",
+  createdBy: "oid-admin",
+  createdAt: "2026-11-10T09:00:00.000Z",
+  version: 1,
+  ...over,
+});
+const adminInvite = (over: Record<string, unknown> = {}) =>
+  invite({
+    kind: "adminScope",
+    emailOrUpn: "lead@example.com",
+    teamId: undefined,
+    scopeType: "team",
+    scopeId: "team-pay",
+    ...over,
+  });
+const staleInvite = {
+  reason: "pending",
+  kind: "affiliation",
+  subject: "old.hire@example.com",
+  teamId: "team-pay",
+  since: "2026-09-01T09:00:00.000Z",
+};
+
+// Like the real route: with ?teamId= only that team's member invitations.
+function pendingRoute(items: () => unknown[]) {
+  return (call: { search: string }) => {
+    const teamId = new URLSearchParams(call.search).get("teamId");
+    const all = items() as { kind: string; teamId?: string }[];
+    return ok(
+      page(
+        teamId === null
+          ? all
+          : all.filter((i) => i.kind === "affiliation" && i.teamId === teamId),
+      ),
+    );
+  };
+}
+const inviteRoutes = (items: unknown[], extra: Record<string, unknown> = {}) =>
+  routes({
+    "GET /api/access/pending": pendingRoute(() => items),
+    ...extra,
+  });
+const inviteRow = (email: RegExp) => screen.getByRole("row", { name: email });
+const NEW_HIRE = /new\.hire@example\.com/;
+
+describe("MembersSection invites in the member list (T-TM1)", () => {
+  it("lists the members and the team's invites in one table, an invite marked 'Invited — not a member yet' with its UTC date", async () => {
+    stubAccessApi(
+      inviteRoutes([
+        invite(),
+        invite({ emailOrUpn: "risk.hire@example.com", teamId: "team-risk" }),
+        adminInvite(),
+      ]),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    expect(row).toHaveTextContent("Invited — not a member yet");
+    expect(row).toHaveTextContent("2026-11-10");
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(screen.getByRole("row", { name: /Alice Adams/ })).toBeVisible();
+    expect(
+      within(screen.getByRole("row", { name: /Alice Adams/ })).queryByText(
+        /Invited/,
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: /risk\.hire@/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: /lead@example\.com/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the team's invites with ?teamId= and the stale list, not the whole organisation", async () => {
+    const api = stubAccessApi(inviteRoutes([invite()]));
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    await screen.findByRole("row", { name: NEW_HIRE });
+    expect(api.to("GET /api/access/pending").length).toBeGreaterThan(0);
+    for (const call of api.to("GET /api/access/pending")) {
+      expect(new URLSearchParams(call.search).get("teamId")).toBe("team-pay");
+    }
+    expect(api.to("GET /api/access/stale").length).toBeGreaterThan(0);
+  });
+
+  it("follows the chooser: another team's invites show after the pick", async () => {
+    const user = userEvent.setup();
+    stubAccessApi(
+      inviteRoutes([
+        invite(),
+        invite({ emailOrUpn: "risk.hire@example.com", teamId: "team-risk" }),
+      ]),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} />);
+    await screen.findByRole("row", { name: NEW_HIRE });
+    await user.selectOptions(screen.getByLabelText("Team"), "Risk");
+    expect(
+      await screen.findByRole("row", { name: /risk\.hire@/ }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("row", { name: NEW_HIRE }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks an invite older than 30 days 'Stale' (from the stale read) and only that one", async () => {
+    stubAccessApi(
+      inviteRoutes([invite(), invite({ emailOrUpn: "old.hire@example.com" })], {
+        "GET /api/access/stale": page([staleInvite]),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const old = await screen.findByRole("row", { name: /old\.hire@/ });
+    expect(old).toHaveTextContent("Stale");
+    expect(inviteRow(NEW_HIRE)).not.toHaveTextContent("Stale");
+  });
+
+  it("a team with invites and no members shows the invites, not the empty state", async () => {
+    stubAccessApi(
+      inviteRoutes([invite({ teamId: "team-risk" })], {
+        "GET /api/teams/team-risk/members": page([]),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-risk" />);
+    expect(await screen.findByRole("row", { name: NEW_HIRE })).toBeVisible();
+    expect(screen.queryByText(/no members/i)).not.toBeInTheDocument();
+  });
+
+  it("a team with neither members nor invites keeps the empty state", async () => {
+    stubAccessApi(inviteRoutes([]));
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-risk" />);
+    expect(await screen.findByText(/no members/i)).toBeVisible();
+  });
+
+  it("follows the cursor of the invites read: invites on a later page are listed", async () => {
+    const api = stubAccessApi(
+      routes({
+        "GET /api/access/pending": (call: { search: string }) =>
+          call.search.includes("cursor=next-1")
+            ? ok(page([invite({ emailOrUpn: "second.page@example.com" })]))
+            : ok(page([invite()], "next-1")),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    expect(
+      await screen.findByRole("row", { name: /second\.page@/ }),
+    ).toBeVisible();
+    expect(screen.getByRole("row", { name: NEW_HIRE })).toBeVisible();
+    expect(api.to("GET /api/access/pending")).toHaveLength(2);
+  });
+
+  it("a failing invites read leaves the members listed", async () => {
+    stubAccessApi(
+      routes({ "GET /api/access/pending": () => fail(500, "INTERNAL") }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    expect(
+      await screen.findByRole("row", { name: /Alice Adams/ }),
+    ).toBeVisible();
+  });
+
+  it("a stale read that fails still lists the invites, unmarked", async () => {
+    stubAccessApi(
+      inviteRoutes([invite()], {
+        "GET /api/access/stale": () => fail(500, "INTERNAL"),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    expect(await screen.findByRole("row", { name: NEW_HIRE })).toBeVisible();
+  });
+});
+
+// Permission matrix, "Accept a pending invite" row (INV1) and the member
+// removal row: admin and org-admin any team, a lead for a team in scope, a
+// department admin for the teams of its department; the auditor and a viewer
+// never. The matrix is complete (Rule 60.24a). The routes decide again.
+describe("MembersSection invite actions by role (T-TM1, permission matrix)", () => {
+  const ROLES = [
+    ["internal-admin", ADMIN],
+    ["internal-org-admin", ORG_ADMIN],
+    ["a team lead of team-pay", TEAM_ADMIN],
+    ["a department admin of dept-eng", DEPT_ADMIN],
+    ["internal-auditor", AUDITOR],
+    ["a viewer without a scope", PLAIN_VIEWER],
+  ] as const;
+  const MAY: Record<string, { pay: boolean; risk: boolean }> = {
+    "internal-admin": { pay: true, risk: true },
+    "internal-org-admin": { pay: true, risk: true },
+    "a team lead of team-pay": { pay: true, risk: false },
+    "a department admin of dept-eng": { pay: true, risk: false },
+    "internal-auditor": { pay: false, risk: false },
+    "a viewer without a scope": { pay: false, risk: false },
+  };
+  const cases = ROLES.flatMap(([name, viewer]) =>
+    (["team-pay", "team-risk"] as const).map(
+      (team) => [name, team, viewer] as const,
+    ),
+  );
+
+  it.each(cases)(
+    "%s on %s: Approve and Cancel invite only where allowed; the invite row is always listed",
+    async (name, team, viewer) => {
+      stubAccessApi(
+        inviteRoutes([invite({ teamId: team })], {
+          "GET /api/teams/team-risk/members": page([]),
+        }),
+      );
+      renderWithProviders(<MembersSection viewer={viewer} teamId={team} />);
+      const row = await screen.findByRole("row", { name: NEW_HIRE });
+      const may = MAY[name]?.[team === "team-pay" ? "pay" : "risk"];
+      expect(
+        within(row).queryByRole("button", { name: /^approve/i }) !== null,
+      ).toBe(may);
+      expect(
+        within(row).queryByRole("button", { name: /cancel invite/i }) !== null,
+      ).toBe(may);
+    },
+  );
+
+  // Access Control - D-TM2e ("The auditor keeps its read of invites"), D-R4-4,
+  // T-TM1: the auditor sees members and invite rows, read-only.
+  it("internal-auditor sees the members and the invite rows (badge, UTC date, Stale) and no action control (D-TM2e, D-R4-4, T-TM1)", async () => {
+    stubAccessApi(
+      inviteRoutes([invite(), invite({ emailOrUpn: "old.hire@example.com" })], {
+        "GET /api/access/stale": page([staleInvite]),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={AUDITOR} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    expect(row).toHaveTextContent("Invited — not a member yet");
+    expect(row).toHaveTextContent("2026-11-10");
+    expect(screen.getByRole("row", { name: /old\.hire@/ })).toHaveTextContent(
+      "Stale",
+    );
+    expect(screen.getByRole("row", { name: /Alice Adams/ })).toBeVisible();
+    for (const name of [
+      /approve/i,
+      /cancel invite/i,
+      /^move /i,
+      /^remove /i,
+      /add member/i,
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByLabelText("Work email or UPN")).toBeNull();
+  });
+
+  it("labels the action 'Approve', never 'Approve and add' or 'Accept invite' (T-TM3 label)", async () => {
+    stubAccessApi(inviteRoutes([invite()]));
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    expect(
+      within(row).getByRole("button", { name: /^approve/i }),
+    ).toHaveTextContent(/^Approve$/);
+    expect(screen.queryByText(/approve and add/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/accept invite/i)).not.toBeInTheDocument();
+  });
+
+  it("sends nothing on render: no write until a button is confirmed", async () => {
+    const api = stubAccessApi(inviteRoutes([invite()]));
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    await screen.findByRole("row", { name: NEW_HIRE });
+    expect(api.writes()).toEqual([]);
+  });
+});
+
+// T-TM3 + T-TM6: Approve opens the confirmation for the invite's key and the
+// section's team (candidates read), the accept posts { oid }, and the member
+// list and the invite list re-read at once: the invite becomes a member row.
+describe("MembersSection Approve (T-TM3, T-TM6)", () => {
+  const CAND =
+    "GET /api/teams/team-pay/members/pending/new.hire@example.com/candidates";
+  const ACCEPT =
+    "POST /api/teams/team-pay/members/pending/new.hire@example.com/accept";
+  const jane = {
+    oid: "oid-jane",
+    displayName: "Jane Doe",
+    upn: "new.hire@example.com",
+    email: "new.hire@example.com",
+    exact: true,
+    signal: "upn",
+  };
+
+  it("Approve opens the confirmation for the invite's team and key; Approve there posts { oid }; the row becomes a member without a reload and the page refreshes", async () => {
+    const user = userEvent.setup();
+    let accepted = false;
+    const api = stubAccessApi(
+      routes({
+        [MEMBERS_URL]: () =>
+          ok(
+            page([
+              memberItem(),
+              ...(accepted
+                ? [
+                    memberItem({
+                      oid: "oid-jane",
+                      displayName: "Jane Doe",
+                      email: "new.hire@example.com",
+                    }),
+                  ]
+                : []),
+            ]),
+          ),
+        "GET /api/access/pending": () => ok(page(accepted ? [] : [invite()])),
+        [CAND]: { items: [jane] },
+        [ACCEPT]: () => {
+          accepted = true;
+          return ok({ oid: "oid-jane", teamId: "team-pay" });
+        },
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    await user.click(within(row).getByRole("button", { name: /^approve/i }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/They join Payments now/);
+    expect(api.writes()).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    const member = await screen.findByRole("row", { name: /Jane Doe/ });
+    expect(member).not.toHaveTextContent(/Invited/);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("row", { name: /^new\.hire@/ }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(api.writes()).toEqual([
+      expect.objectContaining({ method: "POST", body: { oid: "oid-jane" } }),
+    ]);
+    expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe("MembersSection Cancel invite (T-TM1, T-TM6)", () => {
+  const DELETE_INVITE =
+    "DELETE /api/teams/team-pay/members/new.hire@example.com";
+
+  it("asks first; confirming sends the pending delete with the invite's version, the row leaves without a reload", async () => {
+    const user = userEvent.setup();
+    let cancelled = false;
+    const api = stubAccessApi(
+      routes({
+        "GET /api/access/pending": () =>
+          ok(page(cancelled ? [] : [invite({ version: 4 })])),
+        [DELETE_INVITE]: () => {
+          cancelled = true;
+          return ok({ oid: "new.hire@example.com", teamId: "team-pay" });
+        },
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    await user.click(
+      within(row).getByRole("button", { name: /cancel invite/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(api.writes()).toEqual([]);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cancel invite" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("row", { name: NEW_HIRE }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(api.writes()).toEqual([
+      expect.objectContaining({
+        method: "DELETE",
+        path: "/api/teams/team-pay/members/new.hire@example.com",
+        body: { version: 4 },
+      }),
+    ]);
+    expect(api.to("GET /api/access/pending").length).toBeGreaterThan(1);
+  });
+
+  it("dismissing the confirmation sends nothing and keeps the row", async () => {
+    const user = userEvent.setup();
+    const api = stubAccessApi(inviteRoutes([invite()]));
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    await user.click(
+      within(row).getByRole("button", { name: /cancel invite/i }),
+    );
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.writes()).toEqual([]);
+    expect(screen.getByRole("row", { name: NEW_HIRE })).toBeVisible();
+  });
+});
+
+// T-TM6 / T-TM4 (Access Control - "Invites in the member list"): Add member
+// shows the new invite in the list without a reload, and a second add for the
+// same email says so ("already has a pending invite", not "belongs to a team").
+describe("MembersSection after Add member (T-TM6, T-TM4)", () => {
+  it("the new invite appears in the list at once: the invites and the members are read again", async () => {
+    const user = userEvent.setup();
+    let added = false;
+    const api = stubAccessApi(
+      routes({
+        "GET /api/access/pending": () =>
+          ok(page(added ? [invite({ emailOrUpn: "dana@example.com" })] : [])),
+        "POST /api/teams/team-pay/members": () => {
+          added = true;
+          return ok(invite({ emailOrUpn: "dana@example.com" }), 201);
+        },
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    await screen.findByRole("row", { name: /Alice Adams/ });
+    const membersBefore = api.to(MEMBERS_URL).length;
+    await user.type(
+      screen.getByLabelText("Work email or UPN"),
+      "dana@example.com",
+    );
+    await user.click(screen.getByRole("button", { name: "Add member" }));
+    const row = await screen.findByRole("row", { name: /dana@example\.com/ });
+    expect(row).toHaveTextContent("Invited — not a member yet");
+    expect(api.to(MEMBERS_URL).length).toBeGreaterThan(membersBefore);
+  });
+
+  it("a 409 ALREADY_INVITED says the person already has a pending invite, in the client's words, not the move hint", async () => {
+    const user = userEvent.setup();
+    stubAccessApi(
+      inviteRoutes([invite()], {
+        "POST /api/teams/team-pay/members": () => fail(409, "ALREADY_INVITED"),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    await screen.findByRole("row", { name: NEW_HIRE });
+    await user.type(
+      screen.getByLabelText("Work email or UPN"),
+      "new.hire@example.com",
+    );
+    await user.click(screen.getByRole("button", { name: "Add member" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/already has a pending invite/i);
+    expect(alert).not.toHaveTextContent(/move/i);
+    expect(alert).not.toHaveTextContent("server text");
+    expect(alert).not.toHaveTextContent("ALREADY_INVITED");
+  });
+});
+
+// T-TM6: every other write of the list re-reads it too; the page's server
+// data (the Summary's member count) changes with a removal.
+describe("MembersSection re-reads after Remove (T-TM6)", () => {
+  it("removing a member drops the row without a reload and refreshes the page", async () => {
+    const user = userEvent.setup();
+    let removed = false;
+    const api = stubAccessApi(
+      routes({
+        [MEMBERS_URL]: () =>
+          ok(
+            page(
+              removed
+                ? []
+                : [memberItem(), memberItem({ oid: "oid-bob", source: "ui" })],
+            ),
+          ),
+        "DELETE /api/teams/team-pay/members/oid-alice": () => {
+          removed = true;
+          return ok({ oid: "oid-alice", teamId: "team-pay" });
+        },
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    await user.click(
+      await screen.findByRole("button", { name: "Remove Alice Adams" }),
+    );
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("row", { name: /Alice Adams/ }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(api.to(MEMBERS_URL).length).toBeGreaterThan(1);
+    expect(refresh).toHaveBeenCalled();
   });
 });
