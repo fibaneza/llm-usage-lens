@@ -616,3 +616,11 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
 - **Why deferred:** Today the self-guard is in the page only; the last-admin invariant stays atomic, so an admin cannot lock the organisation out, but a server rule is a permission change to an existing route (unit US2 review, coordinator ruling R4, 2026-11-24).
 - **Adopt when:** the next change to the role-grant routes, or a review asks for defence in depth on self-elevation.
 - **References:** [Access Control](specs/2026-11-10-access-control.md) — *Permission matrix*, *Enforcement* item 8; [Design System](specs/2026-05-15-design-system.md) — *The user page*, *Known limits*.
+
+### Narrow the task role's KMS grant to DynamoDB
+
+- **Status:** Deferred.
+- **What:** Add `kms:ViaService = dynamodb.<region>.amazonaws.com` to the task role's `kms:Decrypt` and `kms:GenerateDataKey` on the project CMK (`infra/lib/dashboard-service/task.ts`) and to the matching key-policy statement (`infra/lib/foundation-stack.ts`), so the dashboard can use the key only through DynamoDB.
+- **Why deferred:** Since Access Control D38 the dashboard calls KMS only through DynamoDB, so the narrowing is safe in principle, but a wrong condition breaks every table read and write; it needs a change that is checked after a deploy (chore/infra-totp-cleanup review, coordinator, 2026-12-01).
+- **Adopt when:** the next deploy that can be verified against a running service, or a security review asks for it.
+- **References:** [Platform](specs/2026-11-10-platform.md) — *Encryption key*, *Runtime*; [Access Control](specs/2026-11-10-access-control.md) — D38.

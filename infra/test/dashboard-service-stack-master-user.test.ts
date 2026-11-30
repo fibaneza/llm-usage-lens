@@ -124,31 +124,52 @@ describe.each(["import", "create"] as Mode[])(
         expect(envMap(c).AUTH_MASTER_USERNAME).toBe("master-admin");
       });
 
-      it("wires both secrets from the prod prefix, never as plain environment", () => {
+      it("wires only the hash secret from the prod prefix, never as plain environment (Platform — Runtime; Access Control D38)", () => {
         const s = secretMap(c);
         expect(s.AUTH_MASTER_PASSWORD_HASH).toContain(
           "/llm-usage-lens/prod/auth/master-password-hash",
         );
-        expect(s.AUTH_MASTER_TOTP_SECRET).toContain(
-          "/llm-usage-lens/prod/auth/master-totp-secret",
-        );
+        expect(s).not.toHaveProperty("AUTH_MASTER_TOTP_SECRET");
         const names = Object.keys(envMap(c));
         expect(names).not.toContain("AUTH_MASTER_PASSWORD_HASH");
         expect(names).not.toContain("AUTH_MASTER_TOTP_SECRET");
       });
 
-      it("lists exactly the five secret ARNs", () => {
+      it("lists exactly the four secret ARNs and no TOTP ARN (Platform — Runtime; Access Control D38)", () => {
         const all = executionSsmResources(t);
-        expect(resCount(t)).toBe(5);
+        expect(resCount(t)).toBe(4);
         for (const p of [
           "/llm-usage-lens/prod/litellm/service-key",
           "/llm-usage-lens/prod/app/auth-secret",
           "/llm-usage-lens/prod/app/entra-client-secret",
           "/llm-usage-lens/prod/auth/master-password-hash",
-          "/llm-usage-lens/prod/auth/master-totp-secret",
         ]) {
           expect(all).toContain(p);
         }
+        expect(all).not.toContain(TOTP);
+      });
+
+      it("keeps one execution-role kms:Decrypt conditioned on ViaService SSM (Platform — Task role policy)", () => {
+        const [td] = Object.values(t.findResources("AWS::ECS::TaskDefinition"));
+        const roleId = (
+          ((td?.Properties as Json).ExecutionRoleArn as Json)[
+            "Fn::GetAtt"
+          ] as string[]
+        )[0] as string;
+        const kms: Json[] = [];
+        for (const res of Object.values(t.findResources("AWS::IAM::Policy"))) {
+          const p = res.Properties as Json;
+          if (!str(p.Roles).includes(`"${roleId}"`)) continue;
+          for (const st of p.PolicyDocument.Statement as Json[]) {
+            if (actionsOf(st).includes("kms:Decrypt")) kms.push(st);
+          }
+        }
+        expect(kms).toHaveLength(1);
+        expect(kms[0]?.Condition).toEqual({
+          StringEquals: {
+            "kms:ViaService": "ssm.ap-southeast-2.amazonaws.com",
+          },
+        });
       });
     });
 

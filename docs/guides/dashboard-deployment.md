@@ -94,7 +94,7 @@ Pass with `-c key=value`; lists are comma-separated. Never commit real values
 | `entraIssuer` | both | `https://login.microsoftonline.com/<tenant>/v2.0`; the workflow reads `vars.ENTRA_ISSUER` |
 | `githubRepository` | both | `owner/repo` |
 | `imageTag` | both | image tag, default `latest` |
-| `masterUsername` | both | optional break-glass master user name; its hash is a hand-managed SSM SecureString (the TOTP secret parameter is no longer read since 2026-11-27, Access Control D38; remove it at the clean-up) under `/llm-usage-lens/<env>/auth/` |
+| `masterUsername` | both | optional break-glass master user name; its hash is a hand-managed SSM SecureString (the TOTP secret parameter is no longer read since 2026-11-27, Access Control D38, and no longer wired since 2026-12-01; delete it by hand after the next deploy, see section 5) under `/llm-usage-lens/<env>/auth/` |
 | `opsRoleArn` | both | `prod`: the break-glass permission set's role ARN (section 2; recommended — synth warns when unset); `dev`: unset or your usual admin role |
 | `dynamodbVpcEndpointId` | both | optional existing DynamoDB gateway endpoint, e.g. `vpce-00000000000000000` |
 | `litellmAllowedHosts` | both | optional LiteLLM hostname (with `:port` if not 443); becomes the non-secret `LITELLM_ALLOWED_HOSTS` container environment variable |
@@ -166,10 +166,11 @@ unset and set `masterUsername`; synth requires it and omits the Entra
 client-secret entry (Platform spec - *Inputs*). Create these SSM SecureStrings
 by hand: `/llm-usage-lens/<env>/app/auth-secret` (required in every
 environment; startup fails without `AUTH_SECRET`),
-`/llm-usage-lens/<env>/auth/master-password-hash`. The stack still wires
-`/llm-usage-lens/<env>/auth/master-totp-secret` in `prod` until the clean-up,
-but the dashboard no longer reads it (Access Control D38, 2026-11-27); keep
-any existing value until then. Skip the Entra client-secret
+`/llm-usage-lens/<env>/auth/master-password-hash`. No TOTP secret is needed
+(Access Control D38, 2026-11-27), and since 2026-12-01 the stack no longer
+wires `/llm-usage-lens/<env>/auth/master-totp-secret`: on an existing
+deployment, delete that parameter by hand only after the redeployed task
+definition is running and healthy (Platform spec - *Runtime*). Skip the Entra client-secret
 parameter of section 4. After the deploy, sign in as the master user and
 create the first password `internal-admin` (Settings, Password users).
 

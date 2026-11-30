@@ -153,16 +153,14 @@ describe.each(["import", "create"] as Mode[])(
         });
       });
 
-      it("sets TOTP_KMS_KEY_ID to the CMK ARN (Platform — Data isolation)", () => {
+      // Platform — Runtime and Access Control D38: no authenticator secret, so no TOTP key id.
+      it("sets no TOTP_KMS_KEY_ID environment entry (Platform — Runtime; Access Control D38)", () => {
         const [td] = Object.values(t.findResources("AWS::ECS::TaskDefinition"));
         const c = (
           (td?.Properties as Json).ContainerDefinitions as Json[]
         )[0] as Json;
-        const entry = (c.Environment as Json[]).find(
-          (e) => e.Name === "TOTP_KMS_KEY_ID",
-        );
-        expect(entry).toBeDefined();
-        expect(str(entry?.Value)).toContain("kmskeyarn");
+        const names = (c.Environment as Json[]).map((e) => e.Name);
+        expect(names).not.toContain("TOTP_KMS_KEY_ID");
       });
 
       it("injects exactly the three secrets from SSM and no secret as plain environment", () => {

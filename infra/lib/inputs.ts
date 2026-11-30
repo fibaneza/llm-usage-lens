@@ -61,7 +61,7 @@ const BaseSchema = z
     githubRepository: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
     imageTag: z.string().min(1).default("latest"),
     // Optional break-glass master user name (Access Control spec — "Sign-in
-    // methods"); the hash and TOTP secret are hand-managed SSM SecureStrings.
+    // methods"); the hash is a hand-managed SSM SecureString.
     masterUsername: z.string().min(1).max(64).optional(),
     // Platform spec — "Inputs": principals allowed past the table resource
     // policy, and the DynamoDB gateway endpoint the task role is bound to.

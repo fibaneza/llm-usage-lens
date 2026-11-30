@@ -1560,7 +1560,7 @@ AUTH_MASTER_USERNAME=                 # break-glass master user; with AUTH_MASTE
 AUTH_MASTER_PASSWORD_HASH=            # Argon2id PHC string ($argon2id$…); SSM SecureString in AWS
 AUTH_MASTER_TOTP_SECRET=              # accepted and ignored since 2026-11-27 (Access Control D38); not required in any environment
 AUDIT_LOG_GROUP_NAME=                 # optional (4R.2): CloudWatch audit log group; unset → the CloudWatch copy is skipped
-TOTP_KMS_KEY_ID=                      # accepted and ignored since 2026-11-27 (Access Control D38); not required in any environment (the DashboardServiceStack still passes it until the clean-up)
+TOTP_KMS_KEY_ID=                      # accepted and ignored since 2026-11-27 (Access Control D38); not required in any environment (the DashboardServiceStack stopped passing it 2026-12-01, Platform — *Runtime*)
 
 # Base path (unit BP; build-time, optional; Platform spec — Base path)
 NEXT_PUBLIC_BASE_PATH=                # empty (serve from /) or /llm-lens-style prefix; AUTH_URL stays origin-only

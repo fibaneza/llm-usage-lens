@@ -89,6 +89,11 @@ Tasks read secrets only at start, so rotate then force a new deployment.
 - **Master-user custody:** placeholder until Phase 4R.1 (R1) defines the
   Argon2id hash parameters (no TOTP since 2026-11-27, Access Control D38), who holds the break-glass credential and
   how it is rotated.
+- **Master TOTP secret (retired):** nothing to rotate since 2026-11-27
+  (Access Control D38). Since 2026-12-01 the DashboardServiceStack no longer
+  wires `/llm-usage-lens/<env>/auth/master-totp-secret`; after that version
+  is deployed and its tasks are healthy, delete the parameter by hand
+  (Platform spec - *Runtime*).
 
 The CI deploy role cannot read these parameters.
 

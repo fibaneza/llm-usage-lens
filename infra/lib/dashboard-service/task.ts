@@ -87,7 +87,6 @@ export function addDashboardTask(
     auditLogGroup,
   } = props;
   const prefix = ssmPrefix(inputs.env);
-  const prod = inputs.env === "prod";
 
   const secretArn = (name: string) =>
     stack.formatArn({
@@ -112,7 +111,6 @@ export function addDashboardTask(
       arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
     });
   const masterHashArn = authSecretParamArn("master-password-hash");
-  const masterTotpArn = authSecretParamArn("master-totp-secret");
   const masterEnabled = !!inputs.masterUsername;
   // Hand-managed SecureString (LiteLLM spec — "Security architecture" item 3);
   // read by the execution role only, injected as a container secret.
@@ -225,7 +223,6 @@ export function addDashboardTask(
         litellmKeyArn,
         ...(entra ? [entraSecretArn] : []),
         ...(masterEnabled ? [masterHashArn] : []),
-        ...(masterEnabled && prod ? [masterTotpArn] : []),
       ],
     }),
   );
@@ -249,7 +246,6 @@ export function addDashboardTask(
     }),
     environment: {
       DYNAMODB_TABLE_NAME: tableName,
-      TOTP_KMS_KEY_ID: keyArn,
       AWS_REGION: COLLECTOR_REGION,
       APP_ENV: inputs.env,
       AUTH_ACCESS_MODE: "enforce",
@@ -282,9 +278,6 @@ export function addDashboardTask(
         ? {
             AUTH_MASTER_PASSWORD_HASH: new ParameterSecret(masterHashArn),
           }
-        : {}),
-      ...(masterEnabled && prod
-        ? { AUTH_MASTER_TOTP_SECRET: new ParameterSecret(masterTotpArn) }
         : {}),
     },
   });
