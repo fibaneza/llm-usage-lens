@@ -291,6 +291,35 @@ v1's dev-only stored local users.
   credentials provider (no new unauthenticated Route Handler), which sets
   the password, enrols TOTP when required and starts a session. An unknown,
   used or expired token gives one generic error.
+
+  **Identity at creation (unit UP2, 2026-11-27; agent decision D-R4-7).**
+  Creating a password user also writes the person's identity record: the
+  `local:` id the user already gets, the email, the display name, the sign-in
+  method, and no last sign-in. Reason (the user's report, 2026-11-27: the
+  added person "does not appear in People table or teams view"): the people
+  list reads identity records, and until now one was written only at the
+  first sign-in. The record grants nothing: no role, no team, no scope.
+
+  - The Add user dialog's team step then adds a **member by id** (the
+    existing add-member route with `oid`), not an email invite. In SSO mode
+    nothing changes: the step is an invite, bound at the first SSO sign-in.
+  - Creation runs the LiteLLM link step that a first password sign-in runs
+    (the placeholder `PENDING#{email}`, the same refusals, no LiteLLM call).
+    Reason: the email key of a password user is the email an `internal-admin`
+    typed, at creation and at sign-in alike (SM3), so this is not weaker than
+    linking at the first sign-in. **SM6 is amended:** in password mode the
+    link is made when the user is added, or by the next sync run. The Joiner
+    rule (an invite binds only at an SSO sign-in, SM8) is unchanged.
+  - Deleting a password user removes what creation wrote: the identity, the
+    membership and the LiteLLM link (the claim is released).
+  - A password user created before this unit appears in the people list at
+    their first sign-in, as before; nothing is backfilled.
+
+  | Test | Proves |
+  |---|---|
+  | T-UP10 | Creating a password user writes the identity record with the `local:` id; the directory lists the person at once; nothing is granted; deleting the user removes the identity, the membership and the link |
+  | T-UP11 | The team step adds a member by id for a password user and an invite in SSO mode; creation makes the LiteLLM link from `PENDING#{email}` under the sign-in rule's refusals, with no LiteLLM call |
+
 - **Passwords.** Argon2id hash only (the master user's parameters), never
   returned by any API or logged. 12–128 characters, no composition rules,
   rejected when in a bundled common-password list; **no periodic rotation**
@@ -651,7 +680,9 @@ scope stays a grant). Rules:
   2026-11-18: a lead gets no free search over people, D37; the email is a
   candidate signal only, shown for a human decision, never a bind key).
   `internal-admin` and `internal-org-admin`, who already read the identity
-  directory, may also pick from it. The dialog shows the key against the
+  directory, may also pick from it (superseded 2026-11-27 by *Approve, a
+  confirmation*, unit TM2: the target is always a server-computed
+  candidate, the user asked for no search). The dialog shows the key against the
   identity's UPN and email before confirming, with the mismatch marked.
 - **Refusals:** the invitee accepting their own invite (target `oid` = caller)
   `403 FORBIDDEN`; a target holding any global role (claims ∪ stored grants)
@@ -667,7 +698,9 @@ scope stays a grant). Rules:
   on its `version`), write the affiliation keyed by `oid` (UI-sourced,
   conditional on no affiliation), and write the `affiliation.invite.accept`
   audit record (actor, pending key, team, target `oid`, reason, result). A
-  required reason of 1–280 characters. Authorization data: never cached
+  required reason of 1–280 characters (superseded 2026-11-27 by *Approve, a
+  confirmation*, unit TM2: the reason is optional, 0–280, stored when sent;
+  the user's decision). Authorization data: never cached
   (Rule 60.10).
 - **Details (agent decisions, 2026-11-18, INV1 red stage):** a replay finds
   the pending item gone, so the route answers `409 CONFLICT` when the target
@@ -678,7 +711,9 @@ scope stays a grant). Rules:
   `403` comes before the privileged `409`; an admin-scope pending key is the
   missing-key `404`; `?q=` from a lead is ignored; for `internal-admin` and
   `internal-org-admin` `?q=` returns directory matches of `q` (in the
-  tenant, unaffiliated) instead of the key candidates; the key in the path
+  tenant, unaffiliated) instead of the key candidates (superseded
+  2026-11-27 by *Approve, a confirmation*, unit TM2: the candidates route
+  takes no `q`); the key in the path
   matches case-insensitively, and a malformed key is `400`. The candidate
   read writes no audit record. Every refused accept writes one `denied`
   record (*Audit log*, D17), the self-accept `403` and the
@@ -700,6 +735,33 @@ scope stays a grant). Rules:
   target must be an identity in the tenant (`404`) → privileged `409` →
   the bind (`409` conflicts).
 
+**Approve, a confirmation (unit TM2, 2026-11-27; user: "rename to approve
+and we dont need a search people to approve - only a confirmation and
+done").**
+
+- The action is named **Approve** everywhere it shows (superseded
+  2026-11-27: "Approve and add").
+- **The target is always one of the server-computed candidates, for every
+  role.** Superseded 2026-11-27: "admins may also pick from the directory";
+  the candidates route no longer takes `q`. Reason: the user asked for a
+  confirmation with no search; it also narrows what an admin can bind. A
+  person whose sign-in differs from the invited email is placed from
+  Users → the person → Add to team.
+- **The written reason is no longer asked.** `reason` is optional in the
+  accept body (0–280 characters) and is stored in the audit record only
+  when sent (superseded 2026-11-27: "required reason 1–280"; the user's
+  decision). The record still carries the actor, the target, the team and
+  the invited email.
+- The dialog: one candidate → "Approve <name> (<email>)? They join <team>
+  now."; no candidate → "This person has not signed in yet. They join at
+  their first SSO sign-in." and no Approve button; several → a choice among
+  the candidates. Refusals and their order are unchanged.
+
+| Test | Proves |
+|---|---|
+| T-TM2 | The target must be one of the server's candidates for every role (`404` otherwise); the candidates route takes no `q`; `reason` is optional and stored when sent; self-accept `403`, privileged `409` and the refusal order are unchanged; one `denied` record per refusal |
+| T-TM3 | The dialog: one candidate confirms, none explains, several offers the choice; no search box, no reason field; the label "Approve" on the Team page, the Users page and the LiteLLM members panel |
+
 **Placing a person by hand (unit INV2; user, 2026-11-18: "with option to
 invite", and "also a button to approve the invitation and add user to team
 with/without user accepting the invitation").** Three actions, for the
@@ -716,7 +778,9 @@ on Management → Users and the user page for `internal-org-admin` and
 - **Approve and add** — an invite exists and the person has signed in: the
   accept route above, with the same callers, refusals and required reason
   (agent decision, 2026-11-18: one write path to secure). It replaces the
-  label **Accept invite**.
+  label **Accept invite**. (Superseded 2026-11-27 by *Approve, a
+  confirmation*, unit TM2: the label is **Approve** and the reason is
+  optional.)
 
 The accept dialog preselects the target only when exactly one candidate is
 exact: its UPN equals the invite key, or it is the identity linked to the
@@ -762,13 +826,44 @@ response says `truncated` and the panel notes it (Rule 60.17). On
 Management → Users and on the user page, a row is `signed-in`, or `invited`
 when pending member invites exist for the person's email or UPN, and then
 carries `invites: [{ teamId, key }, …]`, every such invite, one **Approve and
-add** per team (agent decisions, 2026-11-24 and 2026-11-25, INV2: the actions
+add** per team (superseded 2026-11-27 by *Approve, a confirmation*, unit
+TM2: **Approve**) (agent decisions, 2026-11-24 and 2026-11-25, INV2: the actions
 need a target that the reads did not carry; a person may be invited to
 several teams, review W4). On the Users page the team picker lists only the teams the
 caller may add members to; the add-member route still refuses another
 team, with the same `404` as a missing team and one `denied` record
 (*Audit log*, D17). This replaces RS1 D6's single **Add to
 team** action, which always created an invite.
+
+**Invites in the member list (unit TM2, 2026-11-27).**
+
+The user, 2026-11-27: "'Pending invitations' section should be merge to
+team 'member' and clearly see that the user is not a member yet and show
+then 'approve' button"; and a report: "This person already belongs to a
+team" for a person who was in no list.
+
+- **One list.** A pending **member** invite is a row of the team's member
+  list, marked "Invited — not a member yet", with **Approve** and **Cancel
+  invite** for a caller who may accept or remove it. A pending **admin**
+  invite is a row of the team admins list, marked "Invited — not an admin
+  yet", with Cancel only (INV1 accepts member invites only). An invite
+  older than 30 days carries "Stale". No route, permission or stored item
+  changes: the lists are joined in the page.
+- **`409 ALREADY_INVITED`** (agent decision D-R4-3, 2026-11-27; reason: one email
+  holds one invite, and that conflict was reported as `ALREADY_AFFILIATED`,
+  whose words describe a member). `POST /api/teams/[id]/members` with an
+  email that already has a pending invite answers `ALREADY_INVITED`: "This
+  person already has a pending invite." `ALREADY_AFFILIATED` keeps its
+  meaning: the person is a member of a team.
+- **The team is named only to a caller who may see it** (agent decision
+  D-R4-3, 2026-11-27; reason: a Lead must not learn the teams outside its scope).
+  Both messages add "to <team>" / "of <team>" when the other team is in the
+  caller's scope, and "another team" otherwise.
+
+| Test | Proves |
+|---|---|
+| T-TM1 | The member list shows members and invites; an invite row reads "Invited — not a member yet" with Approve and Cancel invite for a caller who may; stale invites are marked; no separate pending section; the admins list shows admin invites without Approve |
+| T-TM4 | A second invite for the same email is `409 ALREADY_INVITED`; `ALREADY_AFFILIATED` for a member of another team; both name the team only when the caller may see it |
 
 **Mover.** Moving a member to another team needs authority over **both**
 teams; it is **one atomic transaction** (`TransactWriteItems` with the
@@ -1057,7 +1152,9 @@ below tighten the match; they open nothing (agent decisions SM1–SM9,
   existing Add user dialog with the email filled in (existing route and
   permission, nothing new), and the hint "Add them as a user to let them sign
   in". The link is made at their first password sign-in from
-  `PENDING#{email}` (no LiteLLM call) or by the next sync run.
+  `PENDING#{email}` (no LiteLLM call) or by the next sync run (superseded
+  2026-11-27 by *Identity at creation*, unit UP2: in password mode the link
+  is made when the user is added, or by the next sync run).
 - **SM7 — Password mode has no Entra id**, so the sync and the links match
   by email only (SM3), and *Create and link* (renamed "Create LiteLLM user", 2026-11-25, unit UP1) stays allowed on OSS (unit LW1).
 - **SM8 — Invites in password mode: unchanged.** A pending invite binds only
@@ -1074,7 +1171,9 @@ below tighten the match; they open nothing (agent decisions SM1–SM9,
   reference (expected UPN, expected Entra id) and, once bound, "Signs in with
   SSO since <date>" (unit US2, T-US10). Password reset, TOTP reset, disable
   and delete stay in Settings → Access → Password users (one place for the
-  step-up).
+  step-up) (still true for those actions; **Add user** has its own step-up
+  return since 2026-11-27, unit UP2, *Recent authentication* — *The
+  step-up returns to where it started*).
 
 **Match keys per sign-in mode** (the user's description of the two modes,
 2026-11-18; agent decisions SM3–SM5, 2026-11-18):
@@ -1126,6 +1225,28 @@ still needs its written reason.
 | `user_role` is not `internal_user` or `internal_user_viewer`; the service user | `skip`: `privileged`, `service-user` (LT18) |
 | The LiteLLM user is claimed by someone else; the identity has another LiteLLM user | `skip`: `claimed`, `identity-linked-elsewhere` — never overwritten |
 | The caller's own identity (on demand) | `skip`: `own-identity` |
+
+**Not signed in yet: search and state (unit UP2, 2026-11-27; user: "Add
+search user in 'Not signed in yet'").** `GET /api/identities/pending-links`
+takes `q` (2–100 characters, trimmed; `400` otherwise): a case-insensitive
+substring over the row's email and LiteLLM user id, applied on the server
+over the bounded list. The hashed key of a row with no email is never
+searched or returned. Each row carries `hasPasswordUser` when a password
+user exists for its email; the panel then shows "User added — setup
+pending" instead of **Add user** (agent decision D-R4-9; reason: the
+button stayed after the user was added).
+
+**Why admins are skipped (the user's question, 2026-11-27).** The rule
+above stands: a LiteLLM admin user or the service user is never linked,
+by the sync or by hand (LT18), because a link shows that LiteLLM user's
+spend and key metadata to the linked person and puts the user under the
+team's resets. The dialog says so on the row (Design System — *Users,
+round 4*). Changing the rule is the user's decision (plan Q-R4-3; default
+keep).
+
+| Test | Proves |
+|---|---|
+| T-UP14 | The search: the bounds of `q`, the narrowed list, the empty state; a row with a password user shows "User added — setup pending" and no Add user |
 
 The sync never grants a role, a lead or an admin scope, and never creates an
 identity, a password user, a credential or a setup link.
@@ -1287,6 +1408,8 @@ record. The body carries the `version` the caller was shown; a stale one is
 A team that comes from an AWS account is `400` ("Edited in Settings → AWS
 accounts"): its name and department are the account registry's. An unknown
 team, and one outside the caller's scope, are the same `404`.
+
+The form is no longer a dialog (superseded 2026-11-27 by *Team page, round 4*, unit TM2, Design System: it is the Details panel of the Edit page); the route and its rules are unchanged.
 
 Moving a team to another department changes which department lead has it
 in scope from the next request (scopes are read per request, never cached).
@@ -1505,7 +1628,9 @@ password).
   - **Dev login:** choosing the dev login again (its own path; the dialog
     never shows the password form to a dev-login session).
   - `redirectTo` is the Settings section that started the step-up, chosen
-    from a fixed allowlist of exactly two values:
+    from a fixed allowlist of exactly two values (extended 2026-11-27 by
+    *The step-up returns to where it started*, unit UP2, with the section
+    `users`):
     `/dashboard/settings/access/roles#role-grants` and
     `/dashboard/settings/access/sign-in#password-users` (the table above;
     D33). The action takes a section key (`role-grants` | `password-users`),
@@ -1517,6 +1642,24 @@ password).
     The fragment is best-effort (D33a): the step-up lands on the tab URL
     directly and the anchor scrolls when the section is present. The Settings
     hash resolver remains only for old `/dashboard/settings#<slug>` links.
+
+  **The step-up returns to where it started (unit UP2, 2026-11-27; agent
+  decision D-R4-8).** The fixed table of return paths gains the section
+  `users` → `/dashboard/manage/users?add=user`. Reason (the user's report,
+  2026-11-27: "tried to create a new one manually but nothing happens"): a
+  step-up started from the Users page returned to Settings → Access →
+  Sign-in and dropped the write. The return path still comes only from the
+  fixed table, never from the request. `?add=user` opens the Add user dialog
+  and is removed from the URL once read; it carries no draft (T32). When the
+  password step is offered and the session is not recent, the step-up comes
+  before the form; a step-up at submit returns to the empty dialog with
+  "Confirmed. Enter the details again." The requirement itself is unchanged.
+
+  | Test | Proves |
+  |---|---|
+  | T-UP12 | The section `users` returns to `/dashboard/manage/users?add=user` and to nowhere else; an unknown section returns nothing; recent authentication is still required for the write |
+  | T-UP13 | Add user never ends silently: the step-up comes first for a stale session; a step-up at submit returns to the empty dialog with the notice; the result view or an error always shows |
+
 - **UI.** On `REAUTH_REQUIRED` the dialog that sent the write (Role grants,
   or a Password users action or the password sign-in switch) shows "Confirm
   it's you" with the control for `session.user.authMethod` (a button for Entra;
@@ -1598,6 +1741,37 @@ password).
   OpenTelemetry event accompanies each record.
 - **Retention (D3, confirmed 2026-11-14):** 400 days in both stores (CloudWatch
   `retentionInDays: 400`; DynamoDB TTL `expiresAt`).
+
+**Range, pages and search (unit AD1, 2026-11-27; user: "Pagination and
+search").**
+
+- **Range.** `GET /api/audit` takes `dateFrom` and `dateTo`
+  (`DateRangeQuerySchema`, UTC days, 90-day cap) in place of `day`
+  (superseded 2026-11-27: one day per request), and reads the day
+  partitions in order, **newest first by default** (agent decision
+  D-R4-12; supersedes D-SR1 for this table only; reason: oldest-first over
+  a month opens on old records). One request reads at most 31
+  day-partitions; the cursor continues.
+- **Pages.** 50 records a page with an opaque cursor (agent decision
+  D-R4-13).
+- **Search.** `q` (2–100 characters, trimmed; `400` otherwise): a
+  case-insensitive substring over `action`, `result`, `code`, the target's
+  type and id and the actor id, plus the people whose name or email
+  contains the text, as actor or as identity target (the identities are
+  read on the server, bounded as the directory is). The `before` and
+  `after` snapshots are never searched or returned. One request scans at
+  most 2,000 records and answers how far it searched (`searchedTo`, a UTC
+  day) with the cursor to continue (agent decision D-R4-14; reason:
+  bounded reads).
+- **The view is still audited:** one `audit.view` record per request, its
+  target the range (`<from>..<to>`, or the day when they are equal). The
+  search text is not stored. A bad cursor audits nothing.
+- Roles unchanged: `internal-admin`, `internal-auditor`.
+
+| Test | Proves |
+|---|---|
+| T-AD1 | The role table unchanged; a range over 90 days is `400`; newest first by default; at most 31 day-partitions per request; one `audit.view` record per request, target the range, without the search text; a bad cursor audits nothing |
+| T-AD2 | The search matches by action, result, code, target, actor id and by a person's name or email; at most 2,000 records scanned, with the continuation; a `q` outside 2–100 is `400`; no snapshot field is searched or returned |
 
 ## Rollout
 
@@ -1772,10 +1946,10 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/health` | GET | **None** — the one unauthenticated route; `{ data: { status, dependencies } }` |
 | `/api/me`, `/api/me/usage` | GET | Any signed-in role |
 | `/api/teams/[id]/visibility`, `/api/departments/[id]/visibility` | GET, PUT | Read in scope; write per matrix |
-| `/api/teams/[id]/members` | GET, POST | Per matrix |
+| `/api/teams/[id]/members` | GET, POST | Per matrix; POST: `409 ALREADY_INVITED` (unit TM2, 2026-11-27) |
 | `/api/teams/[id]/members/[oid]` | DELETE | Per matrix |
-| `/api/teams/[id]/members/pending/[key]/accept` | POST `{ oid, reason }` (strict) | Per matrix (accept a pending invite); `403` before parsing without the permission; rules in *Accept a pending invite* (unit INV1) |
-| `/api/teams/[id]/members/pending/[key]/candidates` | GET (`?q=` for `internal-admin` and `internal-org-admin` only) | Per matrix (accept a pending invite); the candidate identities of *Accept a pending invite*, at most 10, `oid`, display name, UPN and email only (unit INV1); each row also carries `exact` and `signal` (`upn`, `guest-upn`, `email`, `litellm-link`, or `null` for a `?q=` search row) (unit INV2, *Placing a person by hand*) |
+| `/api/teams/[id]/members/pending/[key]/accept` | POST `{ oid, reason }` (strict; `reason` optional (unit TM2, 2026-11-27)) | Per matrix (accept a pending invite); `403` before parsing without the permission; rules in *Accept a pending invite* (unit INV1) |
+| `/api/teams/[id]/members/pending/[key]/candidates` | GET (`?q=` for `internal-admin` and `internal-org-admin` only; superseded 2026-11-27, unit TM2: no `q`) | Per matrix (accept a pending invite); the candidate identities of *Accept a pending invite*, at most 10, `oid`, display name, UPN and email only (unit INV1); each row also carries `exact` and `signal` (`upn`, `guest-upn`, `email`, `litellm-link`, or `null` for a `?q=` search row (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: no `?q=` search row)) (unit INV2, *Placing a person by hand*) |
 | `/api/teams/[id]/admins`, `/api/departments/[id]/admins` | GET, POST | Per matrix |
 | `/api/teams/[id]/admins/[oid]`, `/api/departments/[id]/admins/[oid]` | DELETE | Per matrix |
 | `/api/affiliations/[oid]/move` | POST `{ fromTeamId, toTeamId, version }` | Per matrix |
@@ -1787,18 +1961,18 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/identities/directory` | GET | `internal-admin`, `internal-org-admin`, `internal-auditor`; everyone else `403`. From 2026-11-23 (unit ST1, D-ST2; user, 2026-11-18) the route takes `q` (Zod, trimmed, 1–100 characters), a search by name, email or UPN that returns at most 10 results, for the same callers, through `searchIdentities(q, limit)` in `lib/data/access/identities.ts` (server cap 10; GSI1 `IDENTS` pages until the limit, never a Scan; only rows the unfiltered directory shows; no cursor; agent decision with the coordinator's ruling, 2026-11-23, reason: the route stays off access keys and store internals); a lead still gets no people search (D37) and is `403`. Reason: the Settings identity pickers become a search box. The people list of Management → Users and the LiteLLM users tab (management improvements D15, D16, 2026-11-17; *LF1, 2026-11-24: the tab no longer reads this route's link state — it shows the link state in the selected user's detail from the `GET /api/litellm/users` list rows, and the directory serves Management → Users*): per identity `oid`, `displayName`, `email`, `authMethod`, `memberTeamId`, and the LiteLLM link state (`linked` with `litellmUserId`, or `none`); with `?include=litellmMatch` each unlinked row on the page also carries `match` from `findUserByEmail` on its verified email (read only, nothing written). 25 rows a page, opaque cursor; no usage identities or aliases. Agent decision: org-admin approves LiteLLM user links (user, Q4) and needs to see whom it links; it already manages every team, and D37's restriction is about scoped admins. From 2026-11-24 (unit US1, D-US3, D-US3a; user, 2026-11-18): the list takes `sort` (Zod enum `name`, `email`, `createdAt`, `lastSignInAt`, `team`; default `name`) and `dir` (`asc`, `desc`; default `asc`); any other value is `400`. The route reads at most 2,000 identities per request, sorts them in memory with a stable tie-break on `oid` (the precedent of Rule 20.7 for bounded lists), then pages 25 rows; over the bound the response carries `truncated: true` (otherwise `false`). A row without the sort value (no `createdAt` on a record written before US2, no team for `team`) sorts last in both directions. `team` sorts by the team's display name, else its id. The cursor encodes the sort and the direction, so a cursor from another sort or direction is `400`. Each row also carries `createdAt` (when the record has it) and `lastSignInAt`. `q` keeps its own search path (at most 10, no cursor) and takes no `sort`. Nothing of the list is cached (Rule 60.10); a lead is still `403`. Agent decisions (2026-11-24, US1): the empty-sort-value rule, the team sort value, and `q` without sort, because a search result of at most 10 needs no order and the bound keeps the in-memory sort cheap. The cursor is a signed offset into the list as sorted on each request (no snapshot), so a person added or removed between two page reads can shift a row by one place; accepted, because the list is bounded, read by three roles and refreshed on the next load (agent decision, 2026-11-24, US1). `sort=team` reads each listed person's affiliation (at most 2,000, 20 at a time) to order by team; the other sorts read affiliations only for the 25 rows of the page. When `truncated` is `true`, the order is partial: only the first 2,000 identities in GSI1 `IDENTS` order are sorted, and the panel says so (agent decision, 2026-11-24, US1 round 2). **D-US2a** (planner decision, 2026-11-23, Rule 00.3): a person's record carries `createdAt`, written once at the first sign-in and never changed (written since unit US2); a record written before that has none, its Created cell reads "—" and it sorts last in both directions. No backfill, because the true date is unknown and `lastSignInAt` is not it. **D-US3a** (planner decision, 2026-11-23): the record has no `updatedAt`, so that sort key is dropped (superseding the plan's D-US3 list) and `lastSignInAt`, which every record has, replaces it; the keys are `name`, `email`, `createdAt`, `lastSignInAt`, `team`, each a column the three readers see. |
 | `/api/identities/[oid]` | GET | `internal-admin`, `internal-org-admin`, `internal-auditor`; everyone else `403`; an unknown `oid` `404` (unit US2, D-US6, 2026-11-23). One person for the user page (Design System — *Management pages*, *The user page*): `oid`, `displayName`, `email`, `upn`, `authMethod`, `createdAt`, `lastSignInAt`, the team membership and lead scope, the LiteLLM link state, usage identities and aliases and global role grants (admin, auditor, and org-admin read-only: the user, 2026-11-23, D-US11), and — **absent otherwise (D-US12)** — a password user's SSO reference and bound date (admin, auditor; not in an org-admin's body). Never a password hash, a TOTP secret, a lockout state, a setup token or the tenant id. Read per request, never cached (Rule 60.10). The response carries the caller's allowed actions on that person, computed on the server from the effective roles, so the page offers only those, and the `version` of each item a write route takes (agent decision, 2026-11-24, US2). From 2026-11-25 (unit UP1, D-R3-13) `litellm.state` may be `match`, with the matched LiteLLM email and user id, **only** for a caller who may link (`internal-admin`, `internal-org-admin`); for an auditor an unlinked person is `none`. The match is the lookup the people list uses. *Agent decision D-UP1a (2026-11-25, UP1; Rule 00.3): the match is a suggestion only, never a binding (the binding rule stays the* Same person *match); the route makes one lookup, only when the caller may link and the person is unlinked; when LiteLLM is not configured (LD37), in open mode, or unavailable, the state is `none` and the page still answers `200` — the reason: the people list also falls back to rows without a match on an outage, so the page and the list agree.* |
 | `/api/identities/litellm-sync` | GET; POST `{ planHash }` | `internal-admin`, `internal-org-admin`; everyone else `403` (the POST before parsing, with one `denied` record `litellm.user.sync`). GET: the plan — users, memberships, drift, the people not placed, counts, `truncated`, `planHash`; LiteLLM not configured → `200` with `configured: false` and no LiteLLM call (LD37). POST: applies when the hash is equal, else `409 PLAN_CHANGED`; a truncated plan `409 PLAN_TRUNCATED`; a run in progress `409 SYNC_RUNNING`; returns the results and `remaining`. Never cached. Rules in *LiteLLM user sync* (units SYNC1, SYNC2) |
-| `/api/identities/pending-links` | GET; DELETE `{ email, version }` or `{ litellmUserId, version }` (a non-email row; GET returns `email` only for an email key) | GET: `internal-admin`, `internal-org-admin`, `internal-auditor`; 25 rows a page, opaque cursor; feeds the **Not signed in yet** panel of Management → Users (Design System — *Sync from LiteLLM*). DELETE: `internal-admin`, `internal-org-admin`; removes the pending link and releases its claim; audited `identity.litellm-pending.remove` |
+| `/api/identities/pending-links` | GET; DELETE `{ email, version }` or `{ litellmUserId, version }` (a non-email row; GET returns `email` only for an email key; GET also takes `q` (unit UP2, 2026-11-27) and each row carries `hasPasswordUser`) | GET: `internal-admin`, `internal-org-admin`, `internal-auditor`; 25 rows a page, opaque cursor; feeds the **Not signed in yet** panel of Management → Users (Design System — *Sync from LiteLLM*). DELETE: `internal-admin`, `internal-org-admin`; removes the pending link and releases its claim; audited `identity.litellm-pending.remove` |
 | `/api/identities/[oid]/litellm-link` | PUT `{ litellmUserId, mode: "match" \| "manual", reason?, version }`, DELETE `{ version }` | `internal-admin`, `internal-org-admin`; own `oid` `403`; rules in *LiteLLM user links* (D16) |
 | `/api/teams` | POST `{ name, departmentId }` | `internal-admin`, `internal-org-admin`; `201` with the `AppTeam`; rules in *Created app teams* (D5, D6). `GET /api/teams` stays the Bedrock team list (Data Model — *API Routes*) |
 | `/api/teams/[id]` | PATCH | `internal-admin`, `internal-org-admin`; created teams only; versioned; audited `appteam.update` (unit TP1, 2026-11-25) |
 | `/api/governance/identity-map-rules` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin` (versioned, audited; D27) |
 | `/api/governance/identity-map-rules/suggestions` | GET | `internal-admin`/`internal-auditor`; read-only, not audited; confirming a suggestion is `PUT /api/identities/[oid]/links` (D27) |
-| `/api/password-users`, `/api/password-users/[email]` | GET, POST, PATCH, DELETE | `internal-admin` (GET also `internal-auditor`); POST returns the setup link once; POST and DELETE **re-auth**; DELETE takes the user's `version` (optimistic concurrency, *Enforcement* item 6; amended 2026-11-15); PATCH (enable or disable; and, from unit US2, 2026-11-23, `displayName` with the user's `version` — the name only, never the email, never an SSO-bound user, audited; a stale `version` is `409`, coordinator ruling Q-B1, 2026-11-24) not |
+| `/api/password-users`, `/api/password-users/[email]` | GET, POST, PATCH, DELETE | `internal-admin` (GET also `internal-auditor`); POST returns the setup link once and also writes the identity record (unit UP2, 2026-11-27); POST and DELETE **re-auth**; DELETE takes the user's `version` (optimistic concurrency, *Enforcement* item 6; amended 2026-11-15); PATCH (enable or disable; and, from unit US2, 2026-11-23, `displayName` with the user's `version` — the name only, never the email, never an SSO-bound user, audited; a stale `version` is `409`, coordinator ruling Q-B1, 2026-11-24) not |
 | `/api/password-users/[email]/reset`, `/api/password-users/[email]/totp-reset` | POST | `internal-admin`; **re-auth** (new setup link once; TOTP re-enrolment at next sign-in) |
 | `/api/account/password` | POST | The signed-in password user (own password; current password and TOTP required); another `authMethod` → `403` with a `denied` record (D36). Used by the Account page `/dashboard/account` (D30) |
 | `/api/governance/password-sign-in` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin`, **re-auth** |
 | `/api/governance/per-user-approval` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin` |
-| `/api/audit`, `/api/access-review` | GET | `internal-admin`, `internal-auditor` (audited). From 2026-11-24 (unit SRT1, D-SR1; coordinator ruling): `GET /api/audit` takes `dir` (`asc` oldest first, the previous order and the default; `desc` newest first), a Zod enum, any other value `400`; only the query direction changes (scope, day and cursor unchanged); the signed cursor carries the direction, so a cursor from one direction is `400` under the other |
+| `/api/audit`, `/api/access-review` | GET | `internal-admin`, `internal-auditor` (audited). From 2026-11-24 (unit SRT1, D-SR1; coordinator ruling): `GET /api/audit` takes `dir` (`asc` oldest first, the previous order and the default; `desc` newest first), a Zod enum, any other value `400`; only the query direction changes (scope, day and cursor unchanged); the signed cursor carries the direction, so a cursor from one direction is `400` under the other. From 2026-11-27 (unit AD1, D-R4-12…14; *Audit log* — *Range, pages and search*): `dateFrom`, `dateTo` replace `day`; `q`; `dir` defaults to `desc`; 50 a page. |
 | `/api/litellm/users/[litellmUserId]/reset-spend`, `/api/litellm/proxy-teams/[litellmTeamId]/members/[litellmUserId]/reset-spend`, `/reset-budget` (POST), `/api/litellm/proxy-teams/[litellmTeamId]/members` (GET) (unit RS2, 2026-11-19) | GET, POST | Per *Reset by LiteLLM ids* under *Permission matrix*; LiteLLM spec — *API routes* |
 | `/api/budget-reset-requests`, `/api/budget-reset-requests/mine`, `/api/budget-reset-requests/[id]/approve`, `/deny`, `/api/notifications`, `/api/notifications/read`, `/api/budget-resets` (unit M4, 2026-11-17) | GET, POST | Per *Budget reset requests* under *Permission matrix*; shapes in the [Data Model spec](2026-05-15-data-model.md) — *API Routes* |
 
@@ -1998,7 +2172,7 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | BR7 | Injection: the request reason as stored text (markup in the bell, the Team page, the dialog or an audit view) | Zod: plain text, 1–280 characters, control characters rejected; rendered as React text only, never as HTML, a URL or a `mailto:`; not copied into notifications or audit records | M4 slice A (a reason with `<script>` and `<img onerror>` renders literally; 281 characters → `400`) |
 | BR8 | Disclosure: a notification shows a request after its recipient lost access | A notification stores ids only; the list joins the request and shows details and buttons only while the caller may still read and decide it | M4 slice A (recipient loses scope → the item shows no name, reason or buttons) |
 | BR9 | Integrity: a LiteLLM failure is reported as approved | `approving → open` on failure, the reset audited `failed`, no notification, no ledger item | M4 slice A (fake LiteLLM `500`: request open, no notification, no ledger) |
-| T-INV1 | Spoofing: binding the wrong person to an invite (unit INV1) | Server-computed candidates only (UPN, guest UPN, stored email of signed-in, unaffiliated identities in the configured tenant); the key-against-UPN/email mismatch shown before confirming; required reason; audited | INV1: an `oid` outside the candidate set (for a lead) `404` with one `denied` record, or outside the tenant `404`; no tenant configured → no candidates; no free-text target in the body schema; the audit carries the key, the `oid` and the reason |
+| T-INV1 | Spoofing: binding the wrong person to an invite (unit INV1) | Server-computed candidates only (UPN, guest UPN, stored email of signed-in, unaffiliated identities in the configured tenant); the key-against-UPN/email mismatch shown before confirming; required reason (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: a confirmation with an optional reason); audited | INV1: an `oid` outside the candidate set (for a lead) `404` with one `denied` record, or outside the tenant `404`; no tenant configured → no candidates; no free-text target in the body schema; the audit carries the key, the `oid` and the reason |
 | T-INV2 | Elevation: the invitee accepts their own invite | target `oid` = session `oid` `403` | INV1: self-accept `403`, no write |
 | T-INV3 | Elevation: an invite binds a privileged identity | a target with a global role (claims ∪ grants) `409 PRIVILEGED_TARGET` | INV1: an `internal-admin`-granted target `409`, no write |
 | T-INV4 | Tampering: a stale or replayed accept binds twice | conditional delete on the pending `version`; affiliation written only if none | INV1: a second accept `409 CONFLICT`; two concurrent accepts bind once, the other `409`; one affiliation, one audit |
@@ -2006,13 +2180,17 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | T-INV6 | Tampering: accept overrides SSO-managed membership | `409 MANAGED_BY_SSO`; `409 ALREADY_AFFILIATED` | INV1: both, no write |
 | T-IV1 | Tampering: a client sends a target the server did not offer (unit INV2) | The accept route recomputes the target: for a lead the `oid` must be a server candidate, for `internal-admin` and `internal-org-admin` an unaffiliated identity in the tenant; otherwise `404` (INV1's check order, unchanged) | INV2: from the new entry points, a preselected `oid` outside the set is `404` with one `denied` record |
 | T-IV2 | Spoofing: an unverified LiteLLM email selects the wrong person (unit INV2) | Preselection needs a UPN match or the LiteLLM link; the email alone is shown, never selected | INV2: unit and component tests |
-| T-IV3 | Disclosure: a lead learns about people or teams outside scope (unit INV2) | States and candidates only for teams in scope; `?q=` stays `internal-admin` and `internal-org-admin` only | INV2: route tests |
+| T-IV3 | Disclosure: a lead learns about people or teams outside scope (unit INV2) | States and candidates only for teams in scope; `?q=` stays (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: the candidates search was removed) `internal-admin` and `internal-org-admin` only | INV2: route tests |
 | T-IV4 | Elevation: the wider entry points weaken INV1's refusals (unit INV2) | Same route; own invite `403`, global-role target `409`, already in a team `409`, stale version `409` | INV2: INV1's route tests, unchanged |
 | T-IV5 | Disclosure: a reader sees who is invited (unit INV2) | The state is returned to member writers only | INV2: route test |
 | T-IV6 | Elevation: a caller places a person in a team outside their scope from the Users page (unit INV2) | The picker is a convenience; the add-member route refuses a team outside the caller's scope with the same `404` as a missing team and one `denied` record (D17, T22); a caller without the permission gets `403` before parsing (route contract) | INV2: the existing route test; component test |
-| T-IV7 | Tampering: placing a person changes LiteLLM (unit INV2) | **Invite**, **Add to team** and **Approve and add** use the app-team routes, which import nothing from `lib/litellm` | INV2: zero calls on the fake LiteLLM; a structure test on the imports |
+| T-IV7 | Tampering: placing a person changes LiteLLM (unit INV2) | **Invite**, **Add to team** and **Approve and add** (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: **Approve**) use the app-team routes, which import nothing from `lib/litellm` | INV2: zero calls on the fake LiteLLM; a structure test on the imports |
 | T-LW1 | Tampering: with SSO, the dashboard creates LiteLLM users that sign-in would create, or duplicates them (unit LW1, 2026-11-18) | The gate refuses `createUser` when SSO is enabled, before any LiteLLM call | Gate and route tests; zero LiteLLM calls |
 | BR10 | Disclosure: reset counts and amounts reveal another person's or another team's usage | One scoped read, filtered after the read; per-member figures only with the per-user approval in `prod`; visibility rules apply | M4 slice B leak tests (a user never sees another person's, a Lead never another team's; only team totals before the approval) |
+| T-R4-1 | Elevation: Approve binds an invite to the wrong person | The target is only ever a server-computed candidate, for every role; self-accept and privileged targets refused | TM2: T-TM2 |
+| T-R4-2 | Elevation: an identity written before sign-in gains access | The record grants nothing; the id is server-generated; creation needs `internal-admin` and recent authentication | UP2: T-UP10 |
+| T-R4-3 | Spoofing: the step-up return path is steered by the request | The fixed table only | UP2: T-UP12 |
+| T-R4-4 | Disclosure: the audit search returns snapshot fields or reads without bound | Named fields only; 2,000 records and 31 days per request; the view audited | AD1: T-AD1, T-AD2 |
 
 ## Residual risks
 

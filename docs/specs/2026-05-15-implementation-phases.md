@@ -1022,7 +1022,7 @@ Coordinator constraint (2026-11-17): `lib/litellm/**` is L6's until L6 is on
 
 - [x] Data: one `TransactWriteItems` bind (pending delete on `version`, affiliation by `oid`, `affiliation.invite.accept` audit); the candidate read from the pending key; never cached
 - [x] `POST /api/teams/[id]/members/pending/[key]/accept` `{ oid, reason }` and `GET …/candidates`; `403` before parsing; registered in `test/route-registry.ts`
-- [x] UI: Accept on each pending member invitation where pending items show (Team page access sections, Settings → Access); dialog with the candidates (and directory search for admin and org-admin), the key-against-UPN/email mismatch, a required reason, an `AlertDialog` naming the person and the team
+- [x] UI: Accept on each pending member invitation where pending items show (Team page access sections, Settings → Access); dialog with the candidates (and directory search for admin and org-admin; superseded 2026-11-27 by Access Control — *Approve, a confirmation*, unit TM2: candidates only, optional reason), the key-against-UPN/email mismatch, a required reason, an `AlertDialog` naming the person and the team
 - [ ] Verify: the role × action matrix for accept (complete); T-INV1 to T-INV6 each with a test; a happy-path e2e; branch gate green with `main` merged in (Rule 70.12)
 
 ### RS2 — Reset any LiteLLM user (`feature/reset-any-litellm-user`)
@@ -1075,7 +1075,7 @@ After SYNC1. *User, 2026-11-18: "with option to invite", "also a button to appro
 - [ ] The candidate signal and `exact` in the candidates read
 - [ ] The row state in the two reads (Team page members, identity directory), for member writers only
 - [ ] The three actions and the team picker, on the Team page, the People table, the "Not signed in yet" panel and the user page, per sign-in mode (SM6)
-- [ ] Preselection and the label **Approve and add** in the accept dialog
+- [ ] Preselection and the label **Approve and add** in the accept dialog (label superseded 2026-11-27 by Access Control — *Approve, a confirmation*, unit TM2: **Approve**)
 - [ ] Verify: T-IV1–T-IV7 (Access Control — *Threat model*); T-SM5; INV1's route tests unchanged; security review at the merge
 
 ---
@@ -1135,6 +1135,27 @@ Phase 5 (user, 2026-11-25; Rule 30).
   edited; the full e2e once (e2e shared files)
 - [ ] Verify (the round): `pnpm check` and the full `pnpm test:e2e` green in
   CI on the push of each unit
+
+---
+
+## Management improvements, round 4 (units MR4, TM2, TD1, UP2, AU1, AD1; user-directed 2026-11-27)
+
+Plan: `docs/plans/20261127_management_round4.md`. Run directions: the
+user's list of 2026-11-27 ("Plan those changes"). One branch and one squash
+commit per unit. TD1 and AU1 start only after the user's answers (Q-R4-2,
+Q-R4-1) and apply their own spec text.
+
+- [ ] **MR4** Spec for TM2, UP2 and AD1 (`docs/management-round4`)
+- [ ] **TM2** Team page: one member list, Approve, the Edit page (`feature/team-members-edit-page`)
+  Verify: T-TM1–T-TM7 (Access Control — *Accept a pending invite*, *Invites in the member list*; Design System — *Team page, round 4*)
+- [ ] **TD1** Delete an app team (`feature/team-delete`; after Q-R4-2)
+  Verify: T-TD1–T-TD4 (Access Control — *Delete a created team*)
+- [ ] **UP2** Users page: Add user, Not signed in yet, the sync dialog (`feature/users-add-user-and-pending`)
+  Verify: T-UP10–T-UP17 (Access Control — *Password users*, *Recent authentication*, *LiteLLM user sync*; Design System — *Users, round 4*)
+- [ ] **AU1** Remove authenticator codes (`feature/remove-authenticator-codes`; after Q-R4-1)
+  Verify: T-AU1–T-AU5 (Access Control — *Sign-in methods*, *Password users*, *Recent authentication*)
+- [ ] **AD1** Audit: pages and search (`feature/audit-pages-search`)
+  Verify: T-AD1–T-AD5 (Access Control — *Audit log*; LiteLLM — *Audit*; Design System — *Audit, round 4*)
 
 ---
 
