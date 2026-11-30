@@ -100,6 +100,54 @@ describe("non-text token contrast (WCAG 1.4.11, 3:1)", () => {
   });
 });
 
+// Design System -- Chart Colors (Per LiteLLM model name), T-OC18: the nine
+// tokens of the Organisation chart's By model breakdown exist with the spec's
+// values, each reaches 3:1 on the card (WCAG 1.4.11), and none equals a model,
+// team, cost, primary, success, warning or destructive token (Rule 40.2).
+// `--color-cost-non-model` aliases `--color-foreground`, so foreground stands
+// for it, as in the cases above.
+describe("LiteLLM model-name tokens (T-OC18)", () => {
+  const VALUES: [string, string][] = [
+    ["llm-model-1", "#1D6FD1"],
+    ["llm-model-2", "#D1541A"],
+    ["llm-model-3", "#0F8A66"],
+    ["llm-model-4", "#A87400"],
+    ["llm-model-5", "#C94F86"],
+    ["llm-model-6", "#2F7D1A"],
+    ["llm-model-7", "#6250D6"],
+    ["llm-model-8", "#CF3B3A"],
+    ["llm-model-other", "#6B7280"],
+  ];
+  const names = VALUES.map(([name]) => name);
+
+  it.each(VALUES)("--color-%s is %s", (name, hex) => {
+    expect(token(name).toLowerCase()).toBe(hex.toLowerCase());
+  });
+
+  it.each(names)("%s on card is at least 3:1", (name) => {
+    expect(contrast(token(name), token("card"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the nine are distinct from each other and from every model, team, cost, primary, success, warning and destructive token", () => {
+    const reserved = [
+      "model-opus",
+      "model-sonnet",
+      "model-haiku",
+      "model-other",
+      "foreground",
+      "primary",
+      "success",
+      "warning",
+      "destructive",
+      ...Array.from({ length: 8 }, (_, i) => `team-${i + 1}`),
+    ].map((name) => token(name).toLowerCase());
+    const own = names.map((name) => token(name).toLowerCase());
+
+    expect(new Set(own).size).toBe(own.length);
+    for (const hex of own) expect(reserved).not.toContain(hex);
+  });
+});
+
 // Design System -- Avatar Colors (Per User): white initials on a per-user fill,
 // so each `--color-avatar-N` needs 4.5:1 against white, and the family must not
 // reuse any model, team, non-model (aliases --color-foreground) or status colour.

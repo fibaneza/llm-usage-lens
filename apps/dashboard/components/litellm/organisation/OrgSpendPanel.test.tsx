@@ -24,6 +24,7 @@ type Series = {
   key: string;
   label: string;
   colorVar: string;
+  pattern?: "hatch";
   values: Record<string, number>;
 };
 vi.mock("@/components/charts/LazyCharts", () => ({
@@ -45,6 +46,7 @@ vi.mock("@/components/charts/LazyCharts", () => ({
           <li
             key={s.key}
             data-color={s.colorVar}
+            data-pattern={s.pattern ?? ""}
             data-values={JSON.stringify(s.values)}
           >
             {s.label}
@@ -134,6 +136,7 @@ function probeSeries() {
     .map((li) => ({
       label: li.textContent,
       color: li.getAttribute("data-color"),
+      pattern: li.getAttribute("data-pattern") || null,
       values: JSON.parse(li.getAttribute("data-values") ?? "{}") as Record<
         string,
         number
@@ -311,11 +314,14 @@ describe("OrgSpendPanel (T-OC4)", () => {
     const { unmount } = panel({ dailyByTeam: [] });
     expect(option("Breakdown", "By team")).toBeDisabled();
     unmount();
-    panel();
+    // OC3 (Design System - By model, T-OC16): By model is disabled without a
+    // breakdown, so "all data present" includes dailyByModel.
+    panel({ dailyByModel: [{ name: "model-1", daily: SIMPLE }] });
     for (const [g, o] of [
       ["Metric", "Requests"],
       ["Metric", "Tokens"],
       ["Breakdown", "By team"],
+      ["Breakdown", "By model"],
     ] as const) {
       expect(option(g, o)).toBeEnabled();
     }
@@ -472,5 +478,239 @@ describe("OrgSpendPanel -- OC2 comparison (T-OC9, T-OC10)", () => {
   ] as const)("T-OC10: the subtitle for %j reads '%s'", (params, subtitle) => {
     panel({}, { ...params });
     expect(screen.getByText(subtitle)).toBeInTheDocument();
+  });
+});
+
+// Sources: Design System -- LiteLLM Organisation spend chart, "By model" (unit
+// OC3, T-OC16) and Chart Colors (Per LiteLLM model name): Breakdown gains "By
+// model" (`by=model`); it stacks the answer's first eight names in the answer's
+// order (--color-llm-model-1..8 by position), the rest and `otherModels` as
+// "Other models (n)" (--color-llm-model-other, n = the names in it), and usage
+// LiteLLM did not break down as "Not broken down" (--color-muted-foreground,
+// pattern "hatch") when `dailyUnattributed` has a value for the chosen metric.
+// The order and colours never depend on Metric or Bucket size. Subtitle "Daily
+// spend by model, 8 largest stacked". A legend names every series, a long name
+// carries the full name in `title`. With no breakdown the option is disabled:
+// "Not reported by LiteLLM". Contract: OrgSpendPanel props
+// `dailyByModel?: { name; daily }[]`, `otherModels?: { count; daily }`,
+// `dailyUnattributed?: row[]`.
+const modelDaily = (k: number) => [
+  { date: D1, spend: (11 - k) * 10, requests: k * 10, tokens: k * 1000 },
+  { date: D2, spend: 11 - k, requests: k, tokens: k * 100 },
+];
+// Ten names in the answer's order (largest spend first). Tokens run the other
+// way, so a metric switch that re-ranked would show.
+const BY_MODEL = Array.from({ length: 10 }, (_, i) => ({
+  name: `model-${i + 1}`,
+  daily: modelDaily(i + 1),
+}));
+const OTHER_MODELS = {
+  count: 3,
+  daily: [
+    { date: D1, spend: 6, requests: 60, tokens: 600 },
+    { date: D2, spend: 3, requests: 30, tokens: 300 },
+  ],
+};
+const UNATTRIBUTED = [{ date: D1, spend: 4, requests: 40, tokens: 400 }];
+const MODEL_PROPS = {
+  dailyByModel: BY_MODEL,
+  otherModels: OTHER_MODELS,
+  dailyUnattributed: UNATTRIBUTED,
+};
+// model-9 and model-10 plus the 3 names past thirty.
+const OTHER_LABEL = "Other models (5)";
+
+describe("OrgSpendPanel -- By model (T-OC16)", () => {
+  it("T-OC16: By model by click writes by=model and stacks the eight largest names in the answer's order on model tokens 1 to 8, then 'Other models (5)' and the hatched 'Not broken down'", async () => {
+    const user = userEvent.setup();
+    const onUrlUpdate = vi.fn();
+    panel(MODEL_PROPS, {}, onUrlUpdate);
+    await user.click(option("Breakdown", "By model"));
+    expect(
+      (onUrlUpdate.mock.lastCall?.[0].searchParams as URLSearchParams).get(
+        "by",
+      ),
+    ).toBe("model");
+
+    const series = probeSeries();
+    expect(series.map((s) => s.label)).toEqual([
+      ...Array.from({ length: 8 }, (_, i) => `model-${i + 1}`),
+      OTHER_LABEL,
+      "Not broken down",
+    ]);
+    expect(series.map((s) => s.color)).toEqual([
+      ...Array.from({ length: 8 }, (_, i) => `--color-llm-model-${i + 1}`),
+      "--color-llm-model-other",
+      "--color-muted-foreground",
+    ]);
+    expect(series.map((s) => s.pattern)).toEqual([
+      ...Array.from({ length: 9 }, () => null),
+      "hatch",
+    ]);
+    expect(series[0]?.values).toEqual({ [D1]: 100, [D2]: 10 });
+    // model-9 + model-10 + otherModels.
+    expect(series[8]?.values).toEqual({ [D1]: 36, [D2]: 6 });
+    expect(series[9]?.values).toEqual({ [D1]: 4 });
+  });
+
+  it("T-OC16: a URL carrying by=model restores the switch and the series", () => {
+    panel(MODEL_PROPS, { by: "model" });
+    expect(selected(option("Breakdown", "By model"))).toBe(true);
+    expect(probeSeries()).toHaveLength(10);
+  });
+
+  it("T-OC16: Tokens keeps the order and each series' token (no re-ranking) and shows that metric's values", () => {
+    panel(MODEL_PROPS, { by: "model", metric: "tokens" });
+    const series = probeSeries();
+    expect(series.map((s) => s.label).slice(0, 3)).toEqual([
+      "model-1",
+      "model-2",
+      "model-3",
+    ]);
+    expect(series[0]).toMatchObject({
+      color: "--color-llm-model-1",
+      values: { [D1]: 1000, [D2]: 100 },
+    });
+    expect(series[8]).toMatchObject({
+      label: OTHER_LABEL,
+      values: { [D1]: 19_600, [D2]: 2200 },
+    });
+    expect(series[9]).toMatchObject({
+      label: "Not broken down",
+      values: { [D1]: 400 },
+    });
+  });
+
+  it("T-OC16: Requests keeps the order and tokens too", () => {
+    panel(MODEL_PROPS, { by: "model", metric: "requests" });
+    const series = probeSeries();
+    expect(series[0]).toMatchObject({
+      label: "model-1",
+      color: "--color-llm-model-1",
+      values: { [D1]: 10, [D2]: 1 },
+    });
+    expect(series[8]?.values).toEqual({ [D1]: 250, [D2]: 49 });
+  });
+
+  it("T-OC16: Weekly sums each series per Monday-to-Sunday UTC week and keeps the order and tokens", () => {
+    panel(MODEL_PROPS, { by: "model", bucket: "weekly" });
+    const series = probeSeries();
+    expect(series[0]).toMatchObject({
+      label: "model-1",
+      color: "--color-llm-model-1",
+      values: { "2026-11-09": 110 },
+    });
+    expect(series[8]?.values).toEqual({ "2026-11-09": 42 });
+    expect(series[9]?.values).toEqual({ "2026-11-09": 4 });
+  });
+
+  it("T-OC16: the position comes from the answer's order, never from the chosen metric", () => {
+    const names = [
+      { name: "zeta", daily: [{ date: D1, spend: 1, tokens: 900 }] },
+      { name: "alpha", daily: [{ date: D1, spend: 5, tokens: 10 }] },
+    ];
+    panel(
+      { dailyByModel: names, dailyUnattributed: [] },
+      { by: "model", metric: "tokens" },
+    );
+    expect(probeSeries().map((s) => [s.label, s.color])).toEqual([
+      ["zeta", "--color-llm-model-1"],
+      ["alpha", "--color-llm-model-2"],
+    ]);
+  });
+
+  it("T-OC16: with eight names or fewer, no otherModels and no unattributed usage there is neither 'Other models' nor 'Not broken down'", () => {
+    panel(
+      { dailyByModel: BY_MODEL.slice(0, 3), dailyUnattributed: [] },
+      { by: "model" },
+    );
+    expect(probeSeries().map((s) => s.label)).toEqual([
+      "model-1",
+      "model-2",
+      "model-3",
+    ]);
+  });
+
+  it("T-OC16: 'Not broken down' shows only when dailyUnattributed has a value for the chosen metric", () => {
+    const spendOnly = {
+      ...MODEL_PROPS,
+      dailyUnattributed: [{ date: D1, spend: 4 }],
+    };
+    const first = panel(spendOnly, { by: "model" });
+    expect(probeSeries().map((s) => s.label)).toContain("Not broken down");
+    first.unmount();
+    panel(spendOnly, { by: "model", metric: "tokens" });
+    expect(probeSeries().map((s) => s.label)).not.toContain("Not broken down");
+  });
+
+  // T-OC16: one row per class of subtitle -- (metric, bucket).
+  it.each([
+    [{ by: "model" }, "Daily spend by model, 8 largest stacked"],
+    [
+      { by: "model", metric: "tokens", bucket: "weekly" },
+      "Weekly tokens by model, 8 largest stacked",
+    ],
+  ] as const)("T-OC16: the subtitle for %j reads '%s'", (params, subtitle) => {
+    panel(MODEL_PROPS, { ...params });
+    expect(screen.getByText(subtitle)).toBeInTheDocument();
+  });
+
+  it("T-OC16: the legend names every series, and a long name carries the full name in title", () => {
+    const longName = `provider/${"very-long-model-name-".repeat(6)}v1`;
+    panel(
+      {
+        ...MODEL_PROPS,
+        dailyByModel: [
+          { name: longName, daily: modelDaily(1) },
+          ...BY_MODEL.slice(1),
+        ],
+      },
+      { by: "model" },
+    );
+    const legend = screen.getByRole("list", { name: "Chart legend" });
+    for (const name of ["model-2", OTHER_LABEL, "Not broken down"]) {
+      expect(within(legend).getByText(name)).toBeInTheDocument();
+    }
+    expect(within(legend).getByTitle(longName)).toBeInTheDocument();
+  });
+
+  it("T-OC16: the Table view names each series as a column and its figures add up to the Total", () => {
+    panel(MODEL_PROPS, { by: "model", view: "table" });
+    const heads = screen
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent?.trim());
+    expect(heads).toEqual(
+      expect.arrayContaining([
+        "Date (UTC)",
+        "model-1",
+        "model-8",
+        OTHER_LABEL,
+        "Not broken down",
+        "Total",
+      ]),
+    );
+    expect(heads).not.toContain("model-9");
+    expect(cell(D1, "model-1")).toBe("$100.00");
+    expect(cell(D1, OTHER_LABEL)).toBe("$36.00");
+    expect(cell(D1, "Not broken down")).toBe("$4.00");
+    // The ten names (550) + otherModels (6) + unattributed (4).
+    expect(cell(D1, "Total")).toBe("$560.00");
+  });
+
+  it("T-OC16: with dailyByModel empty or absent, By model is disabled and says 'Not reported by LiteLLM'", () => {
+    const first = panel({ dailyByModel: [] });
+    expect(option("Breakdown", "By model")).toBeDisabled();
+    expect(
+      screen.getAllByText("Not reported by LiteLLM").length,
+    ).toBeGreaterThan(0);
+    first.unmount();
+    panel({ dailyByModel: undefined });
+    expect(option("Breakdown", "By model")).toBeDisabled();
+  });
+
+  it("T-OC16: with a breakdown present By model is enabled and no reason shows", () => {
+    panel(MODEL_PROPS);
+    expect(option("Breakdown", "By model")).toBeEnabled();
+    expect(screen.queryByText("Not reported by LiteLLM")).toBeNull();
   });
 });

@@ -11,6 +11,8 @@ import {
   type TooltipContentProps,
 } from "recharts";
 
+import { useId } from "react";
+
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 import { ChartEmptyState } from "./ChartEmptyState";
@@ -20,6 +22,8 @@ type SpendTimelineSeries = {
   label: string;
   // CSS custom property of the series token, e.g. `--color-team-1`.
   colorVar: string;
+  // "hatch": diagonal lines in the series colour on the card colour (OC3).
+  pattern?: "hatch";
   values: Record<string, number>;
 };
 
@@ -119,6 +123,7 @@ export function SpendTimelineChart({
   labelFor = formatDate,
 }: SpendTimelineChartProps) {
   const reducedMotion = usePrefersReducedMotion();
+  const patternPrefix = useId().replace(/:/g, "");
   const hasValue = series.some((s) => Object.keys(s.values).length > 0);
   if (!hasValue) return <ChartEmptyState />;
 
@@ -171,13 +176,43 @@ export function SpendTimelineChart({
               />
             )}
           />
+          {series.some((s) => s.pattern === "hatch") ? (
+            <defs>
+              {series
+                .filter((s) => s.pattern === "hatch")
+                .map((s) => (
+                  <pattern
+                    key={s.key}
+                    id={`${patternPrefix}-${s.key}`}
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <rect width="6" height="6" fill="var(--color-card)" />
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="6"
+                      stroke={`var(${s.colorVar})`}
+                      strokeWidth="2"
+                    />
+                  </pattern>
+                ))}
+            </defs>
+          ) : null}
           {series.map((s) => (
             <Bar
               key={s.key}
               dataKey={s.key}
               name={s.label}
               stackId={stacked ? "timeline" : undefined}
-              fill={`var(${s.colorVar})`}
+              fill={
+                s.pattern === "hatch"
+                  ? `url(#${patternPrefix}-${s.key})`
+                  : `var(${s.colorVar})`
+              }
               shape={BarRect}
               isAnimationActive={!reducedMotion}
               animationDuration={250}

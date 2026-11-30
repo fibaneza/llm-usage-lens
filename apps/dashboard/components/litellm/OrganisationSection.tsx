@@ -17,7 +17,9 @@ import { cn } from "@/lib/utils";
 import { LiteLLMOrgResponseSchema } from "@llm-usage-lens/shared";
 
 import { Empty, Unavailable } from "./LiteLLMSection";
+import { OrgModelsTable } from "./organisation/OrgModelsTable";
 import { OrgSpendPanel } from "./organisation/OrgSpendPanel";
+import { ShareValue, shareOf } from "./organisation/ShareValue";
 import { formatCount } from "./organisation/format";
 import { OrgUsageTiles } from "./organisation/OrgUsageTiles";
 import { useLiteLLMQuery, useUrlRange } from "./use-litellm-query";
@@ -45,32 +47,8 @@ function TeamName({ team }: { team: OrgTeam }) {
 const ABSENT = "—";
 const HIDE_BELOW_LG = "hidden lg:table-cell";
 
-// Team spend / total spend, one decimal; "—" when nothing was spent (T-OC12).
-const shareOf = (spend: number, total: number): number | null =>
-  total > 0 ? (spend / total) * 100 : null;
-
 const countOf = (value: number | undefined) =>
   value === undefined ? ABSENT : formatCount(value);
-
-function ShareValue({ share, bar }: { share: number | null; bar: boolean }) {
-  if (share === null) return <>{ABSENT}</>;
-  return (
-    <span className="inline-flex items-center justify-end gap-2">
-      {bar ? (
-        <span
-          aria-hidden="true"
-          className="bg-muted inline-block h-1.5 w-16 overflow-hidden rounded-full"
-        >
-          <span
-            className="bg-primary block h-full"
-            style={{ width: `${Math.min(share, 100)}%` }}
-          />
-        </span>
-      ) : null}
-      <span>{`${share.toFixed(1)}%`}</span>
-    </span>
-  );
-}
 
 function AppTeam({ team }: { team: OrgTeam }) {
   return team.linkedAppTeam ? (
@@ -95,7 +73,16 @@ export function OrganisationSection() {
     LiteLLMOrgResponseSchema,
   );
   if (result.status === "unavailable") return <Unavailable />;
-  const { configured, totals, daily, dailyByTeam, litellmTeams } = result.data;
+  const {
+    configured,
+    totals,
+    daily,
+    dailyByTeam,
+    dailyByModel,
+    otherModels,
+    dailyUnattributed,
+    litellmTeams,
+  } = result.data;
   if (configured && litellmTeams.length === 0) {
     return <Empty>No teams</Empty>;
   }
@@ -107,8 +94,16 @@ export function OrganisationSection() {
           <OrgSpendPanel
             daily={daily}
             dailyByTeam={dailyByTeam}
+            dailyByModel={dailyByModel}
+            otherModels={otherModels}
+            dailyUnattributed={dailyUnattributed}
             dateFrom={keyParts[0]}
             dateTo={keyParts[1]}
+          />
+          <OrgModelsTable
+            dailyByModel={dailyByModel}
+            otherModels={otherModels}
+            totalSpend={totals.spend}
           />
         </>
       ) : null}

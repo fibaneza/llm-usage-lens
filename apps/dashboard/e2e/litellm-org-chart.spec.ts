@@ -38,7 +38,41 @@ const TEAMS = Array.from({ length: 9 }, (_, i) => {
     })),
   };
 });
+// Design System -- "By model" (unit OC3, T-OC19): twelve names in the answer's
+// order (largest spend first) -- more than the eight the chart stacks -- with
+// `otherModels` for the names past thirty and `dailyUnattributed`.
+const MODELS = Array.from({ length: 12 }, (_, i) => {
+  const n = i + 1;
+  return {
+    name: n === 3 ? `provider/${"long-model-name-".repeat(5)}v1` : `model-${n}`,
+    daily: DAYS.map((date, d) => ({
+      date,
+      spend: (13 - n) * (1 + (d % 3)),
+      requests: (13 - n) * 5 * (1 + (d % 3)),
+      tokens: (13 - n) * 500 * (1 + (d % 3)),
+    })),
+  };
+});
+const OTHER_MODELS = {
+  count: 4,
+  daily: DAYS.map((date) => ({
+    date,
+    spend: 1,
+    requests: 5,
+    tokens: 500,
+  })),
+};
+const UNATTRIBUTED = DAYS.slice(0, 10).map((date) => ({
+  date,
+  spend: 2,
+  requests: 10,
+  tokens: 1000,
+}));
+
 const ORG = {
+  dailyByModel: MODELS,
+  otherModels: OTHER_MODELS,
+  dailyUnattributed: UNATTRIBUTED,
   configured: true,
   totals: {
     spend: TEAMS.flatMap((t) => t.daily).reduce((a, r) => a + r.spend, 0),
@@ -236,13 +270,56 @@ test.describe("LiteLLM Organisation spend chart (OC1, T-OC7)", () => {
       await expectAxeClean(page);
 
       await page.setViewportSize({ width: 1440, height: 900 });
+      // Two tables have a Share column since OC3 (the Models table): scoped.
       await expect(
-        page.getByRole("columnheader", { name: "Share" }),
+        page
+          .getByRole("table", { name: "LiteLLM teams" })
+          .getByRole("columnheader", { name: "Share" }),
       ).toBeVisible();
       await expectNoSidewaysScroll(page);
       await expectAxeClean(page);
 
       await page.setViewportSize({ width: 375, height: 812 });
+      await expectNoSidewaysScroll(page);
+      await expectAxeClean(page);
+    });
+  }
+
+  // Design System -- LiteLLM Organisation spend chart, "By model" (unit OC3,
+  // T-OC19): By model by click for the three reading roles; the legend names
+  // "Other models"; the Models table (cards at 375px); axe at 375px and
+  // desktop.
+  for (const role of ROLES) {
+    test(`${role}: By model by click, legend, Models table; axe clean at desktop and 375px (T-OC19)`, async ({
+      page,
+      context,
+    }) => {
+      await openOrganisation(page, context, role);
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      await choose(page, "By model");
+      await expect(page).toHaveURL(/by=model/);
+      const legend = page.getByRole("list", { name: "Chart legend" });
+      await expect(legend).toContainText("Other models");
+      await expect(legend).toContainText("Not broken down");
+      await expect(
+        page.getByText("Daily spend by model, 8 largest stacked", {
+          exact: true,
+        }),
+      ).toBeVisible();
+
+      await expect(
+        page.getByRole("heading", { name: "Models", exact: true }),
+      ).toBeVisible();
+      const models = page.getByRole("table", { name: "Models" });
+      await expect(models).toBeVisible();
+      await expect(models.getByText("model-1", { exact: true })).toBeVisible();
+      await expect(models.getByText(/^\d+ more models$/)).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await expectAxeClean(page);
+
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(page.getByRole("list", { name: "Models" })).toBeVisible();
       await expectNoSidewaysScroll(page);
       await expectAxeClean(page);
     });

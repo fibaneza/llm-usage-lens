@@ -286,6 +286,46 @@ Every team token passes WCAG 1.4.11's 3:1 non-text minimum against the card (low
 
 The same palette colours the LiteLLM team series of the Organisation spend chart (unit OC1, 2026-11-26): `--color-team-1` … `--color-team-7` for the seven largest teams of the range, largest first, and `--color-team-8` for "Other teams". A single total series takes the primary token, as `DailyCostBarChart` does.
 
+### Chart Colors (Per LiteLLM model name)
+
+The Organisation spend chart's *By model* breakdown (unit OC3, 2026-11-26;
+user: "By model name") colours each LiteLLM model name from its own
+categorical palette, `--color-llm-model-1` … `--color-llm-model-8`,
+assigned in the order of the range's spend (ties by name), with
+`--color-llm-model-other` for "Other models". The order does not depend on
+the *Metric* or *Bucket size* switch, so a switch never repaints a model.
+Model names are an open set, so colour alone never identifies one: the
+legend, the tooltip and the table view carry the name.
+
+| Token | Hex |
+|-------|-----|
+| `--color-llm-model-1` | `#1D6FD1` |
+| `--color-llm-model-2` | `#D1541A` |
+| `--color-llm-model-3` | `#0F8A66` |
+| `--color-llm-model-4` | `#A87400` |
+| `--color-llm-model-5` | `#C94F86` |
+| `--color-llm-model-6` | `#2F7D1A` |
+| `--color-llm-model-7` | `#6250D6` |
+| `--color-llm-model-8` | `#CF3B3A` |
+| `--color-llm-model-other` | `#6B7280` |
+
+Every token passes WCAG 1.4.11's 3:1 non-text minimum against the card
+(lowest: `--color-llm-model-4`, 4.07:1). No token reuses the value of a
+model, team, `--color-cost-non-model`, `--color-primary`,
+`--color-success`, `--color-warning` or `--color-destructive` token. A
+model-name series never uses a model-family token or a team token, and
+neither of those uses a model-name token (Rule 40.2): a model-family
+colour means a canonical Bedrock family (Data Model — *Model ID
+Normalization*), which a LiteLLM name is not mapped to. Adjacent slots
+were checked for colour-blind and normal-vision separation (agent
+decision, 2026-11-26); the closest pair (slots 3 and 4) relies on the gap
+between stacked segments, the legend and the table view as a second
+encoding. Values are defined once in `apps/dashboard/app/globals.css`.
+
+| Test | Proves |
+|---|---|
+| T-OC18 | The nine tokens exist with these values, each at least 3:1 on the card, none equal to a model, team, cost, primary, success, warning or destructive token |
+
 ### Avatar Colors (Per User)
 
 From the compact refresh, avatars in tables are neutral (20px, `--color-muted` fill, foreground initials) because the colour carried no information (agent decision, 2026-11-16). The palette below is kept for non-table uses until a later clean-up. `UserAvatar` (Team Detail users table, Phase 4.6; reused on Users, Phase 4.8) previously filled each initials avatar from a dedicated palette, `--color-avatar-1` … `--color-avatar-8`, chosen by a stable hash of the user id so the same user always gets the same colour (adopted 2026-11-06). The initials are white; every fill meets 4.5:1 against white. Avatars are decorative (`aria-hidden`): the user id is always shown as text beside them, so colour never identifies a user. `apps/dashboard/app/globals-contrast.test.ts` enforces the 4.5:1 contrast and the distinctness from the other families. This family is distinct from the model, team and non-model tokens and never stands in for them (Rule 40.2).
@@ -944,7 +984,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   - **Three switches**, kept in the URL (`metric`, `by`, `view`; a default
     is not written): *(partly superseded 2026-11-26, unit OC2: a fourth switch, Bucket size, `bucket` in the URL — see below)*
     - *Metric*: ~~Spend (default), Requests, Tokens~~ *(superseded 2026-11-26, unit OC2: LiteLLM's order)* Spend (default), Tokens, Requests.
-    - *Breakdown*: Total (default), By team. By team stacks the LiteLLM
+    - *Breakdown*: ~~Total (default), By team~~ *(superseded 2026-11-26, unit OC3: Total (default), By team, By model — see* By model *below)*. By team stacks the LiteLLM
       teams: the seven largest of the range by the chosen metric, then
       "Other teams"; a legend names them.
     - *View*: Chart (default), Table. The table shows the same numbers:
@@ -956,7 +996,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
     other pages that show that table are unchanged.
   - Below `md` the switches wrap, targets are 44px, and the page does not
     scroll sideways.
-  - Not shown: a breakdown by model, provider or key; an export.
+  - Not shown: ~~a breakdown by model,~~ *(superseded 2026-11-26, unit OC3: shown by model name, see* By model *below)* provider or key; an export.
 
   | Test | Proves |
   |---|---|
@@ -993,9 +1033,10 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   - Not copied, with the reason: a log scale (stacked bars on a log axis
     misstate the parts, and a day without spend cannot be drawn); panels
     by provider, key, agent, endpoint and user, and an export (keys and
-    per-user figures have their own pages and visibility rules); a
+    per-user figures have their own pages and visibility rules); ~~a
     breakdown by model (the shared normaliser does not know LiteLLM's
-    model names yet; open).
+    model names yet; open)~~ *(superseded 2026-11-26, unit OC3: by model
+    name, see* By model *below)*.
 
   | Test | Proves |
   |---|---|
@@ -1010,6 +1051,41 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   - **Weeks are computed with plain UTC date arithmetic** (`weeklyBuckets` in `components/litellm/organisation/format.ts`: each day parsed as `YYYY-MM-DDT00:00:00Z`, the week's Monday from `getUTCDay`), not with `date-fns`. Reason: it never touches the local time zone (Rule 20.1) and needs no extra import; the tests run it under two non-UTC zones.
   - **The week label uses the `en-GB` short month** ("Week of 16 Nov"); the runtime's ICU writes September as "Sept".
   - **The subtitle is its own line** under the panel's description "LiteLLM-reported, per UTC day.", which stays (the LiteLLM-reported label, LT8).
+
+  **By model (unit OC3, 2026-11-26; user: "Yes, plan it", "By model
+  name"; D-M-1 to D-M-13).**
+  - *Breakdown* gains **By model** (`by=model`). It stacks LiteLLM's model
+    names: the eight largest of the range by spend, then "Other models
+    (n)", in the model-name palette (*Chart Colors (Per LiteLLM model
+    name)*). The eight and their order are the same for every metric and
+    bucket size.
+  - Usage LiteLLM did not break down by model is its own series, "Not
+    broken down", drawn hatched in `--color-muted-foreground`.
+  - It works with *Metric*, *Bucket size* and *View*; the subtitle reads
+    "Daily spend by model, 8 largest stacked" (and so on for the other
+    choices). A legend names every series; a long name is truncated with
+    the full name in `title`. With no breakdown in the range the option is
+    disabled: "Not reported by LiteLLM".
+  - A **Models** panel under the chart lists the model names: Model
+    (monospace, truncated, the full name in `title`; the series colour
+    mark when the chart draws it), Spend, Share, Requests, Tokens; the ten
+    largest by spend, the rest as one row "n more models"; cards below
+    `md`. Without a breakdown it shows "Not reported by LiteLLM".
+  - Superseded: "Not shown: a breakdown by model" (OC1) and "a breakdown by
+    model (… open)" (OC2). Still not shown: by provider, key or public
+    model name; by model per team; a model family for a LiteLLM name.
+
+  | Test | Proves |
+  |---|---|
+  | T-OC16 | *By model* stacks the eight largest names by range spend, "Other models (n)" and the hatched "Not broken down"; the order and each model's colour stay the same for every metric and bucket size; `by=model` in the URL restores it; the subtitle; the legend and the table view name each series; disabled with "Not reported by LiteLLM" when no day has a breakdown |
+  | T-OC17 | The Models table: the rows in spend order, the colour mark only on the names the chart draws, Share, the "n more models" row, "(no model name)", the empty sentence, a long name truncated with its `title`, the cards at 375px |
+  | T-OC19 | E2E: *By model* by click for the three reading roles; the Models table; axe at 375px and desktop |
+
+  *How OC3 builds it (agent decisions, 2026-11-30, unit OC3).*
+  - **`otherModels` is present only when there are more than thirty names**; with thirty or fewer, and in the not-configured answer, it is absent (the schema keeps it optional). Reason: an empty object would carry no figure.
+  - **The legend gains two optional props** (`ChartLegend`: `pattern` for the hatched swatch and `title` for a truncated name's full text), so the legend shows "Not broken down" hatched as the chart draws it.
+  - **One Share cell for both tables**: `ShareValue` (`components/litellm/organisation/ShareValue.tsx`) is used by the LiteLLM teams table and the Models table, so the one-decimal and thin-bar format cannot drift between them.
+  - **The reducer reads three metrics** of each model entry (`spend`, `api_requests`, `total_tokens`) besides the model name and the day; nothing else of `breakdown` (LT38; the rule itself is LiteLLM spec — *Reads*, "The model breakdown", which T-OC14 cites).
 
 - **Users, round 3 (unit UP1, user, 2026-11-25; D-R3-10 to D-R3-13).**
   - "Create and link" is renamed **"Create LiteLLM user"** (superseded:

@@ -190,6 +190,61 @@ describe("OrganisationSection -- OC1 chart tab (T-OC6)", () => {
   });
 });
 
+// Design System -- LiteLLM Organisation spend chart, "By model" (unit OC3,
+// T-OC17): a "Models" panel under the chart, in its own Panel (Rule 60.12);
+// without a breakdown it says "Not reported by LiteLLM".
+const MODEL_DAY = { spend: 40, requests: 100, tokens: 10_000 };
+const ORG_OC3 = {
+  ...ORG_OC1,
+  dailyByModel: [
+    { name: "gpt-4o", daily: [{ date: "2026-11-14", ...MODEL_DAY }] },
+    {
+      name: "claude-3-5-sonnet",
+      daily: [{ date: "2026-11-14", ...MODEL_DAY, spend: 20 }],
+    },
+  ],
+  otherModels: { count: 0, daily: [] },
+  dailyUnattributed: [],
+};
+
+describe("OrganisationSection -- Models panel (T-OC17)", () => {
+  it("T-OC17: the Models panel is its own region below the chart panel, with the models table", async () => {
+    stub(() => apiResponse({ data: ORG_OC3 }));
+    renderSection();
+    const models = await screen.findByRole("region", { name: "Models" });
+    const heading = screen.getByRole("heading", { name: "Spend over time" });
+    expect(
+      heading.compareDocumentPosition(models) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(models).not.toContainElement(heading);
+    const table = within(models).getByRole("table", { name: "Models" });
+    expect(within(table).getByText("gpt-4o")).toBeInTheDocument();
+    expect(within(table).getByText("claude-3-5-sonnet")).toBeInTheDocument();
+  });
+
+  it("T-OC17: an answer without dailyByModel gives the Models panel 'Not reported by LiteLLM' and no table in it", async () => {
+    stub(() => apiResponse({ data: ORG_OC1 }));
+    renderSection();
+    const models = await screen.findByRole("region", { name: "Models" });
+    expect(
+      within(models).getByText("Not reported by LiteLLM"),
+    ).toBeInTheDocument();
+    expect(within(models).queryByRole("table")).toBeNull();
+  });
+
+  it("T-OC17: 'LiteLLM not configured' shows no Models panel", async () => {
+    stub(() =>
+      apiResponse({
+        data: { ...ORG_OC3, configured: false, litellmTeams: [] },
+      }),
+    );
+    renderSection();
+    await screen.findByText(/LiteLLM not configured/i);
+    expect(screen.queryByRole("region", { name: "Models" })).toBeNull();
+  });
+});
+
 describe("OrganisationSection (L3b Organisation tab)", () => {
   it("shows org totals in USD labelled LiteLLM-reported (LT8)", async () => {
     stub(() => apiResponse({ data: ORG }));

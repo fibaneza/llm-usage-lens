@@ -31,16 +31,26 @@ type DailyByTeam = {
   daily: readonly LiteLLMOrgDailyRow[];
 };
 
+type DailyByModel = {
+  name: string;
+  daily: readonly LiteLLMOrgDailyRow[];
+};
+
 type OrgSpendPanelProps = {
   daily: readonly LiteLLMOrgDailyRow[];
   dailyByTeam?: readonly DailyByTeam[] | undefined;
+  dailyByModel?: readonly DailyByModel[] | undefined;
+  otherModels?:
+    | { count: number; daily: readonly LiteLLMOrgDailyRow[] }
+    | undefined;
+  dailyUnattributed?: readonly LiteLLMOrgDailyRow[] | undefined;
   dateFrom: string;
   dateTo: string;
 };
 
 const METRICS = ["spend", "tokens", "requests"] as const;
 const BUCKETS = ["daily", "weekly"] as const;
-const BREAKDOWNS = ["total", "team"] as const;
+const BREAKDOWNS = ["total", "team", "model"] as const;
 const VIEWS = ["chart", "table"] as const;
 
 const PARAMS = {
@@ -58,13 +68,22 @@ const METRIC_LABEL: Record<Metric, string> = {
   requests: "Requests",
 };
 
+const BY_SUFFIX = { total: "", team: " by team", model: " by model" } as const;
 const TOP_TEAMS = 7;
+const TOP_MODELS = 8;
+const BY_SUBTITLE = {
+  total: "",
+  team: ` by team, ${TOP_TEAMS} largest stacked`,
+  model: ` by model, ${TOP_MODELS} largest stacked`,
+} as const;
 const NUMERIC = "text-right font-mono tabular-nums";
 
 type Series = {
   key: string;
   label: string;
   colorVar: string;
+  pattern?: "hatch";
+  title?: string;
   values: Record<string, number>;
 };
 
@@ -101,11 +120,64 @@ function teamSeries(teams: readonly DailyByTeam[], metric: Metric): Series[] {
   return series;
 }
 
+function addInto(
+  target: Record<string, number>,
+  source: Record<string, number>,
+) {
+  for (const [date, value] of Object.entries(source)) {
+    target[date] = (target[date] ?? 0) + value;
+  }
+}
+
+// Design System -- LiteLLM Organisation spend chart, "By model" (unit OC3,
+// T-OC16): position from the answer's order, never re-ranked by the metric.
+function modelSeries(
+  names: readonly DailyByModel[],
+  otherModels: OrgSpendPanelProps["otherModels"],
+  unattributed: readonly LiteLLMOrgDailyRow[],
+  metric: Metric,
+): Series[] {
+  const series: Series[] = names.slice(0, TOP_MODELS).map((m, i) => ({
+    key: `model-${i + 1}`,
+    label: m.name === "" ? "(no model name)" : m.name,
+    title: m.name === "" ? "(no model name)" : m.name,
+    colorVar: `--color-llm-model-${i + 1}`,
+    values: valuesOf(m.daily, metric),
+  }));
+  const rest = names.slice(TOP_MODELS);
+  const count = rest.length + (otherModels?.count ?? 0);
+  if (count > 0) {
+    const values: Record<string, number> = {};
+    for (const m of rest) addInto(values, valuesOf(m.daily, metric));
+    addInto(values, valuesOf(otherModels?.daily ?? [], metric));
+    series.push({
+      key: "other-models",
+      label: `Other models (${count})`,
+      colorVar: "--color-llm-model-other",
+      values,
+    });
+  }
+  const values = valuesOf(unattributed, metric);
+  if (Object.keys(values).length > 0) {
+    series.push({
+      key: "not-broken-down",
+      label: "Not broken down",
+      colorVar: "--color-muted-foreground",
+      pattern: "hatch",
+      values,
+    });
+  }
+  return series;
+}
+
 // Design System -- LiteLLM Organisation spend chart (unit OC1, T-OC4): the
 // answer arrives as props; the three switches live in the URL.
 export function OrgSpendPanel({
   daily,
   dailyByTeam,
+  dailyByModel,
+  otherModels,
+  dailyUnattributed,
   dateFrom,
   dateTo,
 }: OrgSpendPanelProps) {
@@ -114,6 +186,7 @@ export function OrgSpendPanel({
   const hasRequests = daily.some((r) => r.requests !== undefined);
   const hasTokens = daily.some((r) => r.tokens !== undefined);
   const hasTeams = (dailyByTeam?.length ?? 0) > 0;
+  const hasModels = (dailyByModel?.length ?? 0) > 0;
 
   const unavailableMetrics = useMemo(() => {
     const set = new Set<Metric>();
@@ -122,8 +195,12 @@ export function OrgSpendPanel({
     return set;
   }, [hasRequests, hasTokens]);
   const unavailableBreakdowns = useMemo(
-    () => new Set<(typeof BREAKDOWNS)[number]>(hasTeams ? [] : ["team"]),
-    [hasTeams],
+    () =>
+      new Set<(typeof BREAKDOWNS)[number]>([
+        ...(hasTeams ? [] : (["team"] as const)),
+        ...(hasModels ? [] : (["model"] as const)),
+      ]),
+    [hasTeams, hasModels],
   );
   const noViews = useMemo(() => new Set<(typeof VIEWS)[number]>(), []);
   const noBuckets = useMemo(() => new Set<(typeof BUCKETS)[number]>(), []);
@@ -155,23 +232,40 @@ export function OrgSpendPanel({
     const daySeries =
       by === "team"
         ? teamSeries(dailyByTeam ?? [], metric)
-        : [
-            {
-              key: "total",
-              label: METRIC_LABEL[metric],
-              colorVar: "--color-primary",
-              values: valuesOf(daily, metric),
-            },
-          ];
+        : by === "model"
+          ? modelSeries(
+              dailyByModel ?? [],
+              otherModels,
+              dailyUnattributed ?? [],
+              metric,
+            )
+          : [
+              {
+                key: "total",
+                label: METRIC_LABEL[metric],
+                colorVar: "--color-primary",
+                values: valuesOf(daily, metric),
+              },
+            ];
     return weekly
       ? daySeries.map((s) => ({ ...s, values: bucketed(s.values, buckets) }))
       : daySeries;
-  }, [by, dailyByTeam, daily, metric, weekly, buckets]);
+  }, [
+    by,
+    dailyByTeam,
+    dailyByModel,
+    otherModels,
+    dailyUnattributed,
+    daily,
+    metric,
+    weekly,
+    buckets,
+  ]);
 
   const format = metric === "spend" ? formatUsd : formatCount;
   const total = series.reduce((sum, s) => sum + sumOf(s.values), 0);
-  const label = `${METRIC_LABEL[metric]}${by === "team" ? " by team" : ""}, ${dateFrom} to ${dateTo} UTC, total ${format(total)}`;
-  const subtitle = `${weekly ? "Weekly" : "Daily"} ${METRIC_LABEL[metric].toLowerCase()}${by === "team" ? ` by team, ${TOP_TEAMS} largest stacked` : ""}`;
+  const label = `${METRIC_LABEL[metric]}${BY_SUFFIX[by]}, ${dateFrom} to ${dateTo} UTC, total ${format(total)}`;
+  const subtitle = `${weekly ? "Weekly" : "Daily"} ${METRIC_LABEL[metric].toLowerCase()}${BY_SUBTITLE[by]}`;
   const tableDays = days.filter((day) =>
     series.some((s) => s.values[day] !== undefined),
   );
@@ -197,6 +291,7 @@ export function OrgSpendPanel({
             options={[
               { value: "total", label: "Total" },
               { value: "team", label: "By team" },
+              { value: "model", label: "By model" },
             ]}
             value={by}
             disabled={unavailableBreakdowns}
@@ -234,7 +329,7 @@ export function OrgSpendPanel({
               label={label}
               labelFor={weekly ? (key) => labels.get(key) ?? key : undefined}
             />
-            {by === "team" ? <ChartLegend items={series} /> : null}
+            {by !== "total" ? <ChartLegend items={series} /> : null}
           </div>
         ) : (
           <Table>

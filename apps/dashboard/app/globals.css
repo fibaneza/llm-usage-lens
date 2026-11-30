@@ -93,6 +93,18 @@
   --color-team-7: #a21caf;
   --color-team-8: #78716c;
 
+  /* Per-LiteLLM-model-name chart colors (design-system spec §Chart Colors (Per
+     LiteLLM model name)); never stand in for the model-family or team tokens. */
+  --color-llm-model-1: #1d6fd1;
+  --color-llm-model-2: #d1541a;
+  --color-llm-model-3: #0f8a66;
+  --color-llm-model-4: #a87400;
+  --color-llm-model-5: #c94f86;
+  --color-llm-model-6: #2f7d1a;
+  --color-llm-model-7: #6250d6;
+  --color-llm-model-8: #cf3b3a;
+  --color-llm-model-other: #6b7280;
+
   /* Typography (design-system spec §Typography); bound in app/layout.tsx. */
   --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;

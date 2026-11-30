@@ -270,3 +270,70 @@ describe("SpendTimelineChart (T-OC3)", () => {
     expect(tooltipHeading("2026-11-14")).toBe("Week of 2026-11-14");
   });
 });
+
+// Design System -- LiteLLM Organisation spend chart, "By model" (unit OC3,
+// T-OC16): usage LiteLLM did not break down is drawn hatched. A series may
+// carry `pattern: "hatch"`: an SVG <pattern> in <defs> of diagonal lines in the
+// series colour on the card colour, used as that series' bar fill. The chart
+// draws no legend of its own (ChartLegend does), so only the fill is asserted.
+describe("SpendTimelineChart -- hatched series (T-OC16)", () => {
+  const withHatch = (hatch: "hatch" | undefined) => [
+    {
+      key: "a",
+      label: "Alpha",
+      colorVar: "--color-llm-model-1",
+      values: { "2026-11-14": 10 },
+    },
+    {
+      key: "b",
+      label: "Not broken down",
+      colorVar: "--color-muted-foreground",
+      ...(hatch ? { pattern: hatch } : {}),
+      values: { "2026-11-14": 5 },
+    },
+  ];
+
+  it("T-OC16: a series with pattern 'hatch' is filled with an SVG pattern of lines in its colour on the card colour; the other series keep their token", async () => {
+    const { container } = await renderChart(
+      <SpendTimelineChart
+        days={DAYS}
+        series={withHatch("hatch")}
+        format={usd}
+        label="Spend by model"
+      />,
+    );
+    const pattern = container.querySelector("svg defs pattern");
+    expect(pattern).not.toBeNull();
+    const id = pattern?.getAttribute("id");
+    expect(id).toBeTruthy();
+
+    const fills = rects(container).map((r) => r.getAttribute("fill"));
+    expect(fills).toContain("var(--color-llm-model-1)");
+    expect(fills).toContain(`url(#${id})`);
+    expect(fills).not.toContain("var(--color-muted-foreground)");
+
+    const paints = Array.from(pattern?.querySelectorAll("*") ?? []).flatMap(
+      (el) => [el.getAttribute("fill"), el.getAttribute("stroke")],
+    );
+    expect(paints).toContain("var(--color-muted-foreground)");
+    expect(paints).toContain("var(--color-card)");
+  });
+
+  it("T-OC16: with no hatched series there is no pattern and every bar keeps its token fill", async () => {
+    const { container } = await renderChart(
+      <SpendTimelineChart
+        days={DAYS}
+        series={withHatch(undefined)}
+        format={usd}
+        label="Spend by model"
+      />,
+    );
+    expect(container.querySelector("pattern")).toBeNull();
+    expect(rects(container).map((r) => r.getAttribute("fill"))).toEqual(
+      expect.arrayContaining([
+        "var(--color-llm-model-1)",
+        "var(--color-muted-foreground)",
+      ]),
+    );
+  });
+});

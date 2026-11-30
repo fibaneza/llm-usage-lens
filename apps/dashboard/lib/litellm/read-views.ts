@@ -324,6 +324,43 @@ const DailyRow = z
 export const reduceDaily = (rows: readonly unknown[]) =>
   reduceRows(DailyRow, rows);
 
+// OC3 (LiteLLM spec — Reads, The model breakdown; LT38): only date and each
+// model's name and three metrics are read; every other field is dropped.
+const ModelDailyRow = z
+  .object({
+    date: z.string(),
+    breakdown: z
+      .object({
+        models: z
+          .record(
+            z.string(),
+            z.object({
+              metrics: z
+                .object({
+                  spend: Num,
+                  api_requests: Num,
+                  total_tokens: Num,
+                })
+                .default({}),
+            }),
+          )
+          .default({}),
+      })
+      .default({ models: {} }),
+  })
+  .transform((r) => ({
+    date: r.date,
+    models: Object.entries(r.breakdown.models).map(([name, m]) => ({
+      name,
+      spend: m.metrics.spend ?? 0,
+      requests: m.metrics.api_requests ?? 0,
+      tokens: m.metrics.total_tokens ?? 0,
+    })),
+  }));
+
+export const reduceDailyByModel = (rows: readonly unknown[]) =>
+  reduceRows(ModelDailyRow, rows);
+
 const SpendLogRow = z
   .object({
     request_id: z.string(),

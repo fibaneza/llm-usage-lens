@@ -3,6 +3,10 @@ type ChartLegendItem = {
   label: string;
   // CSS custom property of the series token, e.g. `--color-model-opus`.
   colorVar: string;
+  // "hatch": the swatch shows diagonal lines, as the chart's bars do (OC3).
+  pattern?: "hatch";
+  // Full name when the label is truncated.
+  title?: string;
 };
 
 // Design System -- Chart Colors: a swatch in the series colour beside a
@@ -20,9 +24,25 @@ export function ChartLegend({ items }: { items: readonly ChartLegendItem[] }) {
           <span
             aria-hidden="true"
             className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: `var(${item.colorVar})` }}
+            style={
+              item.pattern === "hatch"
+                ? {
+                    backgroundColor: "var(--color-card)",
+                    backgroundImage: `repeating-linear-gradient(45deg, var(${item.colorVar}) 0 1px, transparent 1px 3px)`,
+                  }
+                : { backgroundColor: `var(${item.colorVar})` }
+            }
           />
-          <span className="text-foreground text-xs">{item.label}</span>
+          <span
+            title={item.title}
+            className={
+              item.title
+                ? "text-foreground max-w-48 truncate text-xs"
+                : "text-foreground text-xs"
+            }
+          >
+            {item.label}
+          </span>
         </li>
       ))}
     </ul>

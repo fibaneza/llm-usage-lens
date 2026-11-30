@@ -22,12 +22,15 @@ import { ctxAt, ok } from "@/test/support/access-test-support";
 import { signInAs } from "@/test/fixtures/scope-fixtures";
 import { clearTable } from "@/test/support/test-support";
 import type { CallerName } from "@/test/fixtures/scope-fixtures";
+import { createFakeLiteLLM } from "@/test/fakes/fake-litellm";
+import type { FakeCall, FakeHandler } from "@/test/fakes/fake-litellm";
 import {
   SCENARIO,
   SCENARIO_FAKE,
   TEAM_DAILY_SPEND,
   TEAM_DAILY_TOTAL,
   installMemberSumFake,
+  memberSumHandler,
   seedBoundMember,
   seedLinkedMembers,
   seedScenario,
@@ -655,6 +658,15 @@ describe("GET /api/litellm/org", () => {
       });
       expect(data.daily).toEqual([]);
       expect(data.dailyByTeam).toEqual([]);
+      // OC3 (LiteLLM spec - Reads, The model breakdown, T-OC15): the not
+      // configured answer carries empty lists; otherModels is absent or
+      // count 0 with no days.
+      expect(data.dailyByModel).toEqual([]);
+      expect(data.dailyUnattributed).toEqual([]);
+      expect((data.otherModels ?? { count: 0, daily: [] }) as unknown).toEqual({
+        count: 0,
+        daily: [],
+      });
       const rows = data.appTeams as Array<Record<string, unknown>>;
       expect(rows.map((r) => r.teamId).sort()).toEqual([
         "team-a",
@@ -889,6 +901,260 @@ describe("GET /api/litellm/org", () => {
         expect(r.tokens, `${r.litellmTeamId} tokens`).toBe(sum("tokens"));
         expect(r.requests).toBeGreaterThan(0);
       }
+    });
+  });
+
+  // Unit OC3 - LiteLLM spec, Reads, "The model breakdown" (T-OC15), API routes
+  // (/api/litellm/org, OC3 note), LT1, LT38, LD34/LD36. The fake answers each
+  // proxy team's own range read with the rows below (a team not listed: no
+  // rows); every row and model entry also carries api_keys, entities and
+  // api_key_breakdown/metadata holding sentinels. The role table is proven by
+  // the table at the top and the route registry, the 11-call guard by the OC1
+  // describe (T-OC1) - neither is repeated here.
+  describe("model breakdown (OC3; LiteLLM spec - Reads, The model breakdown, T-OC15)", () => {
+    type M = [spend: number, requests: number, tokens: number];
+    type DayRow = {
+      date: string;
+      spend: number;
+      requests: number;
+      tokens: number;
+    };
+    type ModelSeries = { name: string; daily: DayRow[] };
+    const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const D = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const E = "99999999-9999-4999-8999-999999999999";
+    const metricsOf = ([spend, requests, tokens]: M) => ({
+      spend,
+      api_requests: requests,
+      successful_requests: requests,
+      failed_requests: 0,
+      total_tokens: tokens,
+      prompt_tokens: 1,
+      completion_tokens: 2,
+    });
+    const loose = (m: M) => ({
+      "sk-KEY-VALUE-SENTINEL": { metrics: metricsOf(m) },
+    });
+    const upstreamDay = (
+      date: string,
+      total: M,
+      models?: Record<string, M>,
+    ) => ({
+      date,
+      metrics: metricsOf(total),
+      api_keys: loose(total),
+      entities: { "DAILY-SENTINEL": { metrics: metricsOf(total) } },
+      ...(models
+        ? {
+            breakdown: {
+              models: Object.fromEntries(
+                Object.entries(models).map(([name, m]) => [
+                  name,
+                  {
+                    metrics: metricsOf(m),
+                    api_key_breakdown: {
+                      "SECRET-HASH-SENTINEL": { metrics: metricsOf(m) },
+                    },
+                    metadata: { "MEMBERSHIP-SENTINEL": "meta" },
+                  },
+                ]),
+              ),
+              api_keys: loose(total),
+              entities: { "DAILY-SENTINEL": {} },
+            },
+          }
+        : {}),
+    });
+    const install = (rowsOf: Record<string, unknown[]>) => {
+      const base = memberSumHandler({});
+      const handler: FakeHandler = (call: FakeCall, attempt: number) => {
+        if (
+          call.method === "GET" &&
+          call.path === "/team/daily/activity/aggregated"
+        ) {
+          const ids = (new URL(call.url).searchParams.get("team_ids") ?? "")
+            .split(",")
+            .filter(Boolean);
+          if (ids.length === 1) {
+            return {
+              status: 200,
+              body: { results: rowsOf[ids[0] ?? ""] ?? [], metadata: {} },
+            };
+          }
+        }
+        return base(call, attempt);
+      };
+      state.fake = createFakeLiteLLM(handler);
+      vi.stubGlobal("fetch", state.fake.fetch);
+    };
+    const rangeReads = () =>
+      state.fake.calls.filter(
+        (c) => c.path === "/team/daily/activity/aggregated",
+      );
+    const answer = async () => {
+      signInAs("orgAdmin");
+      const { res, body } = await get();
+      expect(res.status).toBe(200);
+      return body.data as {
+        dailyByModel?: ModelSeries[];
+        otherModels?: { count: number; daily: DayRow[] };
+        dailyUnattributed?: DayRow[];
+      };
+    };
+    const day = (
+      date: string,
+      spend: number,
+      requests: number,
+      tokens: number,
+    ) => ({
+      date,
+      spend,
+      requests,
+      tokens,
+    });
+
+    const SCENARIO_ROWS = {
+      [A]: [
+        upstreamDay("2026-11-02", [2, 4, 40], {
+          "gpt-a": [1.5, 3, 30],
+          "claude-x": [0.25, 1, 10],
+        }),
+      ],
+      [B]: [
+        upstreamDay("2026-11-02", [3, 4, 40], {
+          "gpt-a": [1, 2, 20],
+          "claude-x": [2, 2, 20],
+        }),
+        upstreamDay("2026-11-03", [1, 1, 10], { "claude-x": [1, 1, 10] }),
+      ],
+      [C]: [
+        upstreamDay("2026-11-03", [0.5, 2, 20], {
+          "tie-b": [0.25, 1, 10],
+          "tie-a": [0.25, 1, 10],
+        }),
+      ],
+      [D]: [
+        upstreamDay("2026-11-04", [0.25, 1, 15]),
+        upstreamDay("2026-11-06", [0.5000001, 1, 10], {
+          "gpt-a": [0.5, 1, 10],
+        }),
+      ],
+      [E]: [upstreamDay("2026-11-05", [1, 1, 10], { "gpt-a": [0.5, 3, 10] })],
+    };
+
+    it("dailyByModel sums each name over all teams per day, ordered by range spend then name, days by date, from the same reads (T-OC15)", async () => {
+      install(SCENARIO_ROWS);
+      const data = await answer();
+      // gpt-a 3.5, claude-x 3.25, then the tie of 0.25 by name (tie-a first).
+      expect(data.dailyByModel).toEqual([
+        {
+          name: "gpt-a",
+          daily: [
+            day("2026-11-02", 2.5, 5, 50),
+            day("2026-11-05", 0.5, 3, 10),
+            day("2026-11-06", 0.5, 1, 10),
+          ],
+        },
+        {
+          name: "claude-x",
+          daily: [day("2026-11-02", 2.25, 3, 30), day("2026-11-03", 1, 1, 10)],
+        },
+        { name: "tie-a", daily: [day("2026-11-03", 0.25, 1, 10)] },
+        { name: "tie-b", daily: [day("2026-11-03", 0.25, 1, 10)] },
+      ]);
+      // Fewer than thirty names: nothing is folded into otherModels.
+      expect(data.otherModels?.count ?? 0).toBe(0);
+      expect(data.otherModels?.daily ?? []).toEqual([]);
+      // No call is added: one range read per proxy team (T-OC15; LD34).
+      expect(rangeReads()).toHaveLength(5);
+    });
+
+    it("dailyUnattributed is, per day, the day's total less its models per metric (never below 0), only when a metric is above 1e-6 (T-OC15)", async () => {
+      install(SCENARIO_ROWS);
+      const data = await answer();
+      // 11-02: spend 5 - 4.75; 11-03: fully attributed (absent); 11-04: no
+      // breakdown; 11-05: models' requests 3 exceed the total 1 (0, not -2);
+      // 11-06: the gap is 1e-7 (absent).
+      expect(data.dailyUnattributed).toEqual([
+        day("2026-11-02", 0.25, 0, 0),
+        day("2026-11-04", 0.25, 1, 15),
+        day("2026-11-05", 0.5, 0, 0),
+      ]);
+    });
+
+    it("no key, key alias, entity or metadata key or value from the upstream rows is in the answer (T-OC15; LT1; LT38)", async () => {
+      install(SCENARIO_ROWS);
+      signInAs("auditor");
+      const { res, body } = await get();
+      expect(res.status).toBe(200);
+      expectNoSentinels(body);
+      const text = JSON.stringify(body);
+      for (const key of ["api_key", "entities", "metadata", "providers"]) {
+        expect(text, key).not.toContain(key);
+      }
+      for (const m of body.data.dailyByModel as ModelSeries[]) {
+        expect(Object.keys(m).sort()).toEqual(["daily", "name"]);
+        for (const d of m.daily) {
+          expect(Object.keys(d).sort()).toEqual([
+            "date",
+            "requests",
+            "spend",
+            "tokens",
+          ]);
+        }
+      }
+    });
+
+    it("thirty names at most: the rest are summed per day into otherModels with their count (T-OC15)", async () => {
+      // m-NN spends (33 - NN) / 4: m-01 is the largest, m-32 the smallest.
+      const names = Array.from({ length: 32 }, (_, i) => i + 1);
+      const nameOf = (n: number) => `m-${String(n).padStart(2, "0")}`;
+      install({
+        [A]: [
+          upstreamDay(
+            "2026-11-02",
+            [132, 32, 320],
+            Object.fromEntries(
+              names.map((n) => [nameOf(n), [(33 - n) / 4, 1, 10] as M]),
+            ),
+          ),
+        ],
+        [B]: [
+          upstreamDay("2026-11-03", [0.25, 1, 10], { "m-32": [0.25, 1, 10] }),
+        ],
+      });
+      const data = await answer();
+      const listed = data.dailyByModel ?? [];
+      expect(listed).toHaveLength(30);
+      expect(listed.map((m) => m.name)).toEqual(names.slice(0, 30).map(nameOf));
+      // m-31 (0.5) and m-32 (0.25 + 0.25) are the rest.
+      expect(data.otherModels).toEqual({
+        count: 2,
+        daily: [day("2026-11-02", 0.75, 2, 20), day("2026-11-03", 0.25, 1, 10)],
+      });
+      expect(data.dailyUnattributed ?? []).toEqual([]);
+    });
+
+    it("a model name is cut to 200 characters after summing by the name as reported (T-OC15)", async () => {
+      install({
+        [A]: [
+          upstreamDay("2026-11-02", [1, 1, 10], {
+            ["n".repeat(250)]: [1, 1, 10],
+          }),
+        ],
+      });
+      const data = await answer();
+      expect(data.dailyByModel).toHaveLength(1);
+      expect(data.dailyByModel?.[0]?.name).toBe("n".repeat(200));
+    });
+
+    it("rows with no model breakdown give an empty dailyByModel and no otherModels names (T-OC15)", async () => {
+      withRangeSpend();
+      const data = await answer();
+      expect(data.dailyByModel).toEqual([]);
+      expect(data.otherModels?.count ?? 0).toBe(0);
     });
   });
 

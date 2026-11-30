@@ -28,7 +28,9 @@ Source: `docs/specs/2026-05-15-design-system.md`.
    variables defined in the design system spec. Chart series use the model
    CSS token from `packages/shared/src/models.ts`; non-model cost series use
    `--color-cost-non-model`; team series use `--color-team-1`…`--color-team-8`
-   (Design System — *Chart Colors (Per Team)*). None of these families ever
+   (Design System — *Chart Colors (Per Team)*); LiteLLM model-name series use
+   `--color-llm-model-1`…`-8` and `--color-llm-model-other` (Design System —
+   *Chart Colors (Per LiteLLM model name)*; 2026-11-26). None of these families ever
    stands in for another. Density and shape come from the tokens too:
    `--text-cell`, `--text-kpi`, `--spacing-control` / `-row` / `-touch` /
    `-card`, `--radius-card`, `--radius-control`, `--shadow-overlay` in

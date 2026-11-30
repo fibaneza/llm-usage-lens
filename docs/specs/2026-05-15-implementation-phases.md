@@ -1123,6 +1123,12 @@ Phase 5 (user, 2026-11-25; Rule 30).
   Verify: T-OC8–T-OC13 (Design System — *LiteLLM Organisation spend
   chart*, the 2026-11-26 comparison); no LiteLLM call added; the route's
   role table unchanged
+- [ ] **OC3** Organisation chart by model name, and the Models table (`feature/litellm-org-by-model`; user, 2026-11-26; plan `docs/plans/20261126_litellm_chart_by_model.md`)
+  Verify: T-OC14, T-OC15 (LiteLLM — *API routes*, *Reads*); T-OC16,
+  T-OC17, T-OC19 (Design System — *LiteLLM Organisation spend chart*);
+  T-OC18 (Design System — *Chart Colors (Per LiteLLM model name)*); no
+  LiteLLM call added; the route's role table unchanged; the full e2e once
+  (`app/globals.css`)
 - [ ] **LP3** LiteLLM user and team pages: names in the breadcrumb, spend over time (`feature/litellm-pages-names-charts`; user, 2026-11-26; plan `docs/plans/20261126_litellm_pages_names_charts.md`)
   Verify: T-LP11, T-LP12 (LiteLLM — *API routes*); T-LP13–T-LP17 (Design
   System — *LiteLLM team page*, *LiteLLM user page*); one new read route,

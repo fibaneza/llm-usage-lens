@@ -1241,3 +1241,75 @@ describe("LiteLLMProxyTeamDailyResponseSchema (LP3, T-LP12, LT1)", () => {
     }
   });
 });
+
+// Unit OC3 - LiteLLM spec, API routes (/api/litellm/org, OC3 note) and Reads,
+// "The model breakdown" (T-OC15): dailyByModel (thirty names at most, a name
+// of at most 200 characters), otherModels and dailyUnattributed are optional.
+describe("LiteLLMOrgResponseSchema model breakdown fields (OC3, T-OC15)", () => {
+  const dayRow = { date: "2026-11-02", spend: 1.5, requests: 3, tokens: 45 };
+  const base = {
+    configured: true,
+    totals: { spend: 1.5 },
+    daily,
+    litellmTeams: [],
+    appTeams: [],
+    enabledOperations,
+  };
+  const withNew = {
+    ...base,
+    dailyByModel: [{ name: "gpt-a", daily: [dayRow] }],
+    otherModels: { count: 2, daily: [dayRow] },
+    dailyUnattributed: [dayRow],
+  };
+
+  it("an answer with dailyByModel, otherModels and dailyUnattributed parses and keeps them", () => {
+    const parsed = LiteLLMOrgResponseSchema.parse(withNew);
+    expect(parsed.dailyByModel).toEqual(withNew.dailyByModel);
+    expect(parsed.otherModels).toEqual(withNew.otherModels);
+    expect(parsed.dailyUnattributed).toEqual(withNew.dailyUnattributed);
+  });
+
+  it("an answer without the new fields (OC2's shape) parses, and they stay absent", () => {
+    const parsed = LiteLLMOrgResponseSchema.parse(base);
+    expect(parsed.dailyByModel).toBeUndefined();
+    expect(parsed.otherModels).toBeUndefined();
+    expect(parsed.dailyUnattributed).toBeUndefined();
+  });
+
+  it("thirty dailyByModel entries parse; thirty-one fail", () => {
+    const entries = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ name: `m-${i}`, daily: [] }));
+    expect(
+      LiteLLMOrgResponseSchema.safeParse({
+        ...base,
+        dailyByModel: entries(30),
+      }).success,
+    ).toBe(true);
+    expect(
+      LiteLLMOrgResponseSchema.safeParse({
+        ...base,
+        dailyByModel: entries(31),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("a 200-character name parses; a 201-character name fails", () => {
+    const named = (n: number) => ({
+      ...base,
+      dailyByModel: [{ name: "n".repeat(n), daily: [] }],
+    });
+    expect(LiteLLMOrgResponseSchema.safeParse(named(200)).success).toBe(true);
+    expect(LiteLLMOrgResponseSchema.safeParse(named(201)).success).toBe(false);
+  });
+
+  it("a negative or fractional otherModels.count fails", () => {
+    for (const count of [-1, 1.5]) {
+      expect(
+        LiteLLMOrgResponseSchema.safeParse({
+          ...base,
+          otherModels: { count, daily: [] },
+        }).success,
+      ).toBe(false);
+    }
+  });
+});

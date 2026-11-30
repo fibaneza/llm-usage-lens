@@ -30,6 +30,7 @@ import {
   enabledOperations,
   liteLLMResponse,
   reduceDaily,
+  reduceDailyByModel,
   requireEnabled,
   teamAccess,
 } from "@/lib/litellm/read-views";
@@ -48,6 +49,11 @@ export const dynamic = "force-dynamic";
 
 const READ_CONCURRENCY = 5;
 const MEMBER_READ_BUDGET = 200;
+const MODEL_LIMIT = 30;
+const MODEL_NAME_MAX = 200;
+const UNATTRIBUTED_EPSILON = 1e-6;
+
+type MetricCell = { spend: number; requests: number; tokens: number };
 
 export const GET = withRoute(async (request, _ctx, session) => {
   const refused = openModeRefusal();
@@ -93,6 +99,8 @@ export const GET = withRoute(async (request, _ctx, session) => {
           },
           daily: [],
           dailyByTeam: [],
+          dailyByModel: [],
+          dailyUnattributed: [],
           litellmTeams: [],
           appTeams: [...appTeams]
             .sort(([, a], [, b]) => a.localeCompare(b))
@@ -115,6 +123,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
     const proxyIds = proxyTeams.map((t) => t.team_id);
     const infos = new Map<string, Awaited<ReturnType<typeof getTeam>>>();
     const rangeOf = new Map<string, ReturnType<typeof reduceDaily>>();
+    const modelsOf = new Map<string, ReturnType<typeof reduceDailyByModel>>();
     const reads: Array<() => Promise<void>> = proxyIds.flatMap(
       (litellmTeamId) => [
         async () => {
@@ -123,6 +132,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
         async () => {
           const daily = await getTeamDailySpend({ litellmTeamId, ...range });
           rangeOf.set(litellmTeamId, reduceDaily(daily.results));
+          modelsOf.set(litellmTeamId, reduceDailyByModel(daily.results));
         },
       ],
     );
@@ -151,6 +161,92 @@ export const GET = withRoute(async (request, _ctx, session) => {
     const rows = [...byDate]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, day]) => ({ date, ...day }));
+    // OC3: sum per name and date over all teams; names ordered by range spend.
+    const byModel = new Map<
+      string,
+      Map<string, { spend: number; requests: number; tokens: number }>
+    >();
+    for (const days of modelsOf.values()) {
+      for (const d of days) {
+        for (const m of d.models) {
+          const perDate = byModel.get(m.name) ?? new Map();
+          const cell = perDate.get(d.date) ?? {
+            spend: 0,
+            requests: 0,
+            tokens: 0,
+          };
+          cell.spend += m.spend;
+          cell.requests += m.requests;
+          cell.tokens += m.tokens;
+          perDate.set(d.date, cell);
+          byModel.set(m.name, perDate);
+        }
+      }
+    }
+    const rowsOf = (perDate: Map<string, MetricCell>) =>
+      [...perDate]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, c]) => ({ date, ...c }));
+    const rankedModels = [...byModel]
+      .map(([name, perDate]) => ({
+        name,
+        total: [...perDate.values()].reduce((sum, c) => sum + c.spend, 0),
+        perDate,
+      }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    const dailyByModel = rankedModels.slice(0, MODEL_LIMIT).map((m) => ({
+      name: m.name.slice(0, MODEL_NAME_MAX),
+      daily: rowsOf(m.perDate),
+    }));
+    const restModels = rankedModels.slice(MODEL_LIMIT);
+    const otherByDate = new Map<string, MetricCell>();
+    for (const m of restModels) {
+      for (const [date, c] of m.perDate) {
+        const cell = otherByDate.get(date) ?? {
+          spend: 0,
+          requests: 0,
+          tokens: 0,
+        };
+        cell.spend += c.spend;
+        cell.requests += c.requests;
+        cell.tokens += c.tokens;
+        otherByDate.set(date, cell);
+      }
+    }
+    const otherModels =
+      restModels.length > 0
+        ? { count: restModels.length, daily: rowsOf(otherByDate) }
+        : undefined;
+    const modelTotalOf = new Map<string, MetricCell>();
+    for (const m of rankedModels) {
+      for (const [date, c] of m.perDate) {
+        const cell = modelTotalOf.get(date) ?? {
+          spend: 0,
+          requests: 0,
+          tokens: 0,
+        };
+        cell.spend += c.spend;
+        cell.requests += c.requests;
+        cell.tokens += c.tokens;
+        modelTotalOf.set(date, cell);
+      }
+    }
+    const dailyUnattributed = rows
+      .map((r) => {
+        const m = modelTotalOf.get(r.date);
+        return {
+          date: r.date,
+          spend: Math.max(0, r.spend - (m?.spend ?? 0)),
+          requests: Math.max(0, r.requests - (m?.requests ?? 0)),
+          tokens: Math.max(0, r.tokens - (m?.tokens ?? 0)),
+        };
+      })
+      .filter(
+        (r) =>
+          r.spend > UNATTRIBUTED_EPSILON ||
+          r.requests > UNATTRIBUTED_EPSILON ||
+          r.tokens > UNATTRIBUTED_EPSILON,
+      );
     const dailyByTeam = proxyTeams.map((t) => ({
       litellmTeamId: t.team_id,
       alias: t.team_alias ?? null,
@@ -282,6 +378,9 @@ export const GET = withRoute(async (request, _ctx, session) => {
         },
         daily: rows,
         dailyByTeam,
+        dailyByModel,
+        ...(otherModels ? { otherModels } : {}),
+        dailyUnattributed,
         litellmTeams,
         appTeams: appRows,
         enabledOperations: enabled,

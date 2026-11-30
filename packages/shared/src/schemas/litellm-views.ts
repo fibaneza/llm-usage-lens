@@ -288,6 +288,23 @@ export const LiteLLMOrgResponseSchema = z
         }),
       )
       .optional(),
+    // OC3 (LiteLLM spec — Reads, The model breakdown): per model name, capped.
+    dailyByModel: z
+      .array(
+        z.object({
+          name: z.string().max(200),
+          daily: z.array(LiteLLMOrgDailyRowSchema),
+        }),
+      )
+      .max(30)
+      .optional(),
+    otherModels: z
+      .object({
+        count: z.number().int().nonnegative(),
+        daily: z.array(LiteLLMOrgDailyRowSchema),
+      })
+      .optional(),
+    dailyUnattributed: z.array(LiteLLMOrgDailyRowSchema).optional(),
     litellmTeams: z.array(
       z.object({
         litellmTeamId: z.string(),
