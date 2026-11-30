@@ -628,6 +628,8 @@ const ListAuditInput = withRange(
       .optional(),
     tableName: z.enum(AUDIT_TABLES).optional(),
     objectId: LiteLLMId.optional(),
+    // Unit AD1 (T-AD3): the one added parameter.
+    search: z.string().min(2).max(100).optional(),
     // Unit SRT1 (D-SR1): the key is fixed (updated_at); only the direction varies.
     sortOrder: z.enum(["asc", "desc"]).optional(),
   }),
@@ -647,6 +649,7 @@ export async function listProxyAuditLog(input: z.input<typeof ListAuditInput>) {
       action: i.action,
       table_name: i.tableName,
       object_id: i.objectId,
+      search: i.search,
       sort_by: i.sortOrder ? "updated_at" : undefined,
       sort_order: i.sortOrder,
     },

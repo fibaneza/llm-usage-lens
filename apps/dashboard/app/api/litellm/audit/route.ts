@@ -31,6 +31,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const AUDIT_PAGE_SIZE = 50;
 const DASHBOARD_ACTOR_PREFIX = "llm-usage-lens:";
 
 export const GET = withRoute(async (request, _ctx, session) => {
@@ -46,13 +47,15 @@ export const GET = withRoute(async (request, _ctx, session) => {
     );
   }
   const { dateFrom, dateTo } = parseSearchParams(request, DateRangeQuerySchema);
-  const { dir, ...query } = parseSearchParams(request, AuditQuerySchema);
+  const { dir, q, ...rest } = parseSearchParams(request, AuditQuerySchema);
+  const query = { ...rest, pageSize: rest.pageSize ?? AUDIT_PAGE_SIZE };
   return liteLLMResponse(async () => {
     requireEnabled(await enabledOperations(), ["listProxyAuditLog"]);
     const res = await listProxyAuditLog({
       startDate: dateFrom,
       endDate: dateTo,
       ...query,
+      ...(q !== undefined ? { search: q } : {}),
       sortOrder: dir,
     });
     // A view that cannot be recorded is not served (fail closed).

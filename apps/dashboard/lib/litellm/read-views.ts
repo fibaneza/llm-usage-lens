@@ -275,6 +275,8 @@ export const AuditQuerySchema = PageQuerySchema.extend({
     .optional(),
   tableName: z.enum(AUDIT_TABLES).optional(),
   objectId: z.string().refine(isValidLiteLLMId, "Invalid id").optional(),
+  // Unit AD1 (LiteLLM spec - API routes, T-AD3): passed as LiteLLM's `search`.
+  q: z.string().trim().min(2).max(100).optional(),
   // Unit SRT1 (D-SR1): newest first by default.
   dir: z.enum(["asc", "desc"]).default("desc"),
 });

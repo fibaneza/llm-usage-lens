@@ -240,6 +240,44 @@ test.describe("Management -> Audit", () => {
     ).toContainText("AEDT");
   });
 
+  // AD1 (T-AD5; Design System - "Audit, round 4"; Access Control - "Range, pages
+  // and search"): the Day field is gone, both sources follow the page range and
+  // open newest first, and one "Search audit" box serves the selected source.
+  // The paging journeys are in manage-audit.spec.ts.
+  for (const role of ["internal-admin", "internal-auditor"] as const) {
+    test(`AD1 (${role}): no Day field, the range goes to /api/audit newest first, one Search audit box on each source`, async ({
+      page,
+      context,
+    }) => {
+      await signInAsTestUser(context, { roles: [role] });
+      await mockApi(page);
+      const appRequest = page.waitForRequest(
+        (r) => new URL(r.url()).pathname === "/api/audit",
+      );
+      await open(
+        page,
+        "/dashboard/manage/audit?dateFrom=2026-10-01&dateTo=2026-10-31",
+      );
+      const query = new URL((await appRequest).url()).searchParams;
+      expect(query.get("dateFrom")).toBe("2026-10-01");
+      expect(query.get("dateTo")).toBe("2026-10-31");
+      expect(query.get("dir")).toBe("desc");
+      expect(query.has("day")).toBe(false);
+      await expect(page.getByLabel("Day")).toHaveCount(0);
+      await expect(
+        page.getByRole("searchbox", { name: "Search audit" }),
+      ).toHaveCount(1);
+
+      await page.getByRole("button", { name: "Gateway" }).click();
+      await expect(
+        page.getByRole("region", { name: "LiteLLM audit" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("searchbox", { name: "Search audit" }),
+      ).toHaveCount(1);
+    });
+  }
+
   test("an auditor opens the Audit page with both sources", async ({
     page,
     context,

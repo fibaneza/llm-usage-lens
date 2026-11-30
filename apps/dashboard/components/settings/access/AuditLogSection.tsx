@@ -1,9 +1,9 @@
 "use client";
 
-import { AuditRecordSchema } from "@llm-usage-lens/shared";
+import { AuditViewPageSchema } from "@llm-usage-lens/shared";
 import type { AuditRecord } from "@llm-usage-lens/shared";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useQueryStates } from "nuqs";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { parseAsString, useQueryStates } from "nuqs";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/display/EmptyState";
@@ -12,16 +12,14 @@ import {
   personName,
   useIdentityDirectory,
 } from "@/components/settings/access/access-queries";
-import { pageOf } from "@/components/settings/access/access-schemas";
-import { FormField } from "@/components/settings/access/form-controls";
+import { useUrlRange } from "@/components/litellm/use-litellm-query";
+import { CursorPager } from "@/components/manage/audit/CursorPager";
 import {
   SORT_PARAMS,
   SortableHeader,
   readSort,
 } from "@/components/tables/SortableHeader";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -36,10 +34,12 @@ import { sectionData } from "@/lib/query/section-data";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Audit log" (actor oid or
 // `system`; target omitted only on a denied attempt, which carries the refusal
-// code; timestamps UTC; before/after snapshots are not displayed), "API routes
-// (additions)" (GET /api/audit?day=YYYY-MM-DD, oldest first, opaque cursor),
-// Rule 20.1 (UTC).
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+// code; timestamps UTC; before/after snapshots are not displayed), "Range,
+// pages and search" (T-AD1, T-AD2: dateFrom/dateTo, newest first by default,
+// 50 a page with an opaque cursor, `q` 2-100, `searchedTo`), Design System -
+// "Audit, round 4" (T-AD4), Rule 20.1 (UTC).
+const MIN_QUERY = 2;
+type Step = { cursor: string; start: number };
 const RESULT_LABELS: Record<AuditRecord["result"], string> = {
   success: "Success",
   failed: "Failed",
@@ -48,56 +48,57 @@ const RESULT_LABELS: Record<AuditRecord["result"], string> = {
 
 const SORT_KEYS = ["time"] as const;
 
-const utcToday = () => new Date().toISOString().slice(0, 10);
-
 export function AuditLogSection() {
-  const [today] = useState(utcToday);
-  const [day, setDay] = useState(today);
-  const valid = DAY_PATTERN.test(day);
-  // Design System - "Sorting in the other tables (unit SRT1; D-SR1)": time,
-  // oldest first by default; a sort change is a new query key, so it starts
-  // from the first page.
+  const { keyParts, query: rangeQuery } = useUrlRange();
   const [sortParams] = useQueryStates(SORT_PARAMS);
-  const { dir } = readSort(sortParams.sort, sortParams.dir, "time", SORT_KEYS);
-  const query = useInfiniteQuery({
-    queryKey: ["access", "audit", day, dir],
-    queryFn: ({ pageParam }) =>
+  const { dir } = readSort(
+    sortParams.sort,
+    sortParams.dir,
+    "time",
+    SORT_KEYS,
+    "desc",
+  );
+  const [{ q }] = useQueryStates({ q: parseAsString });
+  const trimmed = q?.trim() ?? "";
+  const term = trimmed.length >= MIN_QUERY ? trimmed : null;
+  const resetKey = [...keyParts, dir, term ?? ""].join("|");
+  // The cursor trail is component state; a new range, direction or search
+  // starts again from the first page.
+  const [trailState, setTrailState] = useState<{
+    key: string;
+    trail: Step[];
+  }>({ key: resetKey, trail: [{ cursor: "", start: 1 }] });
+  const trail =
+    trailState.key === resetKey ? trailState.trail : [{ cursor: "", start: 1 }];
+  const step = trail[trail.length - 1] as Step;
+  const query = useQuery({
+    queryKey: ["access", "audit", resetKey, step.cursor],
+    queryFn: () =>
       fetchApi(
-        `/api/audit?day=${day}&dir=${dir}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`,
-        pageOf(AuditRecordSchema),
+        `/api/audit?${rangeQuery}&dir=${dir}${term ? `&q=${encodeURIComponent(term)}` : ""}${step.cursor ? `&cursor=${encodeURIComponent(step.cursor)}` : ""}`,
+        AuditViewPageSchema,
       ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.cursor,
-    enabled: valid,
+    placeholderData: keepPreviousData,
   });
   const directory = useIdentityDirectory();
-  const pages = sectionData(query);
+  const page = sectionData(query);
   const names = directoryOf(directory.data);
-  const records = pages?.pages.flatMap((p) => p.items) ?? [];
+  const records = page?.items ?? [];
+  const go = (next: Step[]) => setTrailState({ key: resetKey, trail: next });
+  const forward = () => {
+    if (page?.cursor === undefined) return;
+    go([...trail, { cursor: page.cursor, start: step.start + records.length }]);
+  };
+  const searchedTo = page?.cursor !== undefined ? page.searchedTo : undefined;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="max-w-xs">
-        <FormField
-          label="Day"
-          hint="UTC calendar day."
-          error={valid ? undefined : "Enter a day as YYYY-MM-DD"}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-            />
-          )}
-        </FormField>
-      </div>
-
-      {!valid ? null : pages === undefined || directory.isPending ? (
+      {page === undefined || directory.isPending ? (
         <Skeleton className="h-48 w-full" />
-      ) : records.length === 0 ? (
-        <EmptyState title={`No audit records for ${day}.`} />
+      ) : records.length === 0 && page.cursor === undefined ? (
+        <EmptyState
+          title={term ? "Nothing matches." : "No audit records in this range."}
+        />
       ) : (
         <>
           <Table>
@@ -107,6 +108,7 @@ export function AuditLogSection() {
                   sortKey="time"
                   sortKeys={SORT_KEYS}
                   defaultKey="time"
+                  defaultDir="desc"
                 >
                   Time (UTC)
                 </SortableHeader>
@@ -156,19 +158,17 @@ export function AuditLogSection() {
               ))}
             </TableBody>
           </Table>
-          {query.hasNextPage ? (
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          ) : null}
+          <CursorPager
+            firstRow={step.start}
+            lastRow={step.start + records.length - 1}
+            hasPrevious={trail.length > 1}
+            hasNext={page.cursor !== undefined}
+            onPrevious={() => go(trail.slice(0, -1))}
+            onNext={forward}
+            searchedTo={searchedTo}
+            onContinue={forward}
+            busy={query.isFetching}
+          />
         </>
       )}
     </div>

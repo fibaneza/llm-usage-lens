@@ -310,3 +310,124 @@ describe("GET /api/litellm/audit dir (unit SRT1, D-SR1)", () => {
     expect(q.get("sort_order")).toBe("desc");
   });
 });
+
+// Source: docs/specs/2026-11-10-litellm.md - Allowlist `listProxyAuditLog`
+// ("`q` (2-100 characters) is passed as LiteLLM's `search` parameter and
+// nothing else is added; `page` (50 a page) and LiteLLM's totals pass
+// through"), API routes `/api/litellm/audit`, test T-AD3 (unit AD1,
+// 2026-11-27); LD15 (audited view), D-LF2 (OSS state), Rule 60.10 (no cache).
+describe("GET /api/litellm/audit search and pages (T-AD3)", () => {
+  beforeEach(async () => {
+    await enterProd();
+    signInAs("auditor");
+  });
+  const auditQuery = () => {
+    const call = state.fake.calls.find((c) => c.path === "/audit")!;
+    return new URL(call.url).searchParams;
+  };
+
+  it("passes q to LiteLLM as `search`, trimmed, and only that", async () => {
+    const { res } = await get(`?${DATES}&q=%20jane%20`);
+    expect(res.status).toBe(200);
+    expect(auditQuery().get("search")).toBe("jane");
+  });
+
+  it("sends no `search` without q, and never a client-supplied `search` or `changed_by`", async () => {
+    await get(`?${DATES}&search=evil&changed_by=evil&changed_by_api_key=evil`);
+    const q = auditQuery();
+    expect(q.has("search")).toBe(false);
+    expect(q.has("changed_by")).toBe(false);
+    expect(q.has("changed_by_api_key")).toBe(false);
+  });
+
+  it("adds no other LiteLLM parameter: with every filter the query holds the known keys plus `search`", async () => {
+    await get(
+      `?${DATES}&q=jane&page=2&dir=asc&action=updated&tableName=LiteLLM_TeamTable&objectId=${UNLINKED_LTEAM}`,
+    );
+    expect([...auditQuery().keys()].sort()).toEqual(
+      [
+        "action",
+        "end_date",
+        "object_id",
+        "page",
+        "page_size",
+        "search",
+        "sort_by",
+        "sort_order",
+        "start_date",
+        "table_name",
+      ].sort(),
+    );
+  });
+
+  it("sends a page size of 50 by default and the requested page", async () => {
+    await get(`?${DATES}&page=3`);
+    const q = auditQuery();
+    expect(q.get("page")).toBe("3");
+    expect(q.get("page_size")).toBe("50");
+  });
+
+  it("passes LiteLLM's page and totals through", async () => {
+    state.fake.setHandler(() => ({
+      status: 200,
+      body: {
+        audit_logs: [],
+        total: 120,
+        page: 3,
+        page_size: 50,
+        total_pages: 3,
+      },
+    }));
+    const { body } = await get(`?${DATES}&page=3`);
+    expect(body.data).toMatchObject({ page: 3, totalPages: 3, total: 120 });
+  });
+
+  it.each([
+    ["one character", "a"],
+    ["only spaces", "%20%20%20"],
+    ["empty", ""],
+    ["101 characters", "x".repeat(101)],
+  ])(
+    "q of %s is 400 BAD_REQUEST with no LiteLLM call and no view record (T-AD3)",
+    async (_n, q) => {
+      const { res } = await get(`?${DATES}&q=${q}`);
+      await expectError(res, 400, "BAD_REQUEST");
+      expect(state.fake.calls).toHaveLength(0);
+      expect(await viewRecords()).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["2 characters", "ab"],
+    ["100 characters", "x".repeat(100)],
+  ])("q of %s is accepted (T-AD3)", async (_n, q) => {
+    const { res } = await get(`?${DATES}&q=${q}`);
+    expect(res.status).toBe(200);
+  });
+
+  it("a search is still one audited view (litellm.audit.view) without the search text (LD15)", async () => {
+    await get(`?${DATES}&q=search-text-sentinel`);
+    const records = await viewRecords();
+    expect(records).toHaveLength(1);
+    expect(JSON.stringify(records[0])).not.toContain("search-text-sentinel");
+  });
+
+  it("only admin and auditor may search: an org admin is 403 FORBIDDEN with no call", async () => {
+    signInAs("orgAdmin");
+    const { res } = await get(`?${DATES}&q=jane`);
+    await expectError(res, 403, "FORBIDDEN");
+    expect(state.fake.calls).toHaveLength(0);
+  });
+});
+
+// T-AD3: the OSS state is unchanged by the search (D-LF2).
+describe("GET /api/litellm/audit search on LiteLLM OSS (T-AD3, D-LF2)", () => {
+  it("a search is still 403 OPERATION_UNAVAILABLE with no LiteLLM call and no view record", async () => {
+    installFake(state, { edition: "oss" });
+    signInAs("admin");
+    const { res } = await get(`?${DATES}&q=jane`);
+    await expectError(res, 403, "OPERATION_UNAVAILABLE");
+    expect(state.fake.calls).toHaveLength(0);
+    expect(await viewRecords()).toHaveLength(0);
+  });
+});

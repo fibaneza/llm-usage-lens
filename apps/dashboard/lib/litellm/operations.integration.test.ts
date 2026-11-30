@@ -469,6 +469,8 @@ const CASES: Case[] = [
         action: "updated",
         tableName: "LiteLLM_TeamTable",
         objectId: TEAM_ID,
+        // Unit AD1 (T-AD3): `search` is the one added parameter.
+        search: "ops",
       }),
     calls: [
       {
@@ -483,6 +485,7 @@ const CASES: Case[] = [
           action: "updated",
           table_name: "LiteLLM_TeamTable",
           object_id: TEAM_ID,
+          search: "ops",
         },
       },
     ],
@@ -1716,6 +1719,25 @@ describe("read inputs are bounded (Reads table)", () => {
           endDate: D2,
           tableName: "LiteLLM_ProxyModelTable",
         }),
+    ],
+    [
+      "listProxyAuditLog with a search of 1 character (unit AD1, T-AD3)",
+      (o: Ops) =>
+        o.listProxyAuditLog!({ startDate: D1, endDate: D2, search: "a" }),
+    ],
+    [
+      "listProxyAuditLog with a search of 101 characters (unit AD1, T-AD3)",
+      (o: Ops) =>
+        o.listProxyAuditLog!({
+          startDate: D1,
+          endDate: D2,
+          search: "x".repeat(101),
+        }),
+    ],
+    [
+      "listProxyAuditLog with a parameter other than search, such as changed_by (unit AD1, T-AD3)",
+      (o: Ops) =>
+        o.listProxyAuditLog!({ startDate: D1, endDate: D2, changedBy: "x" }),
     ],
     [
       "listProxyAuditLog with page_size 101",

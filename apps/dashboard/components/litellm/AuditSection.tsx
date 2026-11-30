@@ -1,12 +1,14 @@
 "use client";
 
-import { useQueryStates } from "nuqs";
+import { parseAsString, useQueryStates } from "nuqs";
+import { useState } from "react";
 
 import {
   SORT_PARAMS,
   SortableHeader,
   readSort,
 } from "@/components/tables/SortableHeader";
+import { Pagination } from "@/components/table/Pagination";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -25,6 +27,7 @@ import { formatSydneyTime } from "./sydney-time";
 import { useLiteLLMEditionQuery, useUrlRange } from "./use-litellm-query";
 
 const SORT_KEYS = ["time"] as const;
+const PAGE_SIZE = 50;
 
 // Design System - "Sorting in the other tables (unit SRT1; D-SR1)": time sorts
 // on the server, newest first by default.
@@ -35,17 +38,27 @@ export function AuditSection() {
   const { keyParts, query } = useUrlRange();
   const [params] = useQueryStates(SORT_PARAMS);
   const { dir } = readSort(params.sort, params.dir, "time", SORT_KEYS, "desc");
+  const [{ q }] = useQueryStates({ q: parseAsString });
+  const trimmed = q?.trim() ?? "";
+  const term = trimmed.length >= 2 ? trimmed : null;
+  // The page index is component state (not in the URL) and goes back to the
+  // first page when the range, direction or search changes (T-AD4).
+  const resetKey = [...keyParts, dir, term ?? ""].join("|");
+  const [pageState, setPageState] = useState({ key: resetKey, page: 1 });
+  const page = pageState.key === resetKey ? pageState.page : 1;
   const result = useLiteLLMEditionQuery(
-    ["audit", ...keyParts, dir],
-    `/api/litellm/audit?${query}&dir=${dir}`,
+    ["audit", ...keyParts, dir, term ?? "", String(page)],
+    `/api/litellm/audit?${query}&dir=${dir}${term ? `&q=${encodeURIComponent(term)}` : ""}${page > 1 ? `&page=${page}` : ""}`,
     LiteLLMAuditResponseSchema,
   );
   if (result.status === "unavailable") return <Unavailable />;
   if (result.status === "needs-enterprise") {
     return <Empty>The LiteLLM audit log needs LiteLLM Enterprise</Empty>;
   }
-  const { items } = result.data;
-  if (items.length === 0) return <Empty>No audit entries.</Empty>;
+  const { items, total, totalPages } = result.data;
+  if (items.length === 0 && page === 1) {
+    return <Empty>No audit entries.</Empty>;
+  }
   return (
     <>
       {isMobile ? (
@@ -157,6 +170,15 @@ export function AuditSection() {
           </Table>
         </div>
       )}
+      <Pagination
+        pageIndex={page - 1}
+        pageCount={totalPages ?? 1}
+        rowCount={total ?? items.length}
+        pageSize={PAGE_SIZE}
+        onPageChange={(index) =>
+          setPageState({ key: resetKey, page: index + 1 })
+        }
+      />
     </>
   );
 }

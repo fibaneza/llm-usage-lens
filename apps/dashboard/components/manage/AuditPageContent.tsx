@@ -1,12 +1,13 @@
 "use client";
 
 import { Download } from "lucide-react";
-import { parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { ReactNode } from "react";
 
 import { AuditSection } from "@/components/litellm/AuditSection";
 import { LiteLLMSection } from "@/components/litellm/LiteLLMSection";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SearchInput } from "@/components/table/SearchInput";
 import { SORT_PARAMS } from "@/components/tables/SortableHeader";
 import { Button } from "@/components/ui/button";
 import { withBasePath } from "@/lib/base-path";
@@ -18,6 +19,7 @@ const LABELS: Record<AuditSource, string> = { app: "App", gateway: "Gateway" };
 
 const SOURCE_PARAMS = {
   source: parseAsStringLiteral(SOURCES),
+  q: parseAsString,
   ...SORT_PARAMS,
 };
 
@@ -62,7 +64,7 @@ export function AuditPageContent({
                 size="sm"
                 aria-pressed={source === selected}
                 onClick={() =>
-                  void setParams({ source, sort: null, dir: null })
+                  void setParams({ source, sort: null, dir: null, q: null })
                 }
               >
                 {LABELS[source]}
@@ -71,6 +73,13 @@ export function AuditPageContent({
           </div>
         ) : null}
       </PageHeader>
+      <SearchInput
+        label="Search audit"
+        value={params.q ?? ""}
+        maxLength={100}
+        delayMs={500}
+        onChange={(value) => void setParams({ q: value === "" ? null : value })}
+      />
       {selected === "app" ? app : null}
       {selected === "gateway" ? (
         <LiteLLMSection title="LiteLLM audit">

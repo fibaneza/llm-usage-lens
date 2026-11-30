@@ -1,6 +1,6 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useQueryStates } from "nuqs";
+import { parseAsString, useQueryStates } from "nuqs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveUrlRange } from "@/lib/date-range";
@@ -200,5 +200,165 @@ describe("AuditSection sorting by time (unit SRT1, D-SR1)", () => {
     await vi.waitFor(() =>
       expect(urls.at(-1)?.searchParams.get("dir")).toBe("asc"),
     );
+  });
+});
+
+// Source: Design System - "Audit, round 4" (unit AD1, T-AD4): the Gateway source
+// pages with the shared `Pagination` on LiteLLM's own page and totals (50 rows
+// a page, the page is not in the URL), and the page's search `q` goes to the
+// request; LiteLLM spec - API routes (`/api/litellm/audit` takes `q` and `page`,
+// T-AD3). The page index goes back to the first page when the range, the sort
+// or `q` changes. The App source's cursor pager is in AuditLogSection.test.tsx.
+describe("AuditSection pages and search (unit AD1, T-AD4)", () => {
+  const ENTRY = {
+    id: "a1",
+    updatedAt: "2026-11-15T13:00:00Z",
+    changedBy: "ops@example.test",
+    action: "update",
+    tableName: "LiteLLM_TeamTable",
+    objectId: "t1",
+    changedFields: ["max_budget"],
+    viaDashboard: false,
+  };
+
+  function paged() {
+    const urls: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        urls.push(url);
+        const number = Number(url.searchParams.get("page") ?? "1");
+        return Promise.resolve(
+          apiResponse({
+            data: {
+              items: [
+                { ...ENTRY, id: `a${number}`, objectId: `obj-p${number}` },
+              ],
+              page: number,
+              totalPages: 3,
+              total: 120,
+            },
+          }),
+        );
+      }),
+    );
+    return urls;
+  }
+
+  function Controls() {
+    const [, setRange] = useQueryStates(dateRangeSearchParams);
+    const [, setQ] = useQueryStates({ q: parseAsString });
+    return (
+      <>
+        <button
+          onClick={() =>
+            void setRange({ dateFrom: "2026-09-01", dateTo: "2026-09-10" })
+          }
+        >
+          change range
+        </button>
+        <button onClick={() => void setQ({ q: "ops" })}>change q</button>
+      </>
+    );
+  }
+
+  it("shows LiteLLM's range and total with Previous and Next, and no cursor pager", async () => {
+    paged();
+    renderWithProviders(<Subject />, { searchParams: RANGE });
+    expect(await screen.findByText(/1–50 of 120 rows/)).toBeVisible();
+    expect(screen.getByText("Page 1 of 3")).toBeVisible();
+    expect(screen.getByRole("button", { name: /previous/i })).toBeDisabled();
+    expect(screen.queryByText(/^Rows /)).toBeNull();
+    expect(screen.queryByRole("button", { name: /load more/i })).toBeNull();
+  });
+
+  it("Next requests page 2 and Previous goes back", async () => {
+    const urls = paged();
+    const user = userEvent.setup();
+    renderWithProviders(<Subject />, { searchParams: RANGE });
+    await screen.findByText(/1–50 of 120 rows/);
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    expect(await screen.findByText(/51–100 of 120 rows/)).toBeVisible();
+    expect(await screen.findByText("obj-p2")).toBeInTheDocument();
+    expect(urls.at(-1)?.searchParams.get("page")).toBe("2");
+    expect(urls.at(-1)?.searchParams.get("dateFrom")).toBe("2026-10-01");
+    await user.click(screen.getByRole("button", { name: /previous/i }));
+    expect(await screen.findByText("obj-p1")).toBeInTheDocument();
+  });
+
+  it("T-AD3 / T-AD4: sends the URL q as q, and none when there is no search", async () => {
+    const urls = paged();
+    const { unmount } = renderWithProviders(<Subject />, {
+      searchParams: RANGE,
+    });
+    await screen.findByText(/of 120 rows/);
+    expect(urls.every((u) => !u.searchParams.has("q"))).toBe(true);
+    unmount();
+    urls.length = 0;
+    renderWithProviders(<Subject />, {
+      searchParams: { ...RANGE, q: "ops" },
+    });
+    await screen.findByText(/of 120 rows/);
+    expect(urls[0]?.searchParams.get("q")).toBe("ops");
+    expect(urls[0]?.searchParams.has("search")).toBe(false);
+  });
+
+  // AD1 review B3: the server trims q (2-100), so the client trims first.
+  it("T-AD3 (review B3): a q of one character after trimming is not sent; 'ab ' is sent as 'ab'", async () => {
+    const urls = paged();
+    const { unmount } = renderWithProviders(<Subject />, {
+      searchParams: { ...RANGE, q: "a " },
+    });
+    await screen.findByText(/of 120 rows/);
+    expect(urls.every((u) => !u.searchParams.has("q"))).toBe(true);
+    unmount();
+    urls.length = 0;
+    renderWithProviders(<Subject />, {
+      searchParams: { ...RANGE, q: "ab " },
+    });
+    await screen.findByText(/of 120 rows/);
+    expect(urls[0]?.searchParams.get("q")).toBe("ab");
+  });
+
+  describe.each([
+    ["range", "change range"],
+    ["q", "change q"],
+  ])("goes back to the first page when the %s changes", (_what, button) => {
+    it("requests page 1 again", async () => {
+      const urls = paged();
+      const user = userEvent.setup();
+      renderWithProviders(
+        <>
+          <Controls />
+          <Subject />
+        </>,
+        { searchParams: RANGE },
+      );
+      await screen.findByText(/1–50 of 120 rows/);
+      await user.click(screen.getByRole("button", { name: /next/i }));
+      await screen.findByText(/51–100 of 120 rows/);
+      const before = urls.length;
+      await user.click(screen.getByRole("button", { name: button }));
+      expect(await screen.findByText(/1–50 of 120 rows/)).toBeVisible();
+      const after = urls.slice(before);
+      expect(after.length).toBeGreaterThan(0);
+      expect(
+        after.every((u) => (u.searchParams.get("page") ?? "1") === "1"),
+      ).toBe(true);
+    });
+  });
+
+  it("goes back to the first page when the sort direction changes", async () => {
+    const urls = paged();
+    const user = userEvent.setup();
+    renderWithProviders(<Subject />, { searchParams: RANGE });
+    await screen.findByText(/1–50 of 120 rows/);
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await screen.findByText(/51–100 of 120 rows/);
+    await user.click(screen.getByRole("button", { name: "Time" }));
+    expect(await screen.findByText(/1–50 of 120 rows/)).toBeVisible();
+    expect(urls.at(-1)?.searchParams.get("dir")).toBe("asc");
+    expect(urls.at(-1)?.searchParams.get("page") ?? "1").toBe("1");
   });
 });

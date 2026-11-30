@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +81,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -252,7 +253,8 @@ describe("AuditPageContent Gateway source (LiteLLM spec - Audit, LD15, LD20, LT2
 // Source: Design System - "Sorting in the other tables (unit SRT1, 2026-11-24;
 // D-SR1, D-SR2)": the audit log, app and gateway sources, sorts by time in
 // both directions with the shared `SortableHeader`, "newest first on the
-// gateway source and oldest first on the app source by default, as today"; the
+// gateway source and oldest first on the app source by default, as today"
+// (the App default is newest first from unit AD1, 2026-11-27, D-R4-12); the
 // sort is server-side (`dir` on /api/audit and /api/litellm/audit) and lives
 // in the URL (nuqs `sort`, `dir`). Access Control - API routes (`/api/audit`
 // `dir`); LiteLLM spec - API routes (`/api/litellm/audit` `dir`).
@@ -281,8 +283,12 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
   const dirOf = (search: string, fallback: string) =>
     new URLSearchParams(search).get("dir") ?? fallback;
 
-  describe("App source (oldest first by default)", () => {
-    it("the Time header is a sort button, ascending by default, and the request is oldest first", async () => {
+  // AD1 (T-AD4; Design System - "Audit, round 4"; Access Control - "Range,
+  // pages and search", D-R4-12): the App source now opens newest first
+  // (supersedes D-SR1 for this table), so the three cases below changed from
+  // ascending/oldest-first to descending/newest-first and back.
+  describe("App source (newest first by default, AD1)", () => {
+    it("the Time header is a sort button, descending by default, and the request is newest first", async () => {
       const api = stubAccessApi(routes());
       withApp();
       const th = await screen.findByRole("columnheader", {
@@ -291,26 +297,28 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       expect(
         within(th).getByRole("button", { name: "Time (UTC)" }),
       ).toBeInTheDocument();
-      expect(th).toHaveAttribute("aria-sort", "ascending");
+      expect(th).toHaveAttribute("aria-sort", "descending");
       await vi.waitFor(() =>
         expect(api.to("GET /api/audit")).not.toHaveLength(0),
       );
-      expect(dirOf(api.to("GET /api/audit")[0]!.search, "asc")).toBe("asc");
-    });
-
-    it("?sort=time&dir=desc: the header says descending and the request carries dir=desc", async () => {
-      const api = stubAccessApi(routes());
-      withApp({ sort: "time", dir: "desc" });
-      const th = await screen.findByRole("columnheader", {
-        name: "Time (UTC)",
-      });
-      expect(th).toHaveAttribute("aria-sort", "descending");
       expect(
         new URLSearchParams(api.to("GET /api/audit")[0]!.search).get("dir"),
       ).toBe("desc");
     });
 
-    it("clicking Time on the default order writes dir=desc to the URL and refetches newest first", async () => {
+    it("?sort=time&dir=asc: the header says ascending and the request carries dir=asc", async () => {
+      const api = stubAccessApi(routes());
+      withApp({ sort: "time", dir: "asc" });
+      const th = await screen.findByRole("columnheader", {
+        name: "Time (UTC)",
+      });
+      expect(th).toHaveAttribute("aria-sort", "ascending");
+      expect(
+        new URLSearchParams(api.to("GET /api/audit")[0]!.search).get("dir"),
+      ).toBe("asc");
+    });
+
+    it("clicking Time on the default order writes dir=asc to the URL and refetches oldest first", async () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());
       withApp({}, onUrlUpdate);
@@ -321,11 +329,11 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
         expect(
           api
             .to("GET /api/audit")
-            .some((c) => new URLSearchParams(c.search).get("dir") === "desc"),
+            .some((c) => new URLSearchParams(c.search).get("dir") === "asc"),
         ).toBe(true),
       );
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]?.queryString).toContain(
-        "dir=desc",
+        "dir=asc",
       );
     });
   });
@@ -386,10 +394,10 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
   // the URL `sort`/`dir`, so switching source clears them and each view opens
   // in its own default (review W-U1).
   describe("switching source resets the order to that source's default (review W-U1)", () => {
-    it("app sorted dir=desc, then Gateway: sort and dir leave the URL and the Gateway shows newest first", async () => {
+    it("app sorted dir=asc, then Gateway: sort and dir leave the URL and the Gateway shows newest first", async () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());
-      withApp({ sort: "time", dir: "desc" }, onUrlUpdate);
+      withApp({ sort: "time", dir: "asc" }, onUrlUpdate);
       await screen.findByRole("columnheader", { name: "Time (UTC)" });
       await userEvent
         .setup()
@@ -410,7 +418,7 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       ).toBe("desc");
     });
 
-    it("Gateway sorted dir=asc, then App: dir leaves the URL and the App shows oldest first", async () => {
+    it("Gateway sorted dir=asc, then App: dir leaves the URL and the App shows newest first (AD1)", async () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());
       withApp({ source: "gateway", sort: "time", dir: "asc" }, onUrlUpdate);
@@ -426,11 +434,156 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       );
       expect(last.has("sort")).toBe(false);
       expect(last.has("dir")).toBe(false);
-      expect(th).toHaveAttribute("aria-sort", "ascending");
+      expect(th).toHaveAttribute("aria-sort", "descending");
       await vi.waitFor(() =>
         expect(api.to("GET /api/audit")).not.toHaveLength(0),
       );
-      expect(dirOf(api.to("GET /api/audit").at(-1)!.search, "asc")).toBe("asc");
+      expect(
+        new URLSearchParams(api.to("GET /api/audit").at(-1)!.search).get("dir"),
+      ).toBe("desc");
     });
+  });
+});
+
+// Source: Design System - "Audit, round 4" (unit AD1, T-AD4): one search box,
+// "Search audit" (the one `SearchInput`, 500 ms, URL `q`), applies to the
+// selected source and is cleared when the source changes; both sources follow
+// the page's date range (nuqs dateFrom/dateTo) in the request. Access Control -
+// "Range, pages and search" (T-AD2: `q` is 2-100 characters, so the box limits
+// to 100 and a one-character term is never sent).
+describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
+  const RANGE = { dateFrom: "2026-10-01", dateTo: "2026-10-31" };
+  const routes = () => ({
+    "GET /api/audit": page([auditItem()]),
+    "GET /api/identities": page([ALICE]),
+    "GET /api/litellm/audit": () => ok(AUDIT),
+  });
+  const box = () => screen.getByRole("searchbox", { name: "Search audit" });
+  const qOf = (search: string) => new URLSearchParams(search).get("q");
+  const mount = (
+    searchParams: Record<string, string> = {},
+    onUrlUpdate?: OnUrlUpdateFunction,
+    sources: readonly ("app" | "gateway")[] = BOTH,
+  ) =>
+    renderWithProviders(
+      <AuditPageContent sources={sources} app={<AuditLogSection />} />,
+      { searchParams: { ...RANGE, ...searchParams }, onUrlUpdate },
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("has exactly one 'Search audit' box, on the App source and on the Gateway source", async () => {
+    stubAccessApi(routes());
+    const first = mount();
+    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    expect(box()).toBeInTheDocument();
+    first.unmount();
+    mount({ source: "gateway" });
+    await screen.findByRole("columnheader", { name: "Time" });
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    expect(box()).toBeInTheDocument();
+  });
+
+  it("limits the box to 100 characters (T-AD2 bound)", async () => {
+    stubAccessApi(routes());
+    mount({}, undefined, ["app"]);
+    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    expect(box()).toHaveAttribute("maxlength", "100");
+  });
+
+  it("writes the typed text to the URL as q only after 500 ms", async () => {
+    stubAccessApi(routes());
+    const onUrlUpdate = vi.fn();
+    mount({}, onUrlUpdate);
+    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    // Fake only after the page rendered: from here the clock moves only when
+    // the test advances it (Rule 60.24).
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // fireEvent, not userEvent: RTL's async wrapper awaits a faked setTimeout
+    // and would hang under fake timers.
+    fireEvent.change(box(), { target: { value: "alice" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(499);
+    });
+    expect(
+      onUrlUpdate.mock.calls.some(([u]) => u.searchParams.get("q") !== null),
+    ).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2);
+    });
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get("q")).toBe(
+      "alice",
+    );
+  });
+
+  it("App source: q from the URL is sent to /api/audit with the URL range", async () => {
+    const api = stubAccessApi(routes());
+    mount({ q: "alice" });
+    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    const first = new URLSearchParams(api.to("GET /api/audit")[0]!.search);
+    expect(first.get("q")).toBe("alice");
+    expect(first.get("dateFrom")).toBe("2026-10-01");
+    expect(first.get("dateTo")).toBe("2026-10-31");
+    expect(box()).toHaveValue("alice");
+  });
+
+  it("Gateway source: q from the URL is sent to /api/litellm/audit with the URL range", async () => {
+    const api = stubAccessApi(routes());
+    mount({ source: "gateway", q: "ops" });
+    await screen.findByRole("columnheader", { name: "Time" });
+    const first = new URLSearchParams(
+      api.to("GET /api/litellm/audit")[0]!.search,
+    );
+    expect(first.get("q")).toBe("ops");
+    expect(first.get("dateFrom")).toBe("2026-10-01");
+    expect(first.get("dateTo")).toBe("2026-10-31");
+    expect(box()).toHaveValue("ops");
+  });
+
+  it("a one-character search is never sent to the server (q is 2-100)", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+    });
+    const api = stubAccessApi(routes());
+    mount();
+    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      delay: null,
+    });
+    await user.type(box(), "a");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(
+      api
+        .to("GET /api/audit")
+        .every((c) => (qOf(c.search) ?? "xx").length >= 2),
+    ).toBe(true);
+  });
+
+  it("changing the source clears q (App to Gateway and back)", async () => {
+    const onUrlUpdate = vi.fn();
+    const api = stubAccessApi(routes());
+    mount({ q: "alice" }, onUrlUpdate);
+    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Gateway" }));
+    const toGateway = new URLSearchParams(
+      onUrlUpdate.mock.calls.at(-1)?.[0]?.queryString,
+    );
+    expect(toGateway.get("source")).toBe("gateway");
+    expect(toGateway.has("q")).toBe(false);
+    await screen.findByRole("columnheader", { name: "Time" });
+    expect(box()).toHaveValue("");
+    expect(
+      api
+        .to("GET /api/litellm/audit")
+        .every((c) => !new URLSearchParams(c.search).has("q")),
+    ).toBe(true);
   });
 });

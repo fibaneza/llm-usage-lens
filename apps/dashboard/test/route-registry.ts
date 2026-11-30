@@ -392,7 +392,7 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   read("access/pending/route.ts"),
   read("access/stale/route.ts"),
   read("accounts/route.ts"),
-  read("audit/route.ts", { badQuery: "day=not-a-day" }),
+  read("audit/route.ts", { badQuery: "dateFrom=nope&dateTo=2026-10-01" }),
   // Unit M4 (Data Model - API Routes): every role may call these; the rows they
   // return are scoped, so a caller without scope gets 404 or an empty list.
   read("budget-reset-requests/route.ts", {

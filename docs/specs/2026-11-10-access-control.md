@@ -1795,6 +1795,12 @@ search").**
 | T-AD1 | The role table unchanged; a range over 90 days is `400`; newest first by default; at most 31 day-partitions per request; one `audit.view` record per request, target the range, without the search text; a bad cursor audits nothing |
 | T-AD2 | The search matches by action, result, code, target, actor id and by a person's name or email; at most 2,000 records scanned, with the continuation; a `q` outside 2–100 is `400`; no snapshot field is searched or returned |
 
+*How AD1 builds it (agent decisions, 2026-12-01, unit AD1; AD1 review B4).*
+- **`searchedTo` is sent only when the search stopped at its scan limit**: with `q`, when the answer carries a cursor and the page is not full. Reason: the page can then tell "the search stopped at 2,000 records — Continue" from "the page is full — Next"; without `q`, or on a full page, the cursor alone says there is more.
+- **The cursor comes from looking one record past the limit.** The read asks for one more record than it can return; only when that record exists does the answer carry a cursor. Reason: a cursor that leads to an empty page is never sent; the cost is one extra item per query. A cursor is also sent when a request ends on its 31-partition limit with older days left, even if that request's page is empty, so the next request continues (T-AD4).
+- **One missing date takes the other.** With only `dateFrom` or only `dateTo`, the other copies it (one day); with neither, both are today (UTC). Reason: one date means that day, as the old single `day` did; never an open range, which would defeat the 31-day bound.
+- The cursor is not bound to `q`: the range, the direction and both limits are checked again on every request, and the cursor's day must lie in the range, so a cursor reused with another search reads nothing outside what the caller may read.
+
 ## Rollout
 
 `AUTH_ACCESS_MODE` (`open` | `enforce`) in `env.ts`; unset or invalid →

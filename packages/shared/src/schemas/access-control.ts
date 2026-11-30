@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { IdentityRecord } from "../identity";
-import { Iso8601Schema } from "./primitives";
+import { Iso8601Schema, UtcDaySchema } from "./primitives";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Data model additions",
 // "Audit log"; contract R2 §2-§3.
@@ -609,3 +609,34 @@ export const IdentityDetailSchema = z.object({
   }),
 });
 export type IdentityDetail = z.infer<typeof IdentityDetailSchema>;
+
+// Unit AD1 (docs/specs/2026-11-10-access-control.md - "Audit log" -> "Range,
+// pages and search"; T-AD1, T-AD2, T-R4-4). The audit view never carries the
+// `before` / `after` snapshots; the object schema strips them on read.
+export const AUDIT_VIEW_PAGE_SIZE = 50;
+export const AUDIT_VIEW_MAX_DAYS = 31;
+export const AUDIT_VIEW_SCAN_LIMIT = 2000;
+
+export const AuditViewRecordSchema = AuditRecordBaseSchema.omit({
+  before: true,
+  after: true,
+}).refine(auditInvariants, INVARIANTS);
+export type AuditViewRecord = z.infer<typeof AuditViewRecordSchema>;
+
+// The dates are optional here (both default to today, UTC, in the route) and
+// are range-checked there with DateRangeQuerySchema.
+export const AuditViewQuerySchema = z.object({
+  dateFrom: UtcDaySchema.optional(),
+  dateTo: UtcDaySchema.optional(),
+  dir: z.enum(["asc", "desc"]).default("desc"),
+  q: z.string().trim().min(2).max(100).optional(),
+  cursor: z.string().min(1).max(2048).optional(),
+});
+export type AuditViewQuery = z.infer<typeof AuditViewQuerySchema>;
+
+export const AuditViewPageSchema = z.object({
+  items: z.array(AuditViewRecordSchema),
+  cursor: z.string().optional(),
+  searchedTo: UtcDaySchema.optional(),
+});
+export type AuditViewPage = z.infer<typeof AuditViewPageSchema>;
