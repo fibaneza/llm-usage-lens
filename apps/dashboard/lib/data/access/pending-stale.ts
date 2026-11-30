@@ -245,9 +245,11 @@ async function inactiveRows<R extends { oid: string }>(
   const rows = items.map((item): StaleAccessRow | null => {
     const identity = identities.get(item.oid);
     if (!identity) return null;
+    const lastSignInAt = identity.lastSignInAt;
+    // Not signed in yet is never seen, not inactive.
     if (
-      now.getTime() - Date.parse(identity.lastSignInAt) <=
-      INACTIVE_AFTER_MS
+      lastSignInAt === undefined ||
+      now.getTime() - Date.parse(lastSignInAt) <= INACTIVE_AFTER_MS
     ) {
       return null;
     }
@@ -256,7 +258,7 @@ async function inactiveRows<R extends { oid: string }>(
       subject: item.oid,
       displayName: identity.displayName ?? null,
       email: identity.email ?? null,
-      since: identity.lastSignInAt,
+      since: lastSignInAt,
       ...describe(item),
     };
   });

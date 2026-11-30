@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { globalRolesOf } from "@/lib/auth/policy";
+import { globalRolesOf, resolveScope } from "@/lib/auth/policy";
+import { INTERNAL_VIEWER_ROLE } from "@/lib/auth/roles";
 import type { PolicySession } from "@/lib/auth/policy";
 import {
   CURSOR_SECRET,
@@ -12,7 +13,10 @@ import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { loadAuthorization, loadWriteActor } from "./authorization";
 import { createGroupMapping } from "./group-mappings";
+import { META_SK, identPk } from "./keys";
+import { createPasswordUser } from "./password-users";
 import { grantRole, listRoleGrants, revokeRole } from "./role-grants";
+import { getItem } from "./store";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Enforcement" item 1,
 // "Effective global roles ... Fix, 2026-11-18": effective global roles are the
@@ -184,5 +188,51 @@ describe("loadWriteActor effective global roles", () => {
       ),
     );
     expect(await actorRoles(session)).toEqual(["internal-auditor"]);
+  });
+});
+
+// T-UP10 / T-R4-2, Access Control - Password users, "Identity at creation": the
+// record written at creation grants nothing - no role, no team, no scope. The
+// guard is that loadAuthorization reads grants (ROLEGRANT#), the affiliation
+// and ADMINSCOPE# items, never the identity record's fields.
+describe("loadAuthorization for a person added by hand and not signed in yet (T-UP10)", () => {
+  it("the identity exists and the person has no global role, no team, no lead scope and no write permission", async () => {
+    const { user } = ok(
+      await createPasswordUser(
+        { email: "fresh@example.com", displayName: "Fresh" },
+        ctx,
+      ),
+    );
+    const stored = await getItem(identPk(user.oid), META_SK);
+    expect(stored).toBeDefined();
+    expect(stored).not.toHaveProperty("lastSignInAt");
+
+    const session: PolicySession = {
+      user: { oid: user.oid, email: "fresh@example.com", roles: [] },
+    };
+    const loaded = await loadAuthorization({
+      appEnv: "dev",
+      session,
+      teamIds: [],
+      departmentIds: [],
+    });
+    expect(loaded.roleGrants).toEqual([]);
+    expect(loaded.affiliation).toBeNull();
+    expect(loaded.adminScopes).toEqual([]);
+    // The one role every session gets is the default viewer, not a grant.
+    expect(sorted(globalRolesOf(session, "dev", loaded.roleGrants))).toEqual([
+      INTERNAL_VIEWER_ROLE,
+    ]);
+    const scope = resolveScope(loaded);
+    expect(scope.global).toBe(false);
+    expect(scope.memberTeamId).toBeNull();
+    expect([...scope.teamScopes, ...scope.departmentScopes]).toEqual([]);
+
+    const actor = await loadWriteActor({ appEnv: "dev", session });
+    expect(actor?.roles ?? []).toEqual([INTERNAL_VIEWER_ROLE]);
+    expect([
+      ...(actor?.teamScopes ?? []),
+      ...(actor?.departmentScopes ?? []),
+    ]).toEqual([]);
   });
 });

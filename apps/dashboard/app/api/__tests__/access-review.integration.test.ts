@@ -217,6 +217,26 @@ describe("GET /api/access-review", () => {
     });
   });
 
+  // T-UP10, Access Control - Password users, "Identity at creation": no last
+  // sign-in is an empty lastSignInAt cell in the export, never "null" or a date.
+  it("an identity with no lastSignInAt exports an empty lastSignInAt cell (T-UP10)", async () => {
+    await putRaw({
+      PK: `IDENT#${OID_A}`,
+      SK: "META",
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${OID_A}`,
+      oid: OID_A,
+      tid: "local",
+      email: "fresh@example.com",
+      lastSeenRoles: [],
+      authMethod: "password",
+      version: 1,
+    });
+    const [row] = csvRecords(await (await get()).text());
+    expect(row?.oid).toBe(OID_A);
+    expect(row?.lastSignInAt).toBe("");
+  });
+
   it.each([
     ['=HYPERLINK("http://evil")', '\'=HYPERLINK("http://evil")'],
     ["+1+1", "'+1+1"],

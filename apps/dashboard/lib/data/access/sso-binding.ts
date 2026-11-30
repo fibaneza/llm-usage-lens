@@ -121,7 +121,8 @@ export async function bindPasswordUserOnEntraSignIn(
   const owned = (await partitionItems(claims.oid)).some(
     (item) => item.SK !== META_SK,
   );
-  // The identity record (META) is the sign-in sync's, not the person's data: it stays put.
+  // The identity record (META) is not moved: the Entra identity has its own,
+  // and the local: one is deleted in the transaction below.
   const local = (await partitionItems(localOid)).filter(
     (item) => item.SK !== META_SK,
   );
@@ -129,7 +130,7 @@ export async function bindPasswordUserOnEntraSignIn(
   const claimKeys = link
     ? [...strings(link.usageIdentities), ...strings(link.aliases)]
     : [];
-  const fixed = 6 + (typeof user.setupTokenHash === "string" ? 1 : 0);
+  const fixed = 7 + (typeof user.setupTokenHash === "string" ? 1 : 0);
   if (
     owned ||
     local.length * 2 + claimKeys.length + fixed > MAX_TRANSACTION_ITEMS
@@ -179,6 +180,11 @@ export async function bindPasswordUserOnEntraSignIn(
   const drop = (PK: string): TransactItem => ({
     Delete: { TableName: table, Key: { PK, SK: OWNER_SK } },
   });
+  // Decision (a), Access Control - Identity at creation: the Entra identity
+  // supersedes the local: record, so it goes in the same transaction.
+  const dropLocalIdentity: TransactItem = {
+    Delete: { TableName: table, Key: { PK: from, SK: META_SK } },
+  };
   const reservations: string[] = [];
   if (typeof sso.expectedUpn === "string") {
     reservations.push(ssoExpectPk("UPN", sso.expectedUpn));
@@ -225,6 +231,7 @@ export async function bindPasswordUserOnEntraSignIn(
         },
       },
       ...reservations.map(drop),
+      dropLocalIdentity,
       ...moves,
       ...claimMoves,
     ],

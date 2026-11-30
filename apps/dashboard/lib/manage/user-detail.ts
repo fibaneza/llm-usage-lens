@@ -138,7 +138,7 @@ export async function loadIdentityDetail(
     upn: identity.upn ?? null,
     authMethod: identity.authMethod,
     createdAt: identity.createdAt ?? null,
-    lastSignInAt: identity.lastSignInAt,
+    lastSignInAt: identity.lastSignInAt ?? null,
     memberTeamId: affiliation?.teamId ?? null,
     memberVersion: affiliation?.version ?? 0,
     leadScopes: scopes.map((s) => ({

@@ -48,12 +48,14 @@ export type PasswordUserRouteContext = {
 
 export async function userResponse(
   email: string,
-  extra: { setupLink?: string } = {},
+  extra: { setupLink?: string; oid?: string } = {},
   init?: ResponseInit,
 ): Promise<Response> {
   const user = await getPasswordUserListItem(email);
   if (!user) return accessErrorResponse("NOT_FOUND");
-  const row: PasswordUserListItem = PasswordUserListItemSchema.parse(user);
+  const row: PasswordUserListItem = PasswordUserListItemSchema.parse(
+    extra.oid ? { ...user, oid: extra.oid } : user,
+  );
   return jsonData(
     extra.setupLink ? { user: row, setupLink: extra.setupLink } : row,
     init,

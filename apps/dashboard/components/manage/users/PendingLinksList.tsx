@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { z } from "zod";
 
 import {
@@ -10,6 +11,7 @@ import {
 
 import { Panel } from "@/components/display/Panel";
 import { AddUserDialog } from "@/components/manage/users/AddUserDialog";
+import { SearchInput } from "@/components/table/SearchInput";
 import { TeamPickerDialog } from "@/components/manage/users/TeamPickerDialog";
 import type {
   AccessViewer,
@@ -30,6 +32,8 @@ import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 // what is shown, so an SSO reference in a payload is dropped on parse (S20);
 // the route's own shape is the shared contract (agent decision, 2026-11-24).
 const PATH = "/api/identities/pending-links";
+const PENDING_KEY = ["manage", "users", "pending-links"] as const;
+const DIRECTORY_KEY = ["manage", "users", "directory"] as const;
 
 type Item = z.infer<typeof PendingLinksPageSchema>["items"][number];
 
@@ -49,53 +53,46 @@ export function PendingLinksList({
   sso = true,
   authMethod,
   stepUp,
+  recentAuth = true,
 }: {
   canRemove: boolean;
   steps?: AddUserSteps;
   sso?: boolean;
   authMethod?: AccessViewer["authMethod"];
   stepUp?: StepUpActions;
+  recentAuth?: boolean;
 }) {
   const [placing, setPlacing] = useState<Placing>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async (after?: string) => {
-    try {
-      const url = after ? `${PATH}?cursor=${encodeURIComponent(after)}` : PATH;
-      const page = await fetchApi(url, PendingLinksPageSchema);
-      setItems((prev) => (after ? [...prev, ...page.items] : page.items));
-      setCursor(page.cursor);
-      setError(null);
-    } catch (cause) {
-      setError(messageOf(cause, "The list could not load."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let live = true;
-    fetchApi(PATH, PendingLinksPageSchema)
-      .then((page) => {
-        if (!live) return;
-        setItems(page.items);
-        setCursor(page.cursor);
-      })
-      .catch((cause: unknown) => {
-        if (live) {
-          setError(messageOf(cause, "The list could not load."));
-        }
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
+  const [q, setQ] = useState("");
+  const term = q.trim().length >= 2 ? q.trim() : undefined;
+  const queryClient = useQueryClient();
+  const list = useInfiniteQuery({
+    queryKey: [...PENDING_KEY, term ?? ""],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set("cursor", pageParam);
+      if (term) params.set("q", term);
+      const query = params.toString();
+      return fetchApi(
+        query ? `${PATH}?${query}` : PATH,
+        PendingLinksPageSchema,
+      );
+    },
+    getNextPageParam: (page) => page.cursor,
+  });
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const items: Item[] = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const cursor = list.hasNextPage;
+  const loading = list.isPending;
+  const error =
+    removeError ??
+    (list.isError ? messageOf(list.error, "The list could not load.") : null);
+  const load = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: PENDING_KEY }),
+      queryClient.invalidateQueries({ queryKey: DIRECTORY_KEY }),
+    ]);
 
   async function remove(item: Item) {
     try {
@@ -107,9 +104,10 @@ export function PendingLinksList({
           : { litellmUserId: item.litellmUserId, version: item.version },
         PendingLinkRemovedSchema,
       );
+      setRemoveError(null);
       await load();
     } catch (cause) {
-      setError(messageOf(cause, "Could not remove."));
+      setRemoveError(messageOf(cause, "Could not remove."));
     }
   }
 
@@ -124,13 +122,22 @@ export function PendingLinksList({
           {error}
         </p>
       ) : null}
+      <SearchInput
+        value={q}
+        onChange={setQ}
+        label="Search not signed in yet"
+        hideLabel
+        placeholder="Search by email or LiteLLM id"
+        delayMs={500}
+        maxLength={100}
+      />
       {loading ? (
         <p role="status" className="text-muted-foreground text-sm">
           Loading…
         </p>
       ) : items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Nobody is waiting to sign in.
+          {term ? "No one matches." : "Nobody is waiting to sign in."}
         </p>
       ) : (
         <ul className="text-cell flex flex-col gap-1">
@@ -169,7 +176,13 @@ export function PendingLinksList({
                     )}
                   </span>
                 ) : null}
+                {item.hasPasswordUser ? (
+                  <span className="text-muted-foreground text-xs">
+                    User added — setup pending
+                  </span>
+                ) : null}
                 {item.email &&
+                !item.hasPasswordUser &&
                 !sso &&
                 steps?.password &&
                 authMethod &&
@@ -216,6 +229,7 @@ export function PendingLinksList({
           onDone={() => {
             setPlacing(null);
             void load();
+            void queryClient.invalidateQueries({ queryKey: ["access"] });
           }}
         />
       ) : null}
@@ -224,6 +238,7 @@ export function PendingLinksList({
           steps={steps}
           authMethod={authMethod}
           stepUp={stepUp}
+          recentAuth={recentAuth}
           initialEmail={placing.email}
           onClose={() => setPlacing(null)}
           onWritten={() => void load()}
@@ -234,7 +249,8 @@ export function PendingLinksList({
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => void load(cursor)}
+          disabled={list.isFetchingNextPage}
+          onClick={() => void list.fetchNextPage()}
         >
           Show more
         </Button>

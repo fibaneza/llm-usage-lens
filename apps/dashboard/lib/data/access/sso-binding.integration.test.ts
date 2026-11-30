@@ -24,6 +24,7 @@ vi.mock("@/env", async (orig) => ({
 }));
 vi.mock("@/lib/auth/secret-envelope", () => fakeEnvelope);
 
+import { classifyLiteLLMUsers } from "@/lib/litellm-user-sync/plan";
 import { completePasswordSetup } from "@/lib/auth/password-setup";
 import { authorizePasswordUser } from "@/lib/auth/password-credentials";
 
@@ -39,7 +40,10 @@ import {
 import { grantAdminScope, listAdminScopes } from "./admin-scopes";
 import { addMember, getAffiliation } from "./affiliations";
 import { getIdentityLink, putIdentityLink } from "./identity-links";
+import { listDirectory } from "./directory-rows";
+import { listSyncPeople } from "./litellm-sync-people";
 import { createPasswordUser, getPasswordUser } from "./password-users";
+import { getItem } from "./store";
 import { grantRole, listRoleGrants } from "./role-grants";
 import { bindPasswordUserOnEntraSignIn } from "./sso-binding";
 
@@ -387,4 +391,96 @@ describe("bindPasswordUserOnEntraSignIn", () => {
       ).toBeNull();
     },
   );
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Password users -> Identity
+// at creation", "UP2 review decisions (2026-12-01)" (a): the bind deletes the
+// `local:` identity record in the same transaction, so the person is listed
+// once; SM4, SM5 (the sync matches one identity per email key).
+describe("a password user added by hand, then bound to SSO (decision (a), SM4, SM5)", () => {
+  const entraMeta = () =>
+    putRaw({
+      PK: `IDENT#${ENTRA_OID}`,
+      SK: "META",
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${ENTRA_OID}`,
+      oid: ENTRA_OID,
+      tid: TENANT,
+      upn: "dana@example.com",
+      email: "dana@example.com",
+      displayName: "Dana",
+      authMethod: "entra",
+      lastSeenRoles: [],
+      version: 1,
+    });
+
+  async function peopleAfterBind() {
+    const user = await seedUser("dana@example.com", { expectedOid: ENTRA_OID });
+    await entraMeta();
+    expect(
+      await bindPasswordUserOnEntraSignIn(
+        { oid: ENTRA_OID, tid: TENANT },
+        ctxAt(NOW, "req-bind"),
+      ),
+    ).toEqual({ bound: true, fromIdentityId: user.oid });
+    return user;
+  }
+
+  it("the directory lists one person, the Entra identity, and no local: META remains", async () => {
+    const user = await peopleAfterBind();
+    expect(await getItem(`IDENT#${user.oid}`, "META")).toBeNull();
+    const listing = ok(
+      await listDirectory({
+        sort: "name",
+        dir: "asc",
+        cursorSecret: CURSOR_SECRET,
+        limit: 50,
+        teamNames: new Map(),
+      }),
+    );
+    expect(listing.items.map((i) => i.oid)).toEqual([ENTRA_OID]);
+  });
+
+  it("the sync sees one person and links the LiteLLM user (not skip: ambiguous-identity)", async () => {
+    await peopleAfterBind();
+    const { people } = await listSyncPeople();
+    expect(people.map((p) => p.oid)).toEqual([ENTRA_OID]);
+    const rows = classifyLiteLLMUsers({
+      users: [
+        {
+          userId: "lu-dana",
+          email: "dana@example.com",
+          role: "internal_user",
+          ssoUserId: null,
+        },
+      ],
+      people,
+      pending: [],
+      claims: {},
+      tenant: TENANT,
+      serviceUserId: null,
+      callerOid: null,
+    });
+    expect(rows).toEqual([
+      expect.objectContaining({
+        litellmUserId: "lu-dana",
+        outcome: "link-existing",
+        oid: ENTRA_OID,
+      }),
+    ]);
+  });
+
+  it("a user who signed in with a password before the bind (a sign-in META with lastSignInAt) also ends as one person", async () => {
+    const user = await seedUser("dana@example.com", { expectedOid: ENTRA_OID });
+    const sign = await getItem(`IDENT#${user.oid}`, "META");
+    await putRaw({ ...sign, lastSignInAt: NOW.toISOString() });
+    await entraMeta();
+    await bindPasswordUserOnEntraSignIn(
+      { oid: ENTRA_OID, tid: TENANT },
+      ctxAt(NOW, "req-bind"),
+    );
+    expect(await getItem(`IDENT#${user.oid}`, "META")).toBeNull();
+    const { people } = await listSyncPeople();
+    expect(people.map((p) => p.oid)).toEqual([ENTRA_OID]);
+  });
 });

@@ -11,7 +11,7 @@ export const IdentityRecordSchema = z.object({
   upn: z.string().optional(),
   displayName: z.string().optional(),
   createdAt: Iso8601Schema.optional(),
-  lastSignInAt: Iso8601Schema,
+  lastSignInAt: Iso8601Schema.optional(),
   lastSeenRoles: z.array(z.string()),
   authMethod: z.enum(["entra", "master", "local", "password"]),
   version: z.number().int().min(0),

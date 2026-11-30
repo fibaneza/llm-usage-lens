@@ -41,7 +41,8 @@ export type AccessReviewRow = {
   email: string;
   displayName: string;
   authMethod: IdentityRecord["authMethod"];
-  lastSignInAt: string;
+  // null: added by hand and not signed in yet (never stale).
+  lastSignInAt: string | null;
   roles: { role: string; source: "sso" | "ui" }[];
   team: { teamId: string; source: "sso" | "ui" } | null;
   adminScopes: {
@@ -123,7 +124,10 @@ async function buildRow(
   const flags: AccessReviewFlag[] = [];
   if (identity.ambiguousMembership === true) flags.push("ambiguous");
   if (identity.groupsOverage === true) flags.push("overage");
-  if (now.getTime() - Date.parse(identity.lastSignInAt) > STALE_AFTER_MS) {
+  if (
+    identity.lastSignInAt !== undefined &&
+    now.getTime() - Date.parse(identity.lastSignInAt) > STALE_AFTER_MS
+  ) {
     flags.push("stale");
   }
   if (grants.some((g) => !identity.lastSeenRoles.includes(g.role))) {
@@ -136,7 +140,7 @@ async function buildRow(
     email: identity.email ?? identity.upn ?? "",
     displayName: identity.displayName ?? "",
     authMethod: identity.authMethod,
-    lastSignInAt: identity.lastSignInAt,
+    lastSignInAt: identity.lastSignInAt ?? null,
     roles: [
       ...identity.lastSeenRoles.map((role) => ({
         role,

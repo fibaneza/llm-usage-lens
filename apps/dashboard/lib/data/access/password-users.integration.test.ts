@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 
-import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   TEST_TABLE_NAME,
   clearTable,
   ensureTestTable,
+  putRaw,
   testDoc,
 } from "@/test/support/test-support";
 
@@ -21,7 +22,16 @@ import {
   ctxAt,
   ok,
 } from "@/test/support/access-test-support";
-import { putIdentityLink } from "./identity-links";
+import { addMember, getAffiliation } from "./affiliations";
+import {
+  getIdentityLink,
+  getLiteLLMUserOwner,
+  putIdentityLink,
+  writeLiteLLMUserLink,
+} from "./identity-links";
+import { getPendingLiteLLMLink } from "./pending-litellm-links";
+import { litellmUserPk, usageKeyPk } from "./keys";
+import { getItem } from "./store";
 import {
   changePasswordWrite,
   completePasswordSetupWrite,
@@ -467,5 +477,302 @@ describe("credentialVersion (F7)", () => {
       );
       expect(await marker()).toBe(1_793_000_500);
     });
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Password users" - Identity
+// at creation (unit UP2); tests T-UP10, T-UP11, T-R4-2 (elevation: an identity
+// written before sign-in grants nothing).
+// Assumed API: createPasswordUser writes, in its one transaction, the
+// IDENT#{oid}/META record shaped as the first password sign-in writes it
+// (lib/data/identity.ts upsertIdentity: oid, tid "local", email, displayName,
+// authMethod "password", lastSeenRoles [], version 1, createdAt now,
+// gsi1pk IDENTS, gsi1sk IDENT#{oid}) with NO lastSignInAt, then runs
+// applyPasswordSignInLink (sign-in-sync.ts) for the new identity.
+describe("createPasswordUser - identity at creation (T-UP10, T-UP11)", () => {
+  const partition = async (pk: string) =>
+    (
+      await testDoc().send(
+        new QueryCommand({
+          TableName: TEST_TABLE_NAME,
+          KeyConditionExpression: "PK = :pk",
+          ExpressionAttributeValues: { ":pk": pk },
+        }),
+      )
+    ).Items ?? [];
+  const placeholder = (key: string, litellmUserId: string) =>
+    putRaw({
+      PK: `PENDING#${key}`,
+      SK: "LITELLMLINK",
+      gsi1pk: "PENDINGLITELLMLINKS",
+      gsi1sk: `PENDING#${key}`,
+      emailOrOid: key,
+      litellmUserId,
+      source: "sync",
+      version: 1,
+      createdAt: "2026-11-14T09:00:00.000Z",
+      createdBy: "system",
+      lastValidatedAt: "2026-11-14T09:00:00.000Z",
+    });
+
+  it("writes the identity record for the local: id, shaped as the first password sign-in writes it, with no last sign-in (T-UP10)", async () => {
+    const { user } = ok(await create("Ada@Example.com"));
+    expect(user.oid).toMatch(/^local:/);
+    const meta = await getItem(`IDENT#${user.oid}`, "META");
+    expect(meta).toMatchObject({
+      PK: `IDENT#${user.oid}`,
+      SK: "META",
+      oid: user.oid,
+      tid: "local",
+      email: "ada@example.com",
+      displayName: "Test User",
+      authMethod: "password",
+      lastSeenRoles: [],
+      version: 1,
+      createdAt: NOW.toISOString(),
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${user.oid}`,
+    });
+    expect(meta).not.toHaveProperty("lastSignInAt");
+  });
+
+  it("grants nothing: the identity partition holds only META, no role, scope or affiliation (T-UP10, T-R4-2)", async () => {
+    const { user } = ok(await create("ada@example.com"));
+    const sks = (await partition(`IDENT#${user.oid}`)).map((i) => i.SK);
+    expect(sks).toEqual(["META"]);
+    expect(await getAffiliation(user.oid)).toBeNull();
+    expect(await dumpTable()).not.toMatch(/ROLEGRANT#|ADMINSCOPE#/);
+  });
+
+  it("writes the identity and the user in one transaction: a refused creation leaves no identity record (T-UP10)", async () => {
+    ok(await create("ada@example.com"));
+    const before = await dumpTable();
+    expect(await create("ada@example.com")).toMatchObject({ ok: false });
+    expect(await dumpTable()).toBe(before);
+  });
+
+  it("a later first password sign-in keeps createdAt and sets the sign-in time (T-UP10; as before this unit)", async () => {
+    const { user } = ok(await create("ada@example.com"));
+    const { upsertIdentity } = await import("@/lib/data/identity");
+    const later = new Date(NOW.getTime() + 3_600_000);
+    await upsertIdentity(
+      {
+        oid: user.oid,
+        tid: "local",
+        email: "ada@example.com",
+        displayName: "Test User",
+        roles: [],
+        authMethod: "password",
+      } as never,
+      later,
+    );
+    expect(await getItem(`IDENT#${user.oid}`, "META")).toMatchObject({
+      createdAt: NOW.toISOString(),
+      lastSignInAt: later.toISOString(),
+      version: 2,
+    });
+  });
+
+  it("the link step runs the first-sign-in function for PENDING#{email}: mode sync, actor system, claim moved, placeholder gone, no LiteLLM call (T-UP11)", async () => {
+    await placeholder("ada@example.com", "lu-ada");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { user } = ok(await create("Ada@Example.com"));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    expect(await getIdentityLink(user.oid)).toMatchObject({
+      litellmUserId: "lu-ada",
+    });
+    expect(await getLiteLLMUserOwner("lu-ada")).toBe(user.oid);
+    expect(await getPendingLiteLLMLink("ada@example.com")).toBeNull();
+    const set = (await auditRecords()).filter(
+      (r) => r.action === "identity.litellm-link.set",
+    );
+    expect(set).toHaveLength(1);
+    expect(set[0]).toMatchObject({ actor: "system", after: { mode: "sync" } });
+  });
+
+  it("runs the same function a first password sign-in runs: a spy on applyPasswordSignInLink sees the new oid and email (T-UP11, no copy)", async () => {
+    const sync = await import("./sign-in-sync");
+    const spy = vi.spyOn(sync, "applyPasswordSignInLink");
+    const { user } = ok(await create("ada@example.com"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]?.[0].identity).toMatchObject({
+      oid: user.oid,
+      email: "ada@example.com",
+    });
+    spy.mockRestore();
+  });
+
+  it("a refusal (the LiteLLM user is claimed by another identity) leaves the placeholder, makes no link, and is not a creation error (T-UP11)", async () => {
+    ok(
+      await writeLiteLLMUserLink(
+        {
+          oid: "oid-someone-else",
+          version: null,
+          write: { kind: "set", litellmUserId: "lu-taken", mode: "sync" },
+        },
+        ctxAt(NOW, "req-other"),
+      ),
+    );
+    await placeholder("ada@example.com", "lu-taken");
+    const { user } = ok(await create("ada@example.com"));
+    expect(await getIdentityLink(user.oid)).toBeNull();
+    expect(await getLiteLLMUserOwner("lu-taken")).toBe("oid-someone-else");
+    expect(await getPendingLiteLLMLink("ada@example.com")).not.toBeNull();
+    expect(await getItem(`IDENT#${user.oid}`, "META")).not.toBeNull();
+    expect(await getPasswordUser("ada@example.com")).not.toBeNull();
+  });
+
+  it("with no placeholder creation makes no link and no link record (T-UP11)", async () => {
+    const { user } = ok(await create("ada@example.com"));
+    expect(await getIdentityLink(user.oid)).toBeNull();
+    expect(
+      (await auditRecords()).filter((r) =>
+        r.action.startsWith("identity.litellm"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("binds no invite: a pending member invite under the same email stays pending (SM8, T-UP11)", async () => {
+    const { createPendingItem, listPendingFor } = await import("./pending");
+    ok(
+      await createPendingItem(
+        {
+          kind: "affiliation",
+          emailOrUpn: "ada@example.com",
+          teamId: "team-a",
+        },
+        ctxAt(NOW, "req-invite"),
+      ),
+    );
+    const { user } = ok(await create("ada@example.com"));
+    expect(await getAffiliation(user.oid)).toBeNull();
+    expect(await listPendingFor(["ada@example.com"])).toHaveLength(1);
+  });
+
+  it("a member added by id works for the new person (the team step, T-UP11)", async () => {
+    const { user } = ok(await create("ada@example.com"));
+    ok(
+      await addMember({ oid: user.oid, teamId: "team-a" }, ctxAt(NOW, "req-m")),
+    );
+    expect(await getAffiliation(user.oid)).toMatchObject({ teamId: "team-a" });
+  });
+
+  it("the delete removes the identity, the membership and the link, and releases the claim (T-UP10)", async () => {
+    await placeholder("ada@example.com", "lu-ada");
+    const { user } = ok(await create("ada@example.com"));
+    ok(
+      await addMember({ oid: user.oid, teamId: "team-a" }, ctxAt(NOW, "req-m")),
+    );
+    expect(await getIdentityLink(user.oid)).not.toBeNull();
+
+    ok(await deletePasswordUser("ada@example.com", ctxAt(NOW, "req-del")));
+
+    expect(await getItem(`IDENT#${user.oid}`, "META")).toBeNull();
+    expect(await getAffiliation(user.oid)).toBeNull();
+    expect(await getIdentityLink(user.oid)).toBeNull();
+    expect(await getLiteLLMUserOwner("lu-ada")).toBeNull();
+    expect(await partition(`IDENT#${user.oid}`)).toEqual([]);
+  });
+
+  it("the delete of a person who never linked or joined removes the identity and leaves nothing under the oid (T-UP10)", async () => {
+    const { user } = ok(await create("ada@example.com"));
+    ok(await deletePasswordUser("ada@example.com", ctxAt(NOW, "req-del")));
+    expect(await partition(`IDENT#${user.oid}`)).toEqual([]);
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Password users -> Identity
+// at creation", "UP2 review decisions (2026-12-01)" (b): the delete removes the
+// LiteLLM claim and the usage-key claims of the link, each only while it is
+// still owned by this person, in the one transaction of at most 100 items; a
+// claim another identity has taken is never removed, and above 100 items the
+// delete returns a clear error.
+describe("deletePasswordUser - the claims of its link (decision (b))", () => {
+  const OTHER = "11111111-1111-4111-8111-111111111111";
+  const link = (
+    oid: string,
+    usageIdentities: string[],
+    litellmUserId?: string,
+  ) =>
+    putRaw({
+      PK: `IDENT#${oid}`,
+      SK: "LINK",
+      oid,
+      usageIdentities,
+      aliases: [],
+      ...(litellmUserId ? { litellmUserId } : {}),
+      version: 1,
+      updatedAt: "2026-11-14T09:00:00.000Z",
+    });
+  const claim = (pk: string, key: string, oid: string) =>
+    putRaw({ PK: pk, SK: "OWNER", key, oid });
+
+  it("keeps a LiteLLM claim or a usage-key claim that another identity now owns, and the delete succeeds", async () => {
+    const { user } = ok(
+      await createPasswordUser(
+        { email: "ada@example.com", displayName: "Ada" },
+        ctx,
+      ),
+    );
+    await link(user.oid, ["ada-alias"], "lu-ada");
+    await claim(litellmUserPk("lu-ada"), "lu-ada", OTHER);
+    await claim(usageKeyPk("ada-alias"), "ada-alias", OTHER);
+
+    ok(await deletePasswordUser("ada@example.com", ctxAt(NOW, "req-del")));
+
+    expect(await getPasswordUser("ada@example.com")).toBeNull();
+    expect(await getLiteLLMUserOwner("lu-ada")).toBe(OTHER);
+    expect(await getItem(usageKeyPk("ada-alias"), "OWNER")).toMatchObject({
+      oid: OTHER,
+    });
+  });
+
+  it("still releases the claims it owns, beside one taken by another", async () => {
+    const { user } = ok(
+      await createPasswordUser(
+        { email: "ada@example.com", displayName: "Ada" },
+        ctx,
+      ),
+    );
+    await link(user.oid, ["mine", "theirs"], "lu-ada");
+    await claim(litellmUserPk("lu-ada"), "lu-ada", user.oid);
+    await claim(usageKeyPk("mine"), "mine", user.oid);
+    await claim(usageKeyPk("theirs"), "theirs", OTHER);
+
+    ok(await deletePasswordUser("ada@example.com", ctxAt(NOW, "req-del")));
+
+    expect(await getLiteLLMUserOwner("lu-ada")).toBeNull();
+    expect(await getItem(usageKeyPk("mine"), "OWNER")).toBeNull();
+    expect(await getItem(usageKeyPk("theirs"), "OWNER")).toMatchObject({
+      oid: OTHER,
+    });
+  });
+
+  it("a delete that needs more than 100 items returns a clear error and deletes nothing", async () => {
+    const { user } = ok(
+      await createPasswordUser(
+        { email: "ada@example.com", displayName: "Ada" },
+        ctx,
+      ),
+    );
+    const keys = Array.from({ length: 100 }, (_, i) => `alias-${i}`);
+    await link(user.oid, keys, "lu-ada");
+    await claim(litellmUserPk("lu-ada"), "lu-ada", user.oid);
+    for (const key of keys) await claim(usageKeyPk(key), key, user.oid);
+
+    const result = await deletePasswordUser(
+      "ada@example.com",
+      ctxAt(NOW, "req-del"),
+    ).then(
+      (r) => r,
+      () => "threw" as const,
+    );
+
+    expect(result).not.toBe("threw");
+    expect(result).toMatchObject({ ok: false });
+    expect(await getPasswordUser("ada@example.com")).not.toBeNull();
+    expect(await getLiteLLMUserOwner("lu-ada")).toBe(user.oid);
+    expect(await getItem(`IDENT#${user.oid}`, "META")).not.toBeNull();
   });
 });

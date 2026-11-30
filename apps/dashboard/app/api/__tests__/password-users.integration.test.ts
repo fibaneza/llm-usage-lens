@@ -332,6 +332,26 @@ describe("POST /api/password-users", () => {
     displayName: "Alice",
   });
 
+  // Access Control - "Recent authentication", The step-up returns to where it
+  // started; T-UP12: recent authentication is still required for the write.
+  it("a stale session still gets 403 REAUTH_REQUIRED, nothing created (T-UP12, T32)", async () => {
+    signInAs("admin", { authTime: Math.floor(Date.now() / 1000) - 3600 });
+    await expectError(await create(input()), 403, "REAUTH_REQUIRED");
+    expect(await getPasswordUser("alice@example.com")).toBeNull();
+  });
+
+  // Access Control - Identity at creation (UP2, T-UP10, T-UP11): the answer
+  // carries the new local: id so the team step can add the member by id.
+  it("the answer carries the new person's local: id, equal to the stored identity (T-UP11)", async () => {
+    const { data } = await readData<Issued & { user: { oid: string } }>(
+      await create(input("ada@example.com")),
+      [200, 201],
+    );
+    expect(data.user.oid).toMatch(/^local:/);
+    const stored = await getPasswordUser("ada@example.com");
+    expect(data.user.oid).toBe(stored?.oid);
+  });
+
   it("creates the user lower-cased, returns the setup link once, and writes one localuser.create success record", async () => {
     const { data, text } = await readData<Issued>(
       await create(input("Alice@Example.COM")),

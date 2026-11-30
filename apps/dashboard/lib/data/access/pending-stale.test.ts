@@ -109,3 +109,16 @@ describe("listStaleAccess BatchGet retry", () => {
     await settled;
   });
 });
+
+// T-UP10, Access Control - Password users, "Identity at creation": a record
+// written at creation has no last sign-in. "No record means never seen, not
+// stale" extends to it: no inactive row, no NaN date (agent decision).
+describe("listStaleAccess for an identity with no lastSignInAt", () => {
+  it("lists no inactive row for a member who has not signed in yet (T-UP10)", async () => {
+    const fresh: Record<string, unknown> = { ...IDENTITY };
+    delete fresh.lastSignInAt;
+    respond(() => ({ Responses: { "test-table": [fresh] } }));
+    const result = await list();
+    expect(result.ok && result.value.items).toEqual([]);
+  });
+});

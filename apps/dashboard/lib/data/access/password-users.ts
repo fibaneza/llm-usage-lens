@@ -7,6 +7,7 @@ import {
   GSI1_NAME,
   PasswordUserListItemSchema,
   PasswordUserSchema,
+  runBounded,
 } from "@llm-usage-lens/shared";
 import type {
   PasswordUser,
@@ -18,7 +19,10 @@ import { getDocumentClient, getTableName } from "@/lib/dynamodb";
 
 import type { TransactItem } from "./audit";
 import {
+  AFFILIATION_SK,
   GOVERNANCE_PK,
+  IDENTS_GSI1PK,
+  LINK_SK,
   LOCALUSERS_GSI1PK,
   META_SK,
   OWNER_SK,
@@ -27,11 +31,15 @@ import {
   setupLinkPk,
   ssoExpectPk,
   identPk,
+  litellmUserPk,
   roleGrantSk,
   ssoRefPk,
   usageKeyPk,
 } from "./keys";
+import { getAffiliation } from "./affiliations";
+import { getIdentityLink } from "./identity-links";
 import { queryPage } from "./paging";
+import { applyPasswordSignInLink } from "./sign-in-sync";
 import type { AccessResult, AuditContext, ListOptions, Page } from "./result";
 import { commitAudited, getItem } from "./store";
 
@@ -109,6 +117,23 @@ export function listPasswordUsers(
     index: "GSI1",
     partition: LOCALUSERS_GSI1PK,
   });
+}
+
+// The subset of `emails` that has a password user (one batch read; the
+// Not signed in yet list marks those rows - D-R4-9).
+export async function passwordUserEmails(
+  emails: readonly string[],
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  await runBounded(
+    [...new Set(emails.map((e) => e.toLowerCase()))],
+    10,
+    async (email) => {
+      const key = userKey(email);
+      if (await getItem(key.PK, key.SK)) found.add(email);
+    },
+  );
+  return found;
 }
 
 export async function getPasswordUserListItem(
@@ -228,6 +253,36 @@ const reservationPut = (
   },
 });
 
+// Access Control - Password users, Identity at creation (T-UP10): the
+// directory record, shaped as the first password sign-in writes it
+// (lib/data/identity.ts upsertIdentity), with no `lastSignInAt`. It grants
+// nothing: roles, team and scopes are read from their own items.
+const identityPut = (
+  oid: string,
+  email: string,
+  displayName: string,
+  now: string,
+): TransactItem => ({
+  Put: {
+    TableName: getTableName(),
+    Item: {
+      PK: identPk(oid),
+      SK: META_SK,
+      gsi1pk: IDENTS_GSI1PK,
+      gsi1sk: identPk(oid),
+      oid,
+      tid: "local",
+      email,
+      displayName,
+      authMethod: "password",
+      lastSeenRoles: [],
+      version: 1,
+      createdAt: now,
+    },
+    ConditionExpression: "attribute_not_exists(PK)",
+  },
+});
+
 export async function createPasswordUser(
   input: {
     email: string;
@@ -278,6 +333,7 @@ export async function createPasswordUser(
       reservationPut("UPN", expectedUpn, email),
       ...(expectedOid ? [reservationPut("OID", expectedOid, email)] : []),
       setupLinkPut(setup, email),
+      identityPut(oid, email, input.displayName, now),
     ],
     audit: {
       action: "localuser.create",
@@ -286,12 +342,19 @@ export async function createPasswordUser(
     },
     ctx,
   });
-  return result.ok
-    ? {
-        ok: true,
-        value: { user: toPasswordUser(item), setupToken: setup.token },
-      }
-    : result;
+  if (!result.ok) return result;
+  // T-UP11: the same step a first password sign-in runs for PENDING#{email};
+  // it never fails the creation and makes no LiteLLM call.
+  await applyPasswordSignInLink({
+    identity: { oid, email },
+    requestId: ctx.requestId,
+    now: ctx.now,
+    sequence: ctx.sequence,
+  });
+  return {
+    ok: true,
+    value: { user: toPasswordUser(item), setupToken: setup.token },
+  };
 }
 
 async function loadMutable(
@@ -466,6 +529,42 @@ export async function issueSetupLink(
   return result.ok ? { ok: true, value: { setupToken: setup.token } } : result;
 }
 
+const MAX_TRANSACTION_ITEMS = 100;
+
+// Decision (b), Access Control - Identity at creation: a claim is released
+// only while this identity still owns it; one another identity took since is
+// left alone, and a claim that changes owner before the commit fails the
+// transaction on its condition.
+async function ownedClaimDeletes(
+  oid: string,
+  link: {
+    litellmUserId?: string | undefined;
+    usageIdentities: string[];
+    aliases: string[];
+  },
+): Promise<TransactItem[]> {
+  const pks = [
+    ...(link.litellmUserId ? [litellmUserPk(link.litellmUserId)] : []),
+    ...[...link.usageIdentities, ...link.aliases].map(usageKeyPk),
+  ];
+  const owners = await Promise.all(pks.map((pk) => getItem(pk, OWNER_SK)));
+  return pks.flatMap((pk, i): TransactItem[] =>
+    owners[i]?.oid === oid
+      ? [
+          {
+            Delete: {
+              TableName: getTableName(),
+              Key: { PK: pk, SK: OWNER_SK },
+              ConditionExpression: "#oid = :oid",
+              ExpressionAttributeNames: { "#oid": "oid" },
+              ExpressionAttributeValues: { ":oid": oid },
+            },
+          },
+        ]
+      : [],
+  );
+}
+
 export async function deletePasswordUser(
   emailInput: string,
   ctx: AuditContext,
@@ -501,19 +600,71 @@ export async function deletePasswordUser(
   if (typeof item.setupTokenHash === "string") {
     keys.push(setupLinkPk(item.setupTokenHash));
   }
-  const result = await commitAudited({
-    items: [
-      {
-        Delete: {
-          TableName: getTableName(),
-          Key: key,
-          ConditionExpression: "version = :v",
-          ExpressionAttributeValues: { ":v": version },
-        },
+  // The identity record, the membership, the LiteLLM link and its claim go
+  // with the user (T-UP10); the usage keys the link claimed are released.
+  const oid = String(item.oid);
+  const [link, affiliation] = await Promise.all([
+    getIdentityLink(oid),
+    getAffiliation(oid),
+  ]);
+  const identityKeys: TransactItem[] = [
+    {
+      Delete: {
+        TableName: getTableName(),
+        Key: { PK: identPk(oid), SK: META_SK },
       },
-      ...keys.map(drop),
-      ...(otherAdmin ? otherAdminChecks(otherAdmin) : []),
-    ],
+    },
+    ...(affiliation
+      ? [
+          {
+            Delete: {
+              TableName: getTableName(),
+              Key: { PK: identPk(oid), SK: AFFILIATION_SK },
+            },
+          },
+        ]
+      : []),
+    ...(link
+      ? [
+          {
+            Delete: {
+              TableName: getTableName(),
+              Key: { PK: identPk(oid), SK: LINK_SK },
+              ConditionExpression: "version = :lv",
+              ExpressionAttributeValues: { ":lv": link.version },
+            },
+          },
+          ...(await ownedClaimDeletes(oid, link)),
+        ]
+      : [
+          {
+            ConditionCheck: {
+              TableName: getTableName(),
+              Key: { PK: identPk(oid), SK: LINK_SK },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+        ]),
+  ];
+  const items: TransactItem[] = [
+    {
+      Delete: {
+        TableName: getTableName(),
+        Key: key,
+        ConditionExpression: "version = :v",
+        ExpressionAttributeValues: { ":v": version },
+      },
+    },
+    ...keys.map(drop),
+    ...identityKeys,
+    ...(otherAdmin ? otherAdminChecks(otherAdmin) : []),
+  ];
+  // One transaction holds at most 100 items, the audit record included.
+  if (items.length + 1 > MAX_TRANSACTION_ITEMS) {
+    return { ok: false, code: "CONFLICT" };
+  }
+  const result = await commitAudited({
+    items,
     audit: {
       action: "localuser.delete",
       target: { type: "identity", id: String(item.oid) },

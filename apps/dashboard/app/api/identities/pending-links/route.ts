@@ -2,6 +2,7 @@ import {
   PendingLinkDeleteBodySchema,
   PendingLinkRemovedSchema,
   PendingLinksPageSchema,
+  PendingLinksQuerySchema,
 } from "@llm-usage-lens/shared";
 import { randomUUID } from "node:crypto";
 
@@ -10,14 +11,21 @@ import {
   auditContext,
   listOptions,
 } from "@/lib/api/access-route";
-import { jsonData, parseJsonBody, withRoute } from "@/lib/api/respond";
+import {
+  jsonData,
+  parseJsonBody,
+  parseSearchParams,
+  withRoute,
+} from "@/lib/api/respond";
 import { getLiteLLMUserOwner } from "@/lib/data/access/identity-links";
 import { SSO_KEY_PREFIX } from "@/lib/data/access/litellm-match";
 import {
   getPendingLiteLLMLink,
   listPendingLiteLLMLinksPage,
   removePendingLiteLLMLink,
+  searchPendingLiteLLMLinksPage,
 } from "@/lib/data/access/pending-litellm-links";
+import { passwordUserEmails } from "@/lib/data/access/password-users";
 import {
   litellmReadRefusal,
   permitAdminOrOrgAdmin,
@@ -40,21 +48,32 @@ const PAGE_SIZE = 25;
 export const GET = withRoute(async (request, _ctx, session) => {
   const refused = await litellmReadRefusal(session);
   if (refused) return refused;
-  const result = await listPendingLiteLLMLinksPage({
-    ...listOptions(request),
-    limit: PAGE_SIZE,
-  });
+  const { q } = parseSearchParams(request, PendingLinksQuerySchema);
+  const options = { ...listOptions(request), limit: PAGE_SIZE };
+  const result =
+    q === undefined
+      ? await listPendingLiteLLMLinksPage(options)
+      : await searchPendingLiteLLMLinksPage(q, options);
   if (!result.ok) return accessErrorResponse(result.code);
+  const emailOf = (key: string) =>
+    key.startsWith(SSO_KEY_PREFIX) ? undefined : key;
+  const withUser = await passwordUserEmails(
+    result.value.items.flatMap((l) => emailOf(l.emailOrOid) ?? []),
+  );
   return jsonData(
     PendingLinksPageSchema.parse({
-      items: result.value.items.map((link) => ({
-        ...(link.emailOrOid.startsWith(SSO_KEY_PREFIX)
-          ? {}
-          : { email: link.emailOrOid }),
-        litellmUserId: link.litellmUserId,
-        version: link.version,
-        createdAt: link.createdAt,
-      })),
+      items: result.value.items.map((link) => {
+        const email = emailOf(link.emailOrOid);
+        return {
+          ...(email === undefined ? {} : { email }),
+          litellmUserId: link.litellmUserId,
+          version: link.version,
+          createdAt: link.createdAt,
+          ...(email !== undefined && withUser.has(email)
+            ? { hasPasswordUser: true }
+            : {}),
+        };
+      }),
       ...(result.value.cursor ? { cursor: result.value.cursor } : {}),
     }),
   );

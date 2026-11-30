@@ -469,3 +469,162 @@ test.describe("Management -> Users table (unit US1)", () => {
     });
   }
 });
+
+// ---- UP2 (Design System - Users, round 4; Access Control - Password users,
+// Identity at creation, and LiteLLM user sync, Not signed in yet; T-UP17) -----
+// Password mode (the e2e server has no Entra) with a recent session. The
+// routes are fulfilled by page.route with state (Rule 60.24: no real writes
+// to LiteLLM); the identity write, the link step and the route's guard are
+// proved in the integration tests, this proves the browser wiring: the dialog
+// ends in its result view, People shows the person with the team, Not signed
+// in yet loses the row, and the page is clean for axe.
+test.describe("Add user, password mode (T-UP17)", () => {
+  const PENDING_ROW = {
+    email: "pat@example.test",
+    litellmUserId: "lu-pat",
+    version: 1,
+    createdAt: "2026-11-20T10:00:00.000Z",
+  };
+
+  async function mockWrites(page: Page) {
+    const state = { created: false, members: [] as unknown[] };
+    await page.route(/\/api\/access\/org-units/, (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            departments: [],
+            teams: [{ id: "team-a", name: "Team A", departmentId: "d" }],
+          },
+        },
+      }),
+    );
+    await page.route(/\/api\/identities\/directory/, (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            items: [
+              ...(state.created
+                ? [
+                    {
+                      ...person(
+                        "local:pat",
+                        "Pat Poe",
+                        "pat@example.test",
+                        "2026-11-30",
+                        "2026-11-30",
+                      ),
+                      authMethod: "password",
+                      memberTeamId: "team-a",
+                    },
+                  ]
+                : []),
+              ...PEOPLE,
+            ],
+          },
+        },
+      }),
+    );
+    await page.route(/\/api\/identities\/pending-links/, (route) =>
+      route.fulfill({
+        json: { data: { items: state.created ? [] : [PENDING_ROW] } },
+      }),
+    );
+    await page.route(/\/api\/password-users/, (route) => {
+      state.created = true;
+      return route.fulfill({
+        json: {
+          data: {
+            setupLink: "http://localhost:3211/setup/e2e-token",
+            user: { email: "pat@example.com", oid: "local:pat" },
+          },
+        },
+      });
+    });
+    await page.route(/\/api\/teams\/team-a\/members/, (route) => {
+      state.members.push(route.request().postDataJSON());
+      return route.fulfill({ json: { data: {} } });
+    });
+    return state;
+  }
+
+  const waiting = (page: Page) =>
+    page.getByRole("region", { name: "Not signed in yet" });
+
+  async function fillAndSubmit(page: Page, email?: string) {
+    const dialog = page.getByRole("dialog", { name: "Add user" });
+    if (email) await dialog.getByLabel("Work email").fill(email);
+    await dialog.getByLabel("Display name").fill("Pat Poe");
+    await dialog.getByLabel("Team (optional)").selectOption("team-a");
+    await dialog.getByRole("button", { name: "Add user" }).click();
+    return dialog;
+  }
+
+  test("Add user from People: the result view, the person in People with the team, the row gone from Not signed in yet, axe clean", async ({
+    context,
+    page,
+  }) => {
+    await signInAsTestUser(context, {
+      roles: ["internal-admin"],
+      authTime: Math.floor(Date.now() / 1000),
+    });
+    const state = await mockWrites(page);
+    await open(page);
+    await expect(waiting(page).getByText("pat@example.test")).toBeVisible();
+    await people(page).getByRole("button", { name: "Add user" }).click();
+    const dialog = await fillAndSubmit(page, "pat@example.test");
+    await expect(dialog).toContainText("Added to Team A");
+    await expect(dialog.getByRole("link", { name: /team a/i })).toHaveAttribute(
+      "href",
+      /\/dashboard\/manage\/team\/team-a$/,
+    );
+    await expectNoBlockingViolations(page);
+    await dialog.getByRole("button", { name: "Done" }).click();
+    expect(state.members).toEqual([{ oid: "local:pat" }]);
+    const row = people(page).getByRole("row", { name: /Pat Poe/ });
+    await expect(row).toContainText("Team A");
+    await expect(waiting(page).getByText("pat@example.test")).toHaveCount(0);
+  });
+
+  test("Add user from a Not signed in yet row: the email is filled in, the person lands in People and the row goes", async ({
+    context,
+    page,
+  }) => {
+    await signInAsTestUser(context, {
+      roles: ["internal-admin"],
+      authTime: Math.floor(Date.now() / 1000),
+    });
+    const state = await mockWrites(page);
+    await open(page);
+    await waiting(page)
+      .getByRole("button", { name: "Add user pat@example.test" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add user" });
+    await expect(dialog.getByLabel("Work email")).toHaveValue(
+      "pat@example.test",
+    );
+    await fillAndSubmit(page);
+    await expect(dialog).toContainText("Added to Team A");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    expect(state.members).toEqual([{ oid: "local:pat" }]);
+    await expect(
+      people(page).getByRole("row", { name: /Pat Poe/ }),
+    ).toBeVisible();
+    await expect(waiting(page).getByText("pat@example.test")).toHaveCount(0);
+    await expectNoBlockingViolations(page);
+  });
+
+  test("?add=user (the step-up return) opens the Add user dialog and is removed from the URL", async ({
+    context,
+    page,
+  }) => {
+    await signInAsTestUser(context, {
+      roles: ["internal-admin"],
+      authTime: Math.floor(Date.now() / 1000),
+    });
+    await mockWrites(page);
+    await page.goto("/dashboard/manage/users?add=user");
+    await waitForHydration(page);
+    await expect(page.getByRole("dialog", { name: "Add user" })).toBeVisible();
+    await expect(page).not.toHaveURL(/add=user/);
+  });
+});

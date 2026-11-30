@@ -240,6 +240,31 @@ describe("GET /api/identities/[oid]", () => {
       },
     );
 
+    // T-UP10, Access Control - Password users, "Identity at creation": a
+    // record with no last sign-in reads as null (the page says "Never signed in").
+    it("an identity written at creation (no lastSignInAt) reads with lastSignInAt null and the detail still parses (T-UP10)", async () => {
+      const oid = "local:33333333-3333-4333-8333-333333333333";
+      await putRaw({
+        PK: `IDENT#${oid}`,
+        SK: "META",
+        gsi1pk: "IDENTS",
+        gsi1sk: `IDENT#${oid}`,
+        oid,
+        tid: "local",
+        email: "fresh@corp.example.com",
+        displayName: "Fresh",
+        createdAt: "2026-11-30T00:00:00.000Z",
+        lastSeenRoles: [],
+        authMethod: "password",
+        version: 1,
+      });
+      signInAs("admin");
+      const { res, body } = await read(oid);
+      expect(res.status).toBe(200);
+      const data = IdentityDetailSchema.parse(body.data);
+      expect(data.lastSignInAt).toBeNull();
+    });
+
     it.each([
       "teamAdminA",
       "deptAdminEng",

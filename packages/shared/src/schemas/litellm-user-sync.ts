@@ -165,6 +165,12 @@ export const PendingLinkRowSchema = z.strictObject({
   litellmUserId: SyncIdSchema,
   version: z.number().int().min(1),
   createdAt: Iso8601Schema,
+  hasPasswordUser: z.boolean().optional(),
+});
+// `q`: 2-100 characters, trimmed (Access Control - LiteLLM user sync - Not
+// signed in yet: search and state, T-UP14).
+export const PendingLinksQuerySchema = z.object({
+  q: z.string().trim().min(2).max(100).optional(),
 });
 export const PendingLinksPageSchema = z.strictObject({
   items: z.array(PendingLinkRowSchema),

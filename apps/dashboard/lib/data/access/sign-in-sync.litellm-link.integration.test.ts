@@ -353,18 +353,13 @@ describe("a user added by hand, then SSO (T-SM3, SM5)", () => {
   });
 });
 
-describe("a password sign-in makes the link from PENDING#{email} (T-SM4, T-SY6)", () => {
+describe("a password user's link is made at creation, or at the first sign-in for one created before (T-UP11, T-SM4, T-SY6)", () => {
   const PAT = { id: "lu-pat", email: "pat@example.com" };
 
-  async function patSignsIn() {
-    const { createPasswordUser } = await import("./password-users");
+  // Access Control - Password users, "Identity at creation": creation runs the
+  // link step; a password sign-in still runs the same step (no second link).
+  async function signInOf(user: { oid: string }) {
     const { upsertIdentity, sync } = await mods();
-    const { user } = ok(
-      await createPasswordUser(
-        { email: PAT.email, displayName: "Pat" },
-        ctxAt(undefined, "req-pat"),
-      ),
-    );
     const now = new Date();
     await upsertIdentity(
       {
@@ -382,29 +377,81 @@ describe("a password sign-in makes the link from PENDING#{email} (T-SM4, T-SY6)"
       requestId: "req-pat-signin",
       now,
     });
-    return user;
   }
 
-  it("links with mode sync and actor system, moves the claim, removes the placeholder, and makes no LiteLLM call", async () => {
+  async function createPat() {
+    const { createPasswordUser } = await import("./password-users");
+    return ok(
+      await createPasswordUser(
+        { email: PAT.email, displayName: "Pat" },
+        ctxAt(undefined, "req-pat"),
+      ),
+    ).user;
+  }
+
+  const setRecords = async () => {
+    const { audit } = await mods();
+    return (await audit.listAuditRecords("2026-11-14")).filter(
+      (r) => r.action === "identity.litellm-link.set",
+    );
+  };
+
+  // was: "links with mode sync and actor system ... at the first sign-in"
+  // (records under req-pat-signin); now the creation links (T-UP11, D-R4-7).
+  it("creation links with mode sync and actor system, moves the claim, removes the placeholder, makes no LiteLLM call, and the later sign-in writes no second link", async () => {
     await seedPendingLinksViaSync(state, [PAT]);
-    const user = await patSignsIn();
+    const user = await createPat();
 
     expect(await linkOf(user.oid)).toMatchObject({ litellmUserId: "lu-pat" });
     expect(await ownerOf("lu-pat")).toBe(user.oid);
     expect(await pendingOf(PAT.email)).toBeUndefined();
-    const set = (await recordsOf("req-pat-signin")).filter(
-      (r) => r.action === "identity.litellm-link.set",
-    );
-    expect(set).toHaveLength(1);
-    expect(set[0]).toMatchObject({
+    const afterCreation = await setRecords();
+    expect(afterCreation).toHaveLength(1);
+    expect(afterCreation[0]).toMatchObject({
       actor: "system",
       after: { mode: "sync" },
     });
     expect(state.fake.calls).toHaveLength(0);
     expect(writeCalls(state)).toEqual([]);
+
+    await signInOf(user);
+    expect(await setRecords()).toHaveLength(1);
+    expect(await linkOf(user.oid)).toMatchObject({ litellmUserId: "lu-pat" });
   });
 
-  it("binds no invite: a pending member under the same email stays pending (SM8; an invite binds only at an SSO sign-in)", async () => {
+  // D-R4-7: "Password users created before this unit appear at their first
+  // sign-in" - the pre-UP2 shape has no identity and no link at creation.
+  it("a password user created before UP2 (no identity, no link) is linked at the first password sign-in, from the same placeholder, with no LiteLLM call", async () => {
+    await seedPendingLinksViaSync(state, [PAT]);
+    const { userKey } = await import("./password-users");
+    const oid = "local:11111111-1111-4111-8111-111111111111";
+    await putRaw({
+      ...userKey(PAT.email),
+      gsi1pk: "LOCALUSERS",
+      gsi1sk: userKey(PAT.email).PK,
+      email: PAT.email,
+      oid,
+      tid: "local",
+      displayName: "Pat",
+      status: "enabled",
+      version: 1,
+      sso: { expectedUpn: PAT.email },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    expect(await linkOf(oid)).toBeNull();
+    expect(await pendingOf(PAT.email)).toBeDefined();
+
+    await signInOf({ oid });
+
+    expect(await linkOf(oid)).toMatchObject({ litellmUserId: "lu-pat" });
+    expect(await ownerOf("lu-pat")).toBe(oid);
+    expect(await pendingOf(PAT.email)).toBeUndefined();
+    expect(await setRecords()).toHaveLength(1);
+    expect(state.fake.calls).toHaveLength(0);
+  });
+
+  it("binds no invite at creation or at sign-in: a pending member under the same email stays pending (SM8; an invite binds only at an SSO sign-in)", async () => {
     await seedPendingLinksViaSync(state, [PAT]);
     const { createPendingItem, listPendingFor } = await import("./pending");
     ok(
@@ -413,8 +460,11 @@ describe("a password sign-in makes the link from PENDING#{email} (T-SM4, T-SY6)"
         ctxAt(undefined, "req-pat-invite"),
       ),
     );
-    const user = await patSignsIn();
+    const user = await createPat();
     const { getAffiliation } = await import("./affiliations");
+    expect(await getAffiliation(user.oid)).toBeNull();
+    expect(await listPendingFor([PAT.email])).toHaveLength(1);
+    await signInOf(user);
     expect(await getAffiliation(user.oid)).toBeNull();
     expect(await listPendingFor([PAT.email])).toHaveLength(1);
   });

@@ -299,6 +299,28 @@ v1's dev-only stored local users.
   added person "does not appear in People table or teams view"): the people
   list reads identity records, and until now one was written only at the
   first sign-in. The record grants nothing: no role, no team, no scope.
+  *UP2 agent decisions (2026-11-30; coordinator rulings the same day):*
+  `lastSignInAt` is optional on the identity record: absent until the first
+  sign-in, never `null` or an invented date. People shows "—", the user page
+  "Never signed in", the access-review CSV an empty cell, and a sort puts
+  it last. A person who has never signed in is **not stale and not
+  inactive** in the access review and the stale-pending list [as "no
+  record means never seen": staleness measures time since a sign-in, and
+  the creation date is not one]. Roles, teams and scopes still come only
+  from grants and affiliations (`lib/data/access/authorization.ts`,
+  `lib/auth/policy.ts`), never from the identity record.
+  *UP2 review decisions (2026-12-01, coordinator rulings):* **(a)** When a
+  password user is later bound to SSO, the bind deletes the `local:`
+  identity record in the same transaction that moves the person's other
+  items to the Entra id [the Entra identity supersedes it; leaving it would
+  show the person twice in People and give the LiteLLM sync two identities
+  on one email key, so it would skip the person as ambiguous]. **(b)**
+  Deleting a password user also removes the claims its LiteLLM link holds:
+  the `LITELLMUSER#` claim and the `USAGEKEY#` claims of the link's usage
+  identities and aliases, each deleted only while it is still owned by
+  this person (a conditional delete on its owner), inside the one
+  transaction, at most 100 items, with a clear error above that [a claim
+  another identity has taken since must never be removed].
 
   - The Add user dialog's team step then adds a **member by id** (the
     existing add-member route with `oid`), not an email invite. In SSO mode
@@ -1633,7 +1655,7 @@ password).
     `users`):
     `/dashboard/settings/access/roles#role-grants` and
     `/dashboard/settings/access/sign-in#password-users` (the table above;
-    D33). The action takes a section key (`role-grants` | `password-users`),
+    D33). The action takes a section key (`role-grants` | `password-users` | `users`, the last from unit UP2, 2026-11-30),
     never a URL; any other value is refused. There is no return-URL
     parameter. The Settings split (2026-11-16, Design System — *Settings
     Page*) moved the sections onto tab routes, so the allowlist URLs changed

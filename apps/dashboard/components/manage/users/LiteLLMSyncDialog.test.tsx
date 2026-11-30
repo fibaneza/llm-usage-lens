@@ -10,7 +10,7 @@ import { LiteLLMSyncDialog } from "./LiteLLMSyncDialog";
 
 // Source: Design System - "Sync from LiteLLM" (unit SYNC1; the dialog loads the
 // preview and shows the counts, the rows by outcome with the first 25 of each
-// and "Show more", each skip with its reason in words, the drift list; Apply
+// and "Show more" (superseded 2026-11-27, unit UP2: pages of 25), each skip with its reason in words, the drift list; Apply
 // runs it and shows the result per outcome; Continue appears while changes
 // remain; a truncated plan cannot be applied; the result names the people the
 // sync did not place with a link to the Users list; "LiteLLM not configured"
@@ -263,7 +263,9 @@ describe("LiteLLMSyncDialog preview (Design System - Sync from LiteLLM)", () => 
     },
   );
 
-  it("lists the first 25 of an outcome and reveals the rest with Show more", async () => {
+  // Unit UP2, T-UP15 (Design System - Users, round 4: "pages each group: 25
+  // rows, Previous and Next, '1-25 of n'"; supersedes Show more).
+  it("T-UP15: pages an outcome 25 at a time with Previous and Next and the '1-25 of n' range, no Show more", async () => {
     const many = Array.from({ length: 30 }, (_v, i) =>
       user({
         litellmUserId: `lu-${i}`,
@@ -277,13 +279,93 @@ describe("LiteLLMSyncDialog preview (Design System - Sync from LiteLLM)", () => 
       name: "To add as pending",
     });
     expect(within(group).getAllByRole("listitem")).toHaveLength(25);
-    await userEvent.click(
-      within(group).getByRole("button", { name: /show more/i }),
-    );
-    expect(within(group).getAllByRole("listitem")).toHaveLength(30);
+    expect(within(group).getByText(/1\u201325 of 30/)).toBeInTheDocument();
     expect(
       within(group).queryByRole("button", { name: /show more/i }),
     ).toBeNull();
+    const u = userEvent.setup();
+    await u.click(within(group).getByRole("button", { name: /next/i }));
+    expect(within(group).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(group).getByText(/26\u201330 of 30/)).toBeInTheDocument();
+    expect(within(group).getByText("p29@example.com")).toBeInTheDocument();
+    expect(within(group).queryByText("p00@example.com")).toBeNull();
+    await u.click(within(group).getByRole("button", { name: /previous/i }));
+    expect(within(group).getByText("p00@example.com")).toBeInTheDocument();
+  });
+
+  it("T-UP15: each group pages on its own; a group of 25 or fewer has no page controls", async () => {
+    const pending = Array.from({ length: 30 }, (_v, i) =>
+      user({
+        litellmUserId: `lu-p${i}`,
+        email: `p${String(i).padStart(2, "0")}@example.com`,
+        outcome: "create-pending",
+      }),
+    );
+    stub({ gets: [plan({ users: [...pending, user({})] })] });
+    open();
+    const group = await screen.findByRole("group", {
+      name: "To add as pending",
+    });
+    await userEvent
+      .setup()
+      .click(within(group).getByRole("button", { name: /next/i }));
+    const already = screen.getByRole("group", { name: "Already linked" });
+    expect(within(already).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(already).queryByRole("button", { name: /next/i })).toBeNull();
+  });
+
+  it("T-UP15: the Skipped group states the reason on every row of every page", async () => {
+    const skipped = Array.from({ length: 30 }, (_v, i) =>
+      user({
+        litellmUserId: `lu-s${i}`,
+        email: `s${String(i).padStart(2, "0")}@example.com`,
+        outcome: "skip",
+        reason: i % 2 === 0 ? "privileged" : "service-user",
+      }),
+    );
+    stub({ gets: [plan({ users: skipped })] });
+    open();
+    const group = await screen.findByRole("group", { name: "Skipped" });
+    const everyRowHasReason = () =>
+      within(group)
+        .getAllByRole("listitem")
+        .every((li) =>
+          /LiteLLM admin user|Service user/.test(li.textContent ?? ""),
+        );
+    expect(everyRowHasReason()).toBe(true);
+    await userEvent
+      .setup()
+      .click(within(group).getByRole("button", { name: /next/i }));
+    expect(everyRowHasReason()).toBe(true);
+  });
+
+  it("T-UP15: 'LiteLLM admin user' carries its FieldHelp with the rule", async () => {
+    stub({
+      gets: [
+        plan({
+          users: [
+            user({
+              litellmUserId: "lu-root",
+              email: "root@example.com",
+              outcome: "skip",
+              reason: "privileged",
+            }),
+          ],
+        }),
+      ],
+    });
+    open();
+    const group = await screen.findByRole("group", { name: "Skipped" });
+    await userEvent
+      .setup()
+      .click(
+        within(group).getByRole("button", { name: "About LiteLLM admin user" }),
+      );
+    expect(
+      await screen.findByText(
+        "LiteLLM admin users and the service user are never linked: a link would show their spend and keys to the linked person.",
+      ),
+    ).toBeVisible();
   });
 
   it("LiteLLM not configured is a state: no counts, no Apply, no alert (LD37)", async () => {

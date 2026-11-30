@@ -35,6 +35,8 @@ export const PasswordSignInSchema = z.object({
 
 export const PasswordUserWithLinkSchema = z.object({
   setupLink: z.string().min(1),
+  // Access Control - Password users, Identity at creation (T-UP10).
+  user: z.object({ oid: z.string().min(1).optional() }).optional(),
 });
 
 // A write whose response body the UI does not read.

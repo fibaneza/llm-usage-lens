@@ -37,13 +37,66 @@ const entraSession = { user: { authMethod: "entra" } };
 const FINAL = {
   "role-grants": "/dashboard/settings/access/roles#role-grants",
   "password-users": "/dashboard/settings/access/sign-in#password-users",
+  users: "/dashboard/manage/users?add=user",
 } as const;
 
 describe("STEP_UP_REDIRECTS", () => {
-  it("is exactly the two allowlisted final tab URLs", () => {
+  it("is exactly the three allowlisted final URLs (T-UP12)", () => {
     expect(STEP_UP_REDIRECTS).toEqual({
       ...FINAL,
     });
+  });
+});
+
+// Access Control - "Recent authentication", The step-up returns to where it
+// started; T-UP12, T-R4-3: the section `users` returns to
+// `/dashboard/manage/users?add=user` and nowhere else; the path is the table's,
+// never the request's.
+describe("step-up section users (T-UP12, T-R4-3)", () => {
+  it("STEP_UP_REDIRECTS.users is /dashboard/manage/users?add=user", () => {
+    expect(STEP_UP_REDIRECTS.users).toBe("/dashboard/manage/users?add=user");
+  });
+
+  it("every builder returns to it for the section key users", () => {
+    const anchor = "/dashboard/manage/users?add=user";
+    expect(buildEntraStepUp("users", entraSession)?.redirectTo).toBe(anchor);
+    expect(
+      buildPasswordStepUp(passwordSession, form({ password: "pw" }), "users")
+        ?.redirectTo,
+    ).toBe(anchor);
+    expect(
+      buildMasterStepUp(
+        masterSession,
+        form({ password: "pw" }),
+        "root",
+        "users",
+      )?.redirectTo,
+    ).toBe(anchor);
+  });
+
+  it.each([
+    ["a path with a query", "users?add=user"],
+    ["a user-supplied return path", "/dashboard/manage/users?add=user&next=/x"],
+    ["a different case", "Users"],
+  ])("%s as the section key is rejected with null", (_n, key) => {
+    expect(buildEntraStepUp(key, entraSession)).toBeNull();
+    expect(
+      buildPasswordStepUp(passwordSession, form({ password: "pw" }), key),
+    ).toBeNull();
+  });
+
+  it("a redirectTo or next field in the form never changes the return path", () => {
+    const result = buildPasswordStepUp(
+      passwordSession,
+      form({
+        password: "pw",
+        redirectTo: "https://evil.example.test/",
+        next: "/evil",
+      }),
+      "users",
+    );
+    expect(result?.redirectTo).toBe("/dashboard/manage/users?add=user");
+    expect(JSON.stringify(result)).not.toContain("evil");
   });
 });
 

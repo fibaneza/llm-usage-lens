@@ -38,7 +38,7 @@ function rowCells(row: AccessReviewRow): string[] {
     row.adminScopes
       .map((s) => `${s.scopeType}:${s.scopeId} (${s.source})`)
       .join("; "),
-    row.lastSignInAt,
+    row.lastSignInAt ?? "",
     row.aliases.join("; "),
     "",
     row.flags.join("; "),

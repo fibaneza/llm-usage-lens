@@ -309,6 +309,48 @@ test.describe("Management -> Users -> Sync from LiteLLM (SYNC1)", () => {
     });
   }
 
+  // UP2, T-UP15 / T-UP17 (Design System - Users, round 4): a group pages 25 a
+  // page with "1-25 of n"; a skipped row states its reason.
+  test("a group of 30 pages with Next and the range; a skipped row states its reason", async ({
+    page,
+  }) => {
+    const many = Array.from({ length: 30 }, (_v, i) =>
+      user({
+        litellmUserId: `lu-p${i}`,
+        email: `p${String(i).padStart(2, "0")}@example.test`,
+        outcome: "create-pending",
+      }),
+    );
+    await mockUsersPage(page, {
+      get: {
+        ...PLAN,
+        users: [
+          ...many,
+          user({
+            litellmUserId: "lu-root",
+            email: "root@example.test",
+            outcome: "skip",
+            reason: "privileged",
+          }),
+        ],
+        counts: { ...PLAN.counts, toPend: 30 },
+      },
+    });
+    const dialog = await openDialog(page);
+    const group = dialog.getByRole("group", { name: "To add as pending" });
+    await expect(group.getByRole("listitem")).toHaveCount(25);
+    await expect(group).toContainText(/1\u201325 of 30/);
+    await expect(group.getByRole("button", { name: /show more/i })).toHaveCount(
+      0,
+    );
+    await group.getByRole("button", { name: /next/i }).click();
+    await expect(group.getByRole("listitem")).toHaveCount(5);
+    await expect(dialog.getByRole("group", { name: "Skipped" })).toContainText(
+      "LiteLLM admin user",
+    );
+    await expectNoBlockingViolations(page);
+  });
+
   for (const [label, viewport] of [
     ["375", { width: 375, height: 800 }],
     ["1440", { width: 1440, height: 900 }],

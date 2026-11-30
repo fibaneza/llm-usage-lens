@@ -29,6 +29,16 @@ describe("IdentityRecordSchema", () => {
     expect(IdentityRecordSchema.safeParse(rest).success).toBe(true);
   });
 
+  // T-UP10, Access Control - Password users, "Identity at creation": a record
+  // written at creation has no last sign-in; the field is absent, not null.
+  it("accepts a record with no lastSignInAt (identity at creation, T-UP10)", () => {
+    const rest: Record<string, unknown> = { ...VALID };
+    delete rest.lastSignInAt;
+    const parsed = IdentityRecordSchema.safeParse(rest);
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && "lastSignInAt" in parsed.data).toBe(false);
+  });
+
   // Password users: D20-D22, Access Control spec "Password users" - the setup
   // flow writes identities with authMethod "password".
   it.each(["entra", "master", "local", "password"])(
@@ -46,7 +56,7 @@ describe("IdentityRecordSchema", () => {
     ["missing oid", { oid: undefined }],
     ["missing tid", { tid: undefined }],
     ["non-ISO lastSignInAt", { lastSignInAt: "yesterday" }],
-    ["missing lastSignInAt", { lastSignInAt: undefined }],
+    ["null lastSignInAt (absent, never null)", { lastSignInAt: null }],
     ["non-array lastSeenRoles", { lastSeenRoles: "internal-admin" }],
     ["non-string role", { lastSeenRoles: [1] }],
     ["missing version", { version: undefined }],

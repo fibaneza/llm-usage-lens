@@ -138,7 +138,18 @@ describe("Users management page (/dashboard/manage/users)", () => {
     expect(
       screen.queryByRole("region", { name: "Search LiteLLM users" }),
     ).toBeNull();
-    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    // Not signed in yet has its own search box (LiteLLM user sync - Not signed
+    // in yet: search and state; Design System - Users, round 4); the People
+    // panel keeps exactly one, found by its name.
+    expect(within(people).getAllByRole("searchbox")).toHaveLength(1);
+    expect(
+      within(people).getByRole("searchbox", { name: /search people/i }),
+    ).toBeInTheDocument();
+    for (const box of screen.queryAllByRole("searchbox")) {
+      expect(box.getAttribute("aria-label") ?? "").toMatch(
+        /^Search (people|not signed in yet)$/i,
+      );
+    }
   });
 
   it("answers the 404 when the caller may not see Users", async () => {
@@ -362,5 +373,71 @@ describe("Users management page (/dashboard/manage/users)", () => {
         within(pending).queryByRole("button", { name: /remove/i }),
       ).toBeNull();
     });
+  });
+});
+
+// Unit UP2, T-UP13 (Access Control - Recent authentication, The step-up
+// returns to where it started: "when the password step is offered and the
+// session is not recent, the step-up comes before the form"; `?add=user`
+// opens the dialog). The page resolves recency on the server from the
+// session's authTime (lib/auth/recent-auth.ts, never from the browser) and
+// passes a boolean; a missing authTime is not recent (fail closed). The
+// dialog's own cases are in AddUserDialog.test.tsx.
+describe("Add user and recent authentication wiring (T-UP13)", () => {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+  const people = () => screen.findByRole("region", { name: "People" });
+
+  it.each([
+    ["recent", nowSeconds(), false],
+    ["stale", 1, true],
+    ["unknown (no authTime)", undefined, true],
+  ])(
+    "Add user with a %s session and the password step offered",
+    async (_n, authTime, stepUpFirst) => {
+      usersPageAccessFor.mockResolvedValue({
+        ...ACCESS,
+        ...(authTime === undefined ? {} : { authTime }),
+      });
+      stubFetch();
+      renderWithProviders(await UsersManagePage());
+      await userEvent
+        .setup()
+        .click(
+          within(await people()).getByRole("button", { name: /add user/i }),
+        );
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Confirm it's you" }) !== null,
+      ).toBe(stepUpFirst);
+      expect(screen.queryByLabelText("Work email") === null).toBe(stepUpFirst);
+    },
+  );
+
+  it("add=user with a stale session opens the step-up first", async () => {
+    usersPageAccessFor.mockResolvedValue({ ...ACCESS, authTime: 1 });
+    stubFetch();
+    renderWithProviders(await UsersManagePage(), {
+      searchParams: { add: "user" },
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Confirm it's you" }),
+    ).toBeInTheDocument();
+  });
+
+  it("no password step offered (org-admin or SSO): a stale session still opens the form first", async () => {
+    usersPageAccessFor.mockResolvedValue({
+      ...ACCESS,
+      steps: { password: false, team: true, link: true },
+      authTime: 1,
+    });
+    stubFetch();
+    renderWithProviders(await UsersManagePage());
+    await userEvent
+      .setup()
+      .click(within(await people()).getByRole("button", { name: /add user/i }));
+    expect(await screen.findByLabelText("Work email")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Confirm it's you" }),
+    ).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import { isGlobalRole } from "@/lib/auth/roles";
 export const STEP_UP_REDIRECTS = {
   "role-grants": "/dashboard/settings/access/roles#role-grants",
   "password-users": "/dashboard/settings/access/sign-in#password-users",
+  users: "/dashboard/manage/users?add=user",
 } as const;
 
 export type StepUpSection = keyof typeof STEP_UP_REDIRECTS;

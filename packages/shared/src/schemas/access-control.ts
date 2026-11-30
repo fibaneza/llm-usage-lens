@@ -232,6 +232,9 @@ export const PasswordUserListItemSchema = z.object({
   totpEnrolled: z.boolean(),
   createdAt: Iso8601Schema,
   version: VersionSchema,
+  // The identity created with the user (Access Control - Password users -
+  // Identity at creation, T-UP10).
+  oid: z.string().min(1).optional(),
 });
 
 // POST /api/password-users body; the email is lower-cased on write.

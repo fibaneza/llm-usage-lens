@@ -14,6 +14,8 @@ import {
   litellmUserPk,
   pendingPk,
 } from "./keys";
+import { decodeCursor, encodeCursor } from "./cursor";
+import { SSO_KEY_PREFIX } from "./litellm-match";
 import { queryPage } from "./paging";
 import type { AccessResult, AuditContext, ListOptions, Page } from "./result";
 import { commitAudited, getItem } from "./store";
@@ -128,6 +130,59 @@ export function listPendingLiteLLMLinksPage(
     partition: PENDINGLITELLMLINKS_GSI1PK,
     index: "GSI1",
   });
+}
+
+// Access Control - LiteLLM user sync, Not signed in yet: search and state
+// (T-UP14): a case-insensitive substring over the email and the LiteLLM user
+// id, applied over the bounded list (Rule 20.6); a placeholder keyed by an SSO
+// reference has no email and its hashed key is never matched. The page keeps
+// the list's order; its cursor names the last key returned.
+export async function searchPendingLiteLLMLinksPage(
+  query: string,
+  options: ListOptions & { limit: number },
+): Promise<AccessResult<Page<PendingLiteLLMLink>>> {
+  let after: string | undefined;
+  if (options.cursor !== undefined) {
+    const decoded = decodeCursor(options.cursor, options.cursorSecret);
+    if (
+      !decoded.ok ||
+      decoded.value.gsi1pk !== PENDINGLITELLMLINKS_GSI1PK ||
+      typeof decoded.value.gsi1sk !== "string"
+    ) {
+      return { ok: false, code: "BAD_CURSOR" };
+    }
+    after = decoded.value.gsi1sk;
+  }
+  const needle = query.trim().toLowerCase();
+  const matches = (await listPendingLiteLLMLinks())
+    .filter(
+      (link) =>
+        link.litellmUserId.toLowerCase().includes(needle) ||
+        (!link.emailOrOid.startsWith(SSO_KEY_PREFIX) &&
+          link.emailOrOid.includes(needle)),
+    )
+    .map((link) => ({ link, sort: pendingPk(link.emailOrOid) }))
+    .sort((a, b) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0))
+    .filter((m) => after === undefined || m.sort > after);
+  const page = matches.slice(0, options.limit);
+  const last = page.at(-1);
+  return {
+    ok: true,
+    value: {
+      items: page.map((m) => m.link),
+      ...(matches.length > page.length && last
+        ? {
+            cursor: encodeCursor(
+              {
+                gsi1pk: PENDINGLITELLMLINKS_GSI1PK,
+                gsi1sk: last.sort,
+              },
+              options.cursorSecret,
+            ),
+          }
+        : {}),
+    },
+  };
 }
 
 export async function removePendingLiteLLMLink(

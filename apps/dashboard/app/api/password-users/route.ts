@@ -38,7 +38,10 @@ export const POST = withRoute(
     if (!result.ok) return accessErrorResponse(result.code);
     return userResponse(
       result.value.user.email,
-      { setupLink: setupLink(request, result.value.setupToken) },
+      {
+        setupLink: setupLink(request, result.value.setupToken),
+        oid: result.value.user.oid,
+      },
       { status: 201 },
     );
   },

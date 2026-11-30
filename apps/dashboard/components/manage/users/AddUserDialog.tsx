@@ -3,6 +3,7 @@
 import { OrgUnitsSchema, type PasswordUserInput } from "@llm-usage-lens/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
@@ -48,15 +49,19 @@ const NOT_RECENT =
 
 type Result = {
   setupLink: string | null;
-  teamAdded: boolean;
+  // "added": a password user placed by id; "invited": a pending member by email.
+  team: { id: string; name: string; kind: "added" | "invited" } | null;
   error: string | null;
 };
+
+const CONFIRMED = "Confirmed. Enter the details again.";
 
 export function AddUserDialog({
   steps,
   authMethod,
   stepUp,
   initialEmail = "",
+  recentAuth = true,
   onClose,
   onWritten,
 }: {
@@ -65,6 +70,10 @@ export function AddUserDialog({
   stepUp: StepUpActions;
   // INV2: the Not signed in yet row fills in the person's email.
   initialEmail?: string;
+  // Access Control - Recent authentication, The step-up returns to where it
+  // started: with the password step offered and the session not recent, the
+  // step-up comes before the form.
+  recentAuth?: boolean;
   onClose: () => void;
   onWritten: () => void;
 }) {
@@ -82,7 +91,9 @@ export function AddUserDialog({
   >({});
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [stepUpOpen, setStepUpOpen] = useState(false);
+  const gated = steps.password && !recentAuth;
+  const [stepUpOpen, setStepUpOpen] = useState(gated);
+  const [notice, setNotice] = useState<string | null>(null);
   const [steppedUp, setSteppedUp] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -105,6 +116,7 @@ export function AddUserDialog({
 
     setPending(true);
     let setupLink: string | null = null;
+    let createdOid: string | undefined;
     try {
       if (steps.password && createPassword) {
         const body: PasswordUserInput = {
@@ -118,33 +130,43 @@ export function AddUserDialog({
           PasswordUserWithLinkSchema,
         );
         setupLink = created.setupLink;
+        createdOid = created.user?.oid;
         onWritten();
       }
-      let teamAdded = false;
+      let team: Result["team"] = null;
       if (steps.team && teamId !== "") {
+        const created = steps.password && createPassword;
+        const name =
+          orgUnits.data?.teams.find((t) => t.id === teamId)?.name ?? teamId;
         try {
           await mutateApi(
             `/api/teams/${encodeURIComponent(teamId)}/members`,
             "POST",
-            { emailOrUpn: parsed.data },
+            created && createdOid !== undefined
+              ? { oid: createdOid }
+              : { emailOrUpn: parsed.data },
             z.unknown(),
           );
-          teamAdded = true;
+          team = {
+            id: teamId,
+            name,
+            kind: created && createdOid !== undefined ? "added" : "invited",
+          };
           onWritten();
         } catch (error) {
           setResult({
             setupLink,
-            teamAdded: false,
+            team: null,
             error: `The team step failed: ${accessErrorMessage(error)}`,
           });
           return;
         }
       }
-      setResult({ setupLink, teamAdded, error: null });
+      setResult({ setupLink, team, error: null });
     } catch (error) {
       if (isReauthRequired(error)) {
         if (steppedUp) {
-          setResult({ setupLink: null, teamAdded: false, error: NOT_RECENT });
+          setResult({ setupLink: null, team: null, error: NOT_RECENT });
         } else {
           setStepUpOpen(true);
         }
@@ -152,7 +174,7 @@ export function AddUserDialog({
       }
       setResult({
         setupLink: null,
-        teamAdded: false,
+        team: null,
         error: accessErrorMessage(error),
       });
     } finally {
@@ -176,12 +198,19 @@ export function AddUserDialog({
       <StepUpDialog
         authMethod={authMethod}
         stepUp={stepUp}
-        section="password-users"
+        section="users"
         onDone={() => {
           setStepUpOpen(false);
           setSteppedUp(true);
+          if (!gated) {
+            // T32: no draft survives the step-up, and the write is not replayed.
+            setEmail("");
+            setDisplayName("");
+            setTeamId("");
+            setNotice(CONFIRMED);
+          }
         }}
-        onClose={() => setStepUpOpen(false)}
+        onClose={() => (gated && !steppedUp ? onClose() : setStepUpOpen(false))}
         onRedirect={onClose}
       />
     );
@@ -235,10 +264,18 @@ export function AddUserDialog({
                 {copied ? <FormStatus>Link copied.</FormStatus> : null}
               </>
             ) : null}
-            {result.teamAdded ? (
+            {result.team ? (
               <FormStatus>
-                Added as a pending member; the person joins at their first
-                sign-in.
+                {result.team.kind === "added" ? "Added to " : "Invited to "}
+                <Link
+                  href={`/dashboard/manage/team/${encodeURIComponent(result.team.id)}`}
+                  className="underline"
+                >
+                  {result.team.name}
+                </Link>
+                {result.team.kind === "invited"
+                  ? "; they join at their first SSO sign-in"
+                  : ""}
               </FormStatus>
             ) : null}
             {result.error ? <FormError>{result.error}</FormError> : null}
@@ -260,6 +297,7 @@ export function AddUserDialog({
             noValidate
             className="flex flex-col gap-4"
           >
+            {notice ? <FormStatus>{notice}</FormStatus> : null}
             <FormField label="Work email" error={errors.email}>
               {(props) => (
                 <Input

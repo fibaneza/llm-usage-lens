@@ -10,7 +10,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQueryStates } from "nuqs";
+import { parseAsString, useQueryState, useQueryStates } from "nuqs";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
@@ -72,6 +72,9 @@ function useCanCreate(): boolean {
 }
 
 const DIRECTORY_KEY = ["manage", "users", "directory"] as const;
+// People and Not signed in yet re-read together after a write (Design System -
+// Users, round 4); Add user and Invite also re-read the team lists.
+const USERS_KEY = ["manage", "users"] as const;
 const MIN_TERM = 2;
 const DEBOUNCE_MS = 500;
 const EMPTY = "—";
@@ -190,7 +193,7 @@ function People({
   const rows = directory.data.pages.flatMap((page) => page.items);
   const truncated = directory.data.pages.some((page) => page.truncated);
   const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: DIRECTORY_KEY });
+    void queryClient.invalidateQueries({ queryKey: USERS_KEY });
 
   if (rows.length === 0) {
     return (
@@ -389,6 +392,7 @@ type PanelProps = {
   litellmConfigured: boolean;
   canResetSpend: boolean;
   canSync?: boolean;
+  recentAuth?: boolean;
 };
 
 function PeoplePanel({
@@ -400,6 +404,7 @@ function PeoplePanel({
   ownOid,
   authMethod,
   stepUp,
+  recentAuth = true,
 }: PanelProps & { canCreate: boolean }) {
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
@@ -412,6 +417,22 @@ function PeoplePanel({
     return () => clearTimeout(timer);
   }, [text]);
   const canAdd = steps.password || steps.team;
+  // T-UP13: the step-up returns here with ?add=user; the flag is read once and
+  // removed with a history replace. A caller with no Add user step gets no dialog.
+  const [addFlag, setAddFlag] = useQueryState(
+    "add",
+    parseAsString.withOptions({ history: "replace" }),
+  );
+  const [flagRead, setFlagRead] = useState(false);
+  if (addFlag !== null && !flagRead) {
+    setFlagRead(true);
+    if (addFlag === "user" && canAdd) setAdding(true);
+  } else if (addFlag === null && flagRead) {
+    setFlagRead(false);
+  }
+  useEffect(() => {
+    if (addFlag !== null) void setAddFlag(null);
+  }, [addFlag, setAddFlag]);
   return (
     <Panel
       title="People"
@@ -465,10 +486,12 @@ function PeoplePanel({
           steps={steps}
           authMethod={authMethod}
           stepUp={stepUp}
+          recentAuth={recentAuth}
           onClose={() => setAdding(false)}
-          onWritten={() =>
-            void queryClient.invalidateQueries({ queryKey: DIRECTORY_KEY })
-          }
+          onWritten={() => {
+            void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+            void queryClient.invalidateQueries({ queryKey: ["access"] });
+          }}
         />
       ) : null}
     </Panel>

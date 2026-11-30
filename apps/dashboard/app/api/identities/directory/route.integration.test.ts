@@ -618,6 +618,35 @@ describe("GET /api/identities/directory", () => {
       expect(without?.lastSignInAt).toBe("2026-05-01T00:00:00.000Z");
     });
 
+    // T-UP10, Access Control - Password users, "Identity at creation": the
+    // record written at creation has no last sign-in (absent, never null or a
+    // made-up date); the row says null and sorts last in both directions.
+    it("an identity with no lastSignInAt is listed with lastSignInAt null and sorts last for sort=lastSignInAt in both directions (T-UP10)", async () => {
+      await seedSorted();
+      const fresh = "local:22222222-2222-4222-8222-222222222222";
+      await putRaw({
+        PK: `IDENT#${fresh}`,
+        SK: "META",
+        gsi1pk: "IDENTS",
+        gsi1sk: `IDENT#${fresh}`,
+        oid: fresh,
+        tid: "local",
+        email: "fresh@s.com",
+        displayName: "Fresh",
+        createdAt: "2026-11-30T00:00:00.000Z",
+        lastSeenRoles: [],
+        authMethod: "password",
+        version: 1,
+      });
+      signInAs("admin");
+      for (const dir of ["asc", "desc"] as const) {
+        const items = await walk(`?sort=lastSignInAt&dir=${dir}`);
+        const ours = items.filter((r) => mine.has(r.oid) || r.oid === fresh);
+        expect(ours.at(-1)?.oid).toBe(fresh);
+        expect(ours.at(-1)?.lastSignInAt ?? null).toBeNull();
+      }
+    });
+
     it.each(["admin", "orgAdmin", "auditor"] as CallerName[])(
       "%s may sort",
       async (who) => {

@@ -1,4 +1,4 @@
-import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
@@ -371,4 +371,129 @@ describe("a placeholder keyed by an SSO reference (S20, T-SY1)", () => {
       "BAD_REQUEST",
     );
   });
+});
+
+// Access Control - "LiteLLM user sync", Not signed in yet: search and state
+// (unit UP2, D-R4-9), T-UP14: `q` is 2-100 characters, trimmed (`400`
+// otherwise), a case-insensitive substring over the row's email and LiteLLM
+// user id applied on the server over the bounded list; the hashed key of a row
+// with no email is never searched or returned; `hasPasswordUser` is set when a
+// password user exists for the row's email.
+describe("GET /api/identities/pending-links?q= (T-UP14)", () => {
+  type Item = {
+    email?: string;
+    litellmUserId: string;
+    hasPasswordUser?: boolean;
+  };
+  const ids = (items: Item[]) => items.map((i) => i.litellmUserId).sort();
+
+  it.each([
+    ["one character", "a"],
+    ["one character after trimming", "%20a%20"],
+    ["101 characters", "a".repeat(101)],
+  ])("q of %s is 400 BAD_REQUEST (boundary)", async (_n, q) => {
+    await seedPendingLinksViaSync(state, THIRTY);
+    await expectError((await list("admin", `?q=${q}`)).res, 400, "BAD_REQUEST");
+  });
+
+  it.each([
+    ["2 characters", "pe"],
+    ["100 characters", "p".repeat(100)],
+  ])("q of %s is accepted", async (_n, q) => {
+    await seedPendingLinksViaSync(state, [userN(1)]);
+    expect((await list("admin", `?q=${q}`)).res.status).toBe(200);
+  });
+
+  it("narrows by a case-insensitive substring of the email, over every page, not only the first 25", async () => {
+    await seedPendingLinksViaSync(state, THIRTY);
+    const { res, body } = await list("admin", "?q=PEND29");
+    expect(res.status).toBe(200);
+    expect(ids(body.data.items)).toEqual(["lu-pend-29"]);
+    expect(body.data.cursor).toBeUndefined();
+  });
+
+  it("narrows by a substring of the LiteLLM user id, and trims q", async () => {
+    await seedPendingLinksViaSync(state, THIRTY);
+    const { body } = await list("auditor", "?q=%20LU-PEND-7%20");
+    expect(ids(body.data.items)).toEqual(["lu-pend-7"]);
+  });
+
+  it("a query that matches nothing is 200 with an empty list", async () => {
+    await seedPendingLinksViaSync(state, THIRTY);
+    const { res, body } = await list("admin", "?q=nobody-here");
+    expect(res.status).toBe(200);
+    expect(body.data.items).toEqual([]);
+    expect(body.data.cursor).toBeUndefined();
+  });
+
+  it("the hashed key of a row with no email is neither searched nor returned (S20, T-SY1)", async () => {
+    const SSO = "SSO-Search-Sentinel-77";
+    const hashed = createHash("sha256").update(SSO.toLowerCase()).digest("hex");
+    await seedPendingLinksViaSync(state, [
+      { id: "lu-sso-s", email: "sso.s@company.com", sso: SSO },
+    ]);
+    for (const q of [hashed.slice(0, 12), "sso:", SSO.toLowerCase()]) {
+      const { body, text } = await list("admin", `?q=${q}`);
+      expect(body.data.items, q).toEqual([]);
+      expect(text).not.toContain(hashed);
+    }
+    const all = await list("admin");
+    expect(all.text).not.toContain(hashed);
+    expect(all.text.toLowerCase()).not.toContain("search-sentinel");
+  });
+
+  // T-UP14, D-R4-9: creating a password user now links and removes its
+  // placeholder (T-UP11), so the marker is read for a placeholder that survives
+  // a password user: one created before the link step existed, seeded raw.
+  it("hasPasswordUser is true for a row whose email has a password user and false otherwise (T-UP14, D-R4-9)", async () => {
+    await seedPendingLinksViaSync(state, [userN(1), userN(2)]);
+    const email = userN(1).email ?? "";
+    await testDoc().send(
+      new PutCommand({
+        TableName: TEST_TABLE_NAME,
+        Item: {
+          PK: `LOCALUSER#${email.toLowerCase()}`,
+          SK: "META",
+          gsi1pk: "LOCALUSERS",
+          gsi1sk: `LOCALUSER#${email.toLowerCase()}`,
+          email: email.toLowerCase(),
+          oid: "local:pre-up2-user",
+          tid: "local",
+          displayName: "Pend One",
+          status: "enabled",
+          version: 1,
+          createdAt: "2026-11-01T00:00:00.000Z",
+          updatedAt: "2026-11-01T00:00:00.000Z",
+        },
+      }),
+    );
+    const { body } = await list("admin");
+    const byId = new Map(
+      (body.data.items as Item[]).map((i) => [i.litellmUserId, i]),
+    );
+    expect(byId.get("lu-pend-1")?.hasPasswordUser).toBe(true);
+    expect(byId.get("lu-pend-2")?.hasPasswordUser).toBeFalsy();
+  });
+
+  it("an SSO-keyed row with no email never claims a password user", async () => {
+    await seedPendingLinksViaSync(state, [
+      { id: "lu-sso-n", email: "sso.n@company.com", sso: "SSO-N-Ref" },
+    ]);
+    const { body } = await list("admin");
+    expect(body.data.items[0].hasPasswordUser).toBeFalsy();
+  });
+
+  it("search and state are read-only: LiteLLM is not called (LT18)", async () => {
+    await seedPendingLinksViaSync(state, THIRTY);
+    await list("admin", "?q=pend");
+    expect(state.fake.calls).toHaveLength(0);
+  });
+
+  it.each(["teamAdminA", "memberA", "noRole"] as const)(
+    "%s with q still gets 403 FORBIDDEN (role table unchanged, T-SY9)",
+    async (who) => {
+      installSyncFake(state);
+      await expectError((await list(who, "?q=pend")).res, 403, "FORBIDDEN");
+    },
+  );
 });

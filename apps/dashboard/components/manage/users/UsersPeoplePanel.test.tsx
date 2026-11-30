@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
+import { PendingLinksList } from "./PendingLinksList";
 import { UsersPeoplePanel } from "./UsersPeoplePanel";
 
 // Row click (T-UP4) navigates with the router; the rest of next/navigation
@@ -462,6 +463,27 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
     expect(cell(old, "Email")).toHaveTextContent("—");
     expect(cell(old, "Team")).toHaveTextContent("—");
     expect(screen.queryByText(/unknown/i)).toBeNull();
+  });
+
+  // T-UP10, Access Control - Password users, "Identity at creation": a person
+  // added by hand has no last sign-in; People uses its dash for an empty value
+  // (D-US2a), the user page says "Never signed in".
+  it("a person with no last sign-in shows a dash in Last sign-in (T-UP10)", async () => {
+    const FRESH = row({
+      oid: "local:fresh",
+      displayName: "Fresh Hire",
+      email: "fresh@example.com",
+      match: null,
+      createdAt: "2026-11-30T00:00:00.000Z",
+      lastSignInAt: null,
+    });
+    stubDirectory({ items: [FRESH] });
+    showAt();
+    const tr = (await screen.findByText("Fresh Hire")).closest(
+      "tr",
+    ) as HTMLElement;
+    expect(cell(tr, "Created")).toHaveTextContent("2026-11-30");
+    expect(cell(tr, "Last sign-in")).toHaveTextContent("—");
   });
 
   it("each row's name links to the user page (D-US5)", async () => {
@@ -1014,5 +1036,296 @@ describe("UsersPeoplePanel round 3 (T-UP1, T-UP2, T-UP3, T-UP4)", () => {
     expect(
       screen.queryByRole("button", { name: "About Sync from LiteLLM" }),
     ).toBeNull();
+  });
+});
+
+// Unit UP2, T-UP13 (Access Control - The step-up returns to where it started:
+// "?add=user opens the Add user dialog and is removed from the URL once read";
+// the removal is a history replace) and Design System - Users, round 4.
+//
+// Contract: UsersPeoplePanel takes `recentAuth?: boolean` (default true) and
+// passes it to the dialog; it reads the nuqs param `add`.
+describe("UsersPeoplePanel ?add=user (T-UP13)", () => {
+  const urlUpdates = () => {
+    const updates: Array<{ has: boolean; history: string | undefined }> = [];
+    return {
+      updates,
+      onUrlUpdate: (u: {
+        searchParams: URLSearchParams;
+        options: { history?: string };
+      }) =>
+        updates.push({
+          has: u.searchParams.has("add"),
+          history: u.options.history,
+        }),
+    };
+  };
+  const panel = (steps = STEPS.admin) => (
+    <UsersPeoplePanel
+      steps={steps}
+      ownOid="oid-me"
+      canCreate
+      litellmConfigured
+      authMethod="entra"
+      stepUp={stepUp}
+    />
+  );
+
+  it("add=user opens the Add user dialog and removes the flag with a history replace", async () => {
+    stub([LINKED]);
+    const { updates, onUrlUpdate } = urlUpdates();
+    renderWithProviders(panel(), {
+      searchParams: { add: "user" },
+      onUrlUpdate,
+    });
+    expect(
+      await screen.findByRole("dialog", { name: "Add user" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(updates.at(-1)?.has).toBe(false));
+    expect(updates.at(-1)?.history).toBe("replace");
+  });
+
+  it("a caller who may do no Add user step gets no dialog from add=user (fail closed)", async () => {
+    stub([LINKED]);
+    renderWithProviders(panel(STEPS.auditor), {
+      searchParams: { add: "user" },
+    });
+    await screen.findByText("Ada Lovelace");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("without the flag no dialog opens until Add user is pressed", async () => {
+    stub([LINKED]);
+    renderWithProviders(panel());
+    await screen.findByText("Ada Lovelace");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// Unit UP2, T-UP16 (Design System - Users, round 4: "After Add user, Invite,
+// Remove, the sync's Apply and a LiteLLM link change, People and Not signed in
+// yet both re-read"; Add user and Invite also re-read the team lists, key
+// ["access"]). The People panel and Not signed in yet share one query client
+// as on the page, so a re-read is a second GET of each route.
+describe("UsersPeoplePanel re-reads after a write (T-UP16)", () => {
+  const PENDING = {
+    email: "p01@example.com",
+    litellmUserId: "lu-1",
+    version: 1,
+    createdAt: "2026-11-20T10:00:00.000Z",
+  };
+  const PLAN = {
+    configured: true,
+    users: [
+      {
+        litellmUserId: "lu-bob",
+        email: "bob@example.com",
+        outcome: "create-pending",
+      },
+    ],
+    memberships: [],
+    drift: [],
+    notPlaced: [],
+    counts: {
+      toLink: 0,
+      toPend: 1,
+      alreadyLinked: 0,
+      skipped: 0,
+      memberships: 0,
+    },
+    truncated: false,
+    planHash: "a".repeat(64),
+  };
+  const APPLIED = {
+    runId: "run-1",
+    results: {
+      users: [
+        {
+          litellmUserId: "lu-bob",
+          outcome: "create-pending",
+          status: "applied",
+        },
+      ],
+      memberships: [],
+      notPlaced: [],
+    },
+    remaining: 0,
+  };
+
+  function stubWrites() {
+    const calls: Array<{ method: string; path: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        const method = init?.method ?? "GET";
+        calls.push({ method, path: url.pathname });
+        const data = (body: unknown) =>
+          Promise.resolve(apiResponse({ data: body }));
+        if (url.pathname === "/api/access/org-units") {
+          return data({
+            departments: [],
+            teams: [{ id: "team-a", name: "Team A", departmentId: "d" }],
+          });
+        }
+        if (url.pathname === "/api/identities/directory") {
+          return data({ items: [LINKED] });
+        }
+        if (url.pathname === "/api/identities/pending-links") {
+          return method === "DELETE"
+            ? data({ email: PENDING.email })
+            : data({ items: [PENDING] });
+        }
+        if (url.pathname === "/api/password-users") {
+          return data({
+            setupLink: "https://app.example/setup/x",
+            user: { email: "new@example.com", oid: "local:u1" },
+          });
+        }
+        if (url.pathname === "/api/identities/litellm-sync") {
+          return method === "GET" ? data(PLAN) : data(APPLIED);
+        }
+        if (url.pathname === "/api/identities/oid-ada/litellm-link") {
+          return data({ oid: "oid-ada", litellmUserId: null, version: 4 });
+        }
+        return data({});
+      }),
+    );
+    const count = (path: string, method = "GET") =>
+      calls.filter((c) => c.path === path && c.method === method).length;
+    return {
+      directory: () => count("/api/identities/directory"),
+      pending: () => count("/api/identities/pending-links"),
+      access: () => count("/api/access/org-units"),
+    };
+  }
+
+  function page(over: { canSync?: boolean } = {}) {
+    renderWithProviders(
+      <>
+        <UsersPeoplePanel
+          steps={STEPS.admin}
+          ownOid="oid-me"
+          canCreate
+          litellmConfigured
+          canSync={over.canSync ?? false}
+          authMethod="entra"
+          stepUp={stepUp}
+        />
+        <PendingLinksList
+          canRemove
+          steps={STEPS.admin}
+          sso={false}
+          authMethod="entra"
+          stepUp={stepUp}
+        />
+      </>,
+    );
+  }
+  const ready = async () => {
+    await screen.findByText("Ada Lovelace");
+    await screen.findByText("p01@example.com");
+  };
+  const reread = async (
+    reads: ReturnType<typeof stubWrites>,
+    before: { directory: number; pending: number; access: number },
+    withAccess: boolean,
+  ) => {
+    await waitFor(() => {
+      expect(reads.directory()).toBeGreaterThan(before.directory);
+      expect(reads.pending()).toBeGreaterThan(before.pending);
+      if (withAccess) expect(reads.access()).toBeGreaterThan(before.access);
+    });
+  };
+  const snapshot = (reads: ReturnType<typeof stubWrites>) => ({
+    directory: reads.directory(),
+    pending: reads.pending(),
+    access: reads.access(),
+  });
+
+  it("Add user (a password user with a team) re-reads People, Not signed in yet and the team lists", async () => {
+    const reads = stubWrites();
+    page();
+    await ready();
+    const u = userEvent.setup({ pointerEventsCheck: 0 });
+    const region = screen.getByRole("region", { name: "People" });
+    await u.click(within(region).getByRole("button", { name: "Add user" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add user" });
+    await u.type(
+      within(dialog).getByLabelText("Work email"),
+      "dee@example.com",
+    );
+    await u.type(within(dialog).getByLabelText("Display name"), "Dee Dee");
+    await u.selectOptions(
+      await within(dialog).findByLabelText("Team (optional)"),
+      "team-a",
+    );
+    const before = snapshot(reads);
+    await u.click(within(dialog).getByRole("button", { name: "Add user" }));
+    await reread(reads, before, true);
+  });
+
+  it("Invite from a Not signed in yet row re-reads People, Not signed in yet and the team lists", async () => {
+    const reads = stubWrites();
+    page();
+    await ready();
+    const u = userEvent.setup({ pointerEventsCheck: 0 });
+    await u.click(
+      screen.getByRole("button", { name: "Invite p01@example.com" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const select = await within(dialog).findByRole("combobox", {
+      name: "Team",
+    });
+    await within(select).findByRole("option", { name: "Team A" });
+    await u.selectOptions(select, "Team A");
+    await u.click(within(dialog).getByRole("button", { name: "Continue" }));
+    const before = snapshot(reads);
+    await u.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Confirm",
+      }),
+    );
+    await reread(reads, before, true);
+  });
+
+  it("Remove on a Not signed in yet row re-reads People and Not signed in yet", async () => {
+    const reads = stubWrites();
+    page();
+    await ready();
+    const before = snapshot(reads);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Remove p01@example.com" }));
+    await reread(reads, before, false);
+  });
+
+  it("the sync's Apply re-reads People and Not signed in yet", async () => {
+    const reads = stubWrites();
+    page({ canSync: true });
+    await ready();
+    const u = userEvent.setup({ pointerEventsCheck: 0 });
+    await u.click(screen.getByRole("button", { name: "Sync from LiteLLM" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Sync from LiteLLM",
+    });
+    const apply = await within(dialog).findByRole("button", { name: "Apply" });
+    const before = snapshot(reads);
+    await u.click(apply);
+    await within(dialog).findByRole("group", { name: "Result" });
+    await reread(reads, before, false);
+  });
+
+  it("a LiteLLM link change (Remove link) re-reads People and Not signed in yet", async () => {
+    const reads = stubWrites();
+    page();
+    await ready();
+    const u = userEvent.setup({ pointerEventsCheck: 0 });
+    const ada = screen.getByText("Ada Lovelace").closest("tr") as HTMLElement;
+    await u.click(within(ada).getByRole("button", { name: /unlink/i }));
+    const confirm = await screen.findByRole("alertdialog");
+    const before = snapshot(reads);
+    await u.click(within(confirm).getByRole("button", { name: "Remove link" }));
+    await reread(reads, before, false);
   });
 });

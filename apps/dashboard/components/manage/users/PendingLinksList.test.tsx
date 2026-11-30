@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -361,5 +362,166 @@ describe("PendingLinksList placement actions per sign-in mode (INV2, T-SM5)", ()
         body: { emailOrUpn: "p01@example.com" },
       }),
     );
+  });
+});
+
+// Unit UP2, T-UP14 (Access Control - LiteLLM user sync, Not signed in yet:
+// search and state; Design System - Users, round 4). The route's own bounds
+// of `q` (2-100, 400 otherwise) are tested in its route test.
+//
+// Contract: the list reads through useInfiniteQuery with the key
+// ["manage","users","pending-links", q]; one SearchInput (500 ms, minimum 2
+// characters) sends `q`; an empty answer for a search says "No one matches.";
+// a row with `hasPasswordUser: true` shows "User added - setup pending" (with
+// an em dash) and no Add user button.
+describe("PendingLinksList search and state (T-UP14)", () => {
+  const ADMIN = { password: true, team: true, link: true };
+  const withPassword = { ...item(2), hasPasswordUser: true };
+
+  function stubSearch(all: unknown[]) {
+    const urls: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        urls.push(url);
+        const q = url.searchParams.get("q");
+        const items = q
+          ? all.filter((row) => JSON.stringify(row).includes(q))
+          : all;
+        return Promise.resolve(apiResponse({ data: { items } }));
+      }),
+    );
+    return urls;
+  }
+
+  const fakeTimers = () =>
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+    });
+  const typer = () =>
+    userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      delay: null,
+    });
+  const settle = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+  const qs = (urls: URL[]) =>
+    urls.flatMap((u) => u.searchParams.get("q") ?? []);
+
+  it("one search box; typing 'p01' sends one request with q after the debounce, and narrows the list", async () => {
+    fakeTimers();
+    try {
+      const urls = stubSearch([item(1), item(2)]);
+      renderWithProviders(<PendingLinksList canRemove />);
+      const panel = await region();
+      await within(panel).findByText("p02@example.com");
+      expect(within(panel).getAllByRole("searchbox")).toHaveLength(1);
+      await typer().type(within(panel).getByRole("searchbox"), "p01");
+      expect(qs(urls)).toEqual([]);
+      await settle();
+      await vi.waitFor(() => expect(qs(urls)).toEqual(["p01"]));
+      await vi.waitFor(() =>
+        expect(within(panel).queryByText("p02@example.com")).toBeNull(),
+      );
+      expect(within(panel).getByText("p01@example.com")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("one character sends no q (minimum 2)", async () => {
+    fakeTimers();
+    try {
+      const urls = stubSearch([item(1)]);
+      renderWithProviders(<PendingLinksList canRemove />);
+      const panel = await region();
+      await within(panel).findByText("p01@example.com");
+      await typer().type(within(panel).getByRole("searchbox"), "p");
+      await settle();
+      expect(qs(urls)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a search with no match says 'No one matches.', not the no-search empty text", async () => {
+    fakeTimers();
+    try {
+      stubSearch([item(1)]);
+      renderWithProviders(<PendingLinksList canRemove />);
+      const panel = await region();
+      await within(panel).findByText("p01@example.com");
+      expect(within(panel).queryByText("No one matches.")).toBeNull();
+      await typer().type(within(panel).getByRole("searchbox"), "zz");
+      await settle();
+      expect(await within(panel).findByText("No one matches.")).toBeVisible();
+      expect(within(panel).queryByText(/nobody is waiting/i)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads through TanStack Query under the key ['manage','users','pending-links', q]", async () => {
+    fakeTimers();
+    try {
+      stubSearch([item(1)]);
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <QueryClientProvider client={client}>
+          <PendingLinksList canRemove />
+        </QueryClientProvider>,
+      );
+      const panel = await region();
+      await within(panel).findByText("p01@example.com");
+      const key = ["manage", "users", "pending-links"];
+      expect(client.getQueryCache().findAll({ queryKey: key })).toHaveLength(1);
+      await typer().type(within(panel).getByRole("searchbox"), "p01");
+      await settle();
+      await vi.waitFor(() =>
+        expect(
+          client.getQueryCache().find({ queryKey: [...key, "p01"] }),
+        ).toBeDefined(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a row whose email has a password user shows 'User added - setup pending' and no Add user; another row keeps Add user (password mode)", async () => {
+    stubSearch([item(1), withPassword]);
+    renderWithProviders(
+      <PendingLinksList
+        canRemove
+        steps={ADMIN}
+        sso={false}
+        authMethod="entra"
+        stepUp={stepUp}
+      />,
+    );
+    const panel = await region();
+    const added = (await within(panel).findByText("p02@example.com")).closest(
+      "li",
+    ) as HTMLElement;
+    expect(
+      within(added).getByText("User added \u2014 setup pending"),
+    ).toBeVisible();
+    expect(
+      within(added).queryByRole("button", { name: /add user/i }),
+    ).toBeNull();
+    const other = within(panel).getByText("p01@example.com").closest("li");
+    expect(
+      within(other as HTMLElement).getByRole("button", {
+        name: "Add user p01@example.com",
+      }),
+    ).toBeVisible();
+    expect(
+      within(other as HTMLElement).queryByText(/setup pending/i),
+    ).toBeNull();
   });
 });

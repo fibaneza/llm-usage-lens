@@ -245,6 +245,30 @@ describe("listAccessReviewRows", () => {
       expect((await rowFor(OID_B)).flags).toEqual([]);
     });
 
+    // T-UP10, Access Control - Password users, "Identity at creation": a record
+    // written at creation has no last sign-in. The review row says null; the
+    // person is not flagged stale (never seen, not stale; agent decision).
+    it("an identity with no lastSignInAt is listed with lastSignInAt null and is not stale (T-UP10)", async () => {
+      await putRaw({
+        PK: `IDENT#${OID_A}`,
+        SK: "META",
+        gsi1pk: "IDENTS",
+        gsi1sk: `IDENT#${OID_A}`,
+        oid: OID_A,
+        tid: "local",
+        email: "fresh@example.com",
+        createdAt: daysAgo(200),
+        lastSeenRoles: [],
+        authMethod: "password",
+        version: 1,
+      });
+      expect(await rowFor(OID_A)).toMatchObject({
+        oid: OID_A,
+        lastSignInAt: null,
+        flags: [],
+      });
+    });
+
     it("entra-role-removed-with-grant: an in-app grant of a role the Entra claim no longer carries", async () => {
       await seedIdentity({
         oid: OID_A,

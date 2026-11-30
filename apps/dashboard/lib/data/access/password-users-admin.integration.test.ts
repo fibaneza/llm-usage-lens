@@ -21,6 +21,7 @@ import {
   dumpTable,
   ok,
 } from "@/test/support/access-test-support";
+import { listIdentitiesBounded } from "./identities";
 import {
   completePasswordSetupWrite,
   getPasswordCredential,
@@ -28,6 +29,7 @@ import {
 } from "./password-credentials-store";
 import {
   createPasswordUser,
+  deletePasswordUser,
   disablePasswordUser,
   getPasswordUser,
   listPasswordUsers,
@@ -302,5 +304,57 @@ describe("resetPasswordUserTotp", () => {
       TOTP_CIPHER,
     );
     expect((await auditRecords()).length).toBe(audit0);
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Password users" -
+// Identity at creation (unit UP2); T-UP10: the directory lists the person at
+// once, and the delete takes the person out of it again.
+describe("the directory after a password user is created (T-UP10)", () => {
+  it("lists the new person at once with the local: id, the email, the name and the password method, and no last sign-in", async () => {
+    const { user } = ok(
+      await createPasswordUser(
+        { email: "Ada@Example.com", displayName: "Ada" },
+        next(),
+      ),
+    );
+    const { items } = await listIdentitiesBounded();
+    const row = items.find((i) => i.oid === user.oid);
+    expect(row).toMatchObject({
+      oid: user.oid,
+      email: "ada@example.com",
+      displayName: "Ada",
+      authMethod: "password",
+      createdAt: NOW.toISOString(),
+    });
+    expect(row?.lastSignInAt).toBeUndefined();
+  });
+
+  it("the listing carries no role, hash, token or reservation of the new person (nothing granted)", async () => {
+    ok(
+      await createPasswordUser(
+        { email: "ada@example.com", displayName: "Ada" },
+        next(),
+      ),
+    );
+    const { items } = await listIdentitiesBounded();
+    expect(items).toHaveLength(1);
+    expect(JSON.stringify(items)).not.toMatch(FORBIDDEN_WORDS);
+    expect(JSON.stringify(items)).not.toMatch(/internal-/);
+  });
+
+  it("the delete takes the person out of the directory again", async () => {
+    const { user } = ok(
+      await createPasswordUser(
+        { email: "ada@example.com", displayName: "Ada" },
+        next(),
+      ),
+    );
+    expect(
+      (await listIdentitiesBounded()).items.some((i) => i.oid === user.oid),
+    ).toBe(true);
+    ok(await deletePasswordUser("ada@example.com", next()));
+    const { items } = await listIdentitiesBounded();
+    expect(items.some((i) => i.oid === user.oid)).toBe(false);
   });
 });

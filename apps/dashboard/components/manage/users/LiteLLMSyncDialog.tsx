@@ -6,6 +6,7 @@ import {
   LiteLLMSyncResultSchema,
   type LiteLLMSyncUserRow,
 } from "@llm-usage-lens/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import {
@@ -17,6 +18,8 @@ import {
 } from "react";
 import { z } from "zod";
 
+import { FieldHelp } from "@/components/display/FieldHelp";
+import { Pagination } from "@/components/table/Pagination";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,7 +31,8 @@ import {
 } from "@/components/ui/dialog";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 
-// Source: Design System - "Sync from LiteLLM" (unit SYNC1); Access Control -
+// Source: Design System - "Sync from LiteLLM" (unit SYNC1; Users, round 4:
+// each group pages 25 at a time with Pagination, superseding Show more); Access Control -
 // "LiteLLM user sync" (Preview and apply; Teams). The dialog only reads on
 // open (GET /api/identities/litellm-sync) and applies the previewed plan hash
 // with Apply or Continue; the sync never writes to LiteLLM, so the deletion is
@@ -87,7 +91,12 @@ const NOTICE_RUNNING =
 const NOTICE_TRUNCATED =
   "The plan is truncated: it is larger than one run may apply, so it cannot be applied.";
 
-type Row = { key: string; text: string; detail?: string };
+type Row = {
+  key: string;
+  text: string;
+  detail?: string;
+  help?: ReactNode;
+};
 
 function OutcomeGroup({
   label,
@@ -98,35 +107,34 @@ function OutcomeGroup({
   rows: Row[];
   footer?: ReactNode;
 }) {
-  const [shown, setShown] = useState(PAGE);
+  const [pageIndex, setPageIndex] = useState(0);
   if (rows.length === 0) return null;
+  const pageCount = Math.ceil(rows.length / PAGE);
+  const current = Math.min(pageIndex, pageCount - 1);
   return (
     <section role="group" aria-label={label} className="flex flex-col gap-1">
       <h3 className="text-sm font-semibold">
         {label} <span className="text-muted-foreground">({rows.length})</span>
       </h3>
       <ul className="text-cell flex flex-col gap-0.5">
-        {rows.slice(0, shown).map((row) => (
+        {rows.slice(current * PAGE, (current + 1) * PAGE).map((row) => (
           <li key={row.key} className="flex flex-wrap gap-x-2">
             <span className="min-w-0 break-all">{row.text}</span>
             {row.detail ? (
               <span className="text-muted-foreground">{row.detail}</span>
             ) : null}
+            {row.help}
           </li>
         ))}
       </ul>
       {footer}
-      {rows.length > shown ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => setShown((n) => n + PAGE)}
-        >
-          Show more
-        </Button>
-      ) : null}
+      <Pagination
+        pageIndex={current}
+        pageCount={pageCount}
+        rowCount={rows.length}
+        pageSize={PAGE}
+        onPageChange={setPageIndex}
+      />
     </section>
   );
 }
@@ -135,15 +143,18 @@ function usersWhere(
   users: readonly LiteLLMSyncUserRow[],
   outcome: LiteLLMSyncUserRow["outcome"],
   detail: (row: LiteLLMSyncUserRow) => string | undefined,
+  help?: (row: LiteLLMSyncUserRow) => ReactNode,
 ): Row[] {
   return users
     .filter((u) => u.outcome === outcome)
     .map((u) => {
       const d = detail(u);
+      const h = help?.(u);
       return {
         key: u.litellmUserId,
         text: u.email,
         ...(d ? { detail: d } : {}),
+        ...(h ? { help: h } : {}),
       };
     });
 }
@@ -216,8 +227,18 @@ function PreviewBody({
       />
       <OutcomeGroup
         label="Skipped"
-        rows={usersWhere(plan.users, "skip", (u) =>
-          u.outcome === "skip" ? words(REASON_WORDS, u.reason) : undefined,
+        rows={usersWhere(
+          plan.users,
+          "skip",
+          (u) =>
+            u.outcome === "skip" ? words(REASON_WORDS, u.reason) : undefined,
+          (u) =>
+            u.outcome === "skip" && u.reason === "privileged" ? (
+              <FieldHelp field="LiteLLM admin user">
+                LiteLLM admin users and the service user are never linked: a
+                link would show their spend and keys to the linked person.
+              </FieldHelp>
+            ) : undefined,
         )}
       />
       <OutcomeGroup
@@ -291,7 +312,13 @@ function ResultBody({
   );
 }
 
+const USERS_KEYS = {
+  directory: ["manage", "users", "directory"],
+  pending: ["manage", "users", "pending-links"],
+} as const;
+
 export function LiteLLMSyncDialog({ onClose }: { onClose: () => void }) {
+  const queryClient = useQueryClient();
   const [plan, setPlan] = useState<z.infer<typeof PlanSchema> | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
@@ -356,6 +383,8 @@ export function LiteLLMSyncDialog({ onClose }: { onClose: () => void }) {
       try {
         const body = LiteLLMSyncBodySchema.parse({ planHash });
         setResult(await mutateApi(PATH, "POST", body, ResultSchema));
+        void queryClient.invalidateQueries({ queryKey: USERS_KEYS.directory });
+        void queryClient.invalidateQueries({ queryKey: USERS_KEYS.pending });
       } catch (cause) {
         if (cause instanceof ApiRequestError && cause.status === 409) {
           if (cause.code === "PLAN_CHANGED") {
@@ -376,7 +405,7 @@ export function LiteLLMSyncDialog({ onClose }: { onClose: () => void }) {
         setBusy(false);
       }
     },
-    [load],
+    [load, queryClient],
   );
 
   const onContinue = useCallback(async () => {
