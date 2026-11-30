@@ -777,7 +777,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   ~~A global reader who also holds an admin scope gets Team usage for those teams as well.~~ *Superseded 2026-11-17 (MI-D7, coordinator decision under the user's delegation): a global reader gets Team usage for every team, with or without a scope.*
 - **New team (D5, D6; unit M2).** On Management → Team, a **New team** button (admin, org-admin; absent for everyone else) opens a dialog: name (1–80 characters, trimmed) and department (a picker of the registry departments, `GET /api/access/org-units`). ~~On success the new team is selected in the team picker.~~ *Superseded 2026-11-23 (unit TM1): New team is on the list page and on success opens the new team's page.* A created team has no AWS account: Usage pages show "No AWS account", never `$0`; its LiteLLM spend is the linked LiteLLM team's, else the member sum. ~~Create only; rename and delete are in `docs/future-improvements.md`.~~ *Superseded 2026-11-25 (unit TP1, Q-R3-2, user): `internal-admin` and `internal-org-admin` rename and move a created team (Edit team, *Team page, round 3*); delete stays in `docs/future-improvements.md`.*
 - **Users (D15, agent decision, 2026-11-17; unit M3).** Management → Users holds the **people list** (name, email, sign-in method, team, LiteLLM link state; `GET /api/identities/directory`, Access Control — *API routes*) ~~and the existing user search~~ (superseded 2026-11-24, unit US1: *The users table* below), plus one **Add user** action that composes existing writes as steps: (1) pre-SSO only, create a password user (`POST /api/password-users`, `internal-admin`, recent authentication, setup link shown once); (2) optionally, a team: a pending member by email through the Members route (`POST /api/teams/[id]/members`); (3) optionally, a LiteLLM user link (D16). A step is shown only to a caller who may do it, so an org-admin sees steps 2 and 3, and under Entra step 1 is absent (a person is never created in the app; they appear at first sign-in). No new user store and no new permission. Reason: every step already exists; composing them gives one entry point without widening any write. (agent decision, 2026-11-18, unit M3: the Add user dialog runs steps 1 and 2 in order in one submit and treats step 3 as the row's LiteLLM link action, because a freshly created password user has no identity to link until first sign-in; the step flags come from `addUserStepsFor` on the server from the effective roles; *Create and link* on this page follows the edition, shown unless `APP_ENV` is `prod`, and the route's toggle gate still answers.)
-- **The users table (unit US1, 2026-11-24; user items 8, 9, 10, 2026-11-18; D-US1, D-US2, D-US3, D-US4, D-US5, D-US5a, D-US2a, D-US3a).** Management → Users opens on the **People** table. The page's separate *Search LiteLLM users* section is removed (the D15 line above marks its user search superseded, 2026-11-24, US1, D-US1); the same lookup stays on Management → LiteLLM → *LiteLLM users*, for the same three roles. The People panel carries its own search box in its header (the *LiteLLM users* tab is the pattern): debounced, at least 2 characters, at most 10 matches by name, email or UPN through `GET /api/identities/directory?q=` (Access Control — *API routes*); while a search is active the table shows the matches, without paging. Columns: name, email, sign-in method, team, **Created** (the record's `createdAt` as a UTC date) and **Last sign-in** (`lastSignInAt`, UTC date), and the LiteLLM link state; an empty value is "—" everywhere on the page (Created on a record written before US2 included). Name, email, Created, Last sign-in and team are sortable: the sort runs on the server (`sort`, `dir`), lives in the URL (nuqs `sort`, `dir`; default name ascending) and a sort change returns to the first page. Each sortable header is the shared `SortableHeader` (`components/tables/`; D-US4, reused by SRT1): a button inside the `th`, which carries `aria-sort` (`ascending`, `descending`, or `none`), with a Lucide arrow that is not the only signal. Each row's name links to `/dashboard/manage/users/[oid]` (the user page; D-US5). Over 2,000 people the panel says the list is truncated. The row actions (Add user, Link, Unlink, Reset spend) are unchanged for each role, and the Add user steps keep following the sign-in mode (`addUserStepsFor`; D-US5a, unchanged by US1). Reason: the user asked for the table first, a created date and server sorting; a server sort over a bounded list keeps paging correct.
+- **The users table (unit US1, 2026-11-24; user items 8, 9, 10, 2026-11-18; D-US1, D-US2, D-US3, D-US4, D-US5, D-US5a, D-US2a, D-US3a).** Management → Users opens on the **People** table. The page's separate *Search LiteLLM users* section is removed (the D15 line above marks its user search superseded, 2026-11-24, US1, D-US1); the same lookup stays on Management → LiteLLM → *LiteLLM users*, for the same three roles. The People panel carries its own search box in its header (the *LiteLLM users* tab is the pattern): debounced, at least 2 characters, at most 10 matches by name, email or UPN through `GET /api/identities/directory?q=` (Access Control — *API routes*); while a search is active the table shows the matches, without paging. Columns: name, email, sign-in method, team, **Created** (the record's `createdAt` as a UTC date) and **Last sign-in** (`lastSignInAt`, UTC date) *(superseded 2026-12-01, Rule 20.15 / unit P5T: rendered in Australia/Sydney with the zone label)*, and the LiteLLM link state; an empty value is "—" everywhere on the page (Created on a record written before US2 included). Name, email, Created, Last sign-in and team are sortable: the sort runs on the server (`sort`, `dir`), lives in the URL (nuqs `sort`, `dir`; default name ascending) and a sort change returns to the first page. Each sortable header is the shared `SortableHeader` (`components/tables/`; D-US4, reused by SRT1): a button inside the `th`, which carries `aria-sort` (`ascending`, `descending`, or `none`), with a Lucide arrow that is not the only signal. Each row's name links to `/dashboard/manage/users/[oid]` (the user page; D-US5). Over 2,000 people the panel says the list is truncated. The row actions (Add user, Link, Unlink, Reset spend) are unchanged for each role, and the Add user steps keep following the sign-in mode (`addUserStepsFor`; D-US5a, unchanged by US1). Reason: the user asked for the table first, a created date and server sorting; a server sort over a bounded list keeps paging correct.
 - **Sorting in the other tables (unit SRT1, 2026-11-24; user item 10, 2026-11-18; D-SR1, D-SR2).** A table a person scans by column sorts with the one `SortableHeader` (`components/tables/`, `sortKeys` per table; no second header component). Tables paged by the server sort in the API: Management → LiteLLM → *LiteLLM users* (email and spend; spend is not offered when per-user cost is hidden or capped, LD23; with no sort the page keeps LiteLLM's own order) and the audit log, app and gateway sources (time, both directions, newest first on the gateway source and oldest first on the app source by default, as today; superseded 2026-11-27 by *Audit, round 4*, unit AD1 / D-R4-12: newest first on both sources). Fully loaded tables sort in the browser: the team list, the LiteLLM teams tab and the AWS accounts registry; the order is stable (ties keep the server's order) and survives a refetch, and a lead's team list offers no sort on a column a lead does not see. The sort lives in the URL (nuqs `sort`, `dir`) like the users table. No new read and no new permission (D-SR2). Reason: a person scans these tables by column; a server sort keeps paged lists correct, and a browser sort of a fully loaded list needs no new read.
 - **The user page (unit US2, user item 16, 2026-11-18; D-US6–D-US11).** `/dashboard/manage/users/[oid]` shows one person; each row of the people list links to it (US1). It is open to `internal-admin`, `internal-org-admin` and `internal-auditor`; anyone else, and an unknown `oid`, gets the missing-page `404`.
   - **What it shows (D-US6).** Name, email, UPN, how they sign in, created and last sign-in; linked accounts (usage identities and aliases, and the LiteLLM user link); team and role (member or lead). The data comes from one read, `GET /api/identities/[oid]` (Access Control — *API routes*).
@@ -1336,7 +1336,7 @@ Legends are a custom swatch + foreground-text legend (series colour never used a
 
 | Component | Source | Purpose |
 |-----------|--------|---------|
-| `SyncStatusBadge` | Custom (shadcn Badge) | Top-bar sync indicator on `GET /api/sync-status` (live from Phase 4.1). Shows Success / Partial / Error from `SyncStatus.status` (the tone colours the icon only; text stays a text token for 4.5:1), "No sync yet" when the item is missing (Rule 20.9), and neutral "Loading" / "Unavailable" while the request is pending or has failed — never an alert. `aria-label` and `title` carry the status and the last run time in UTC. ARIA `role="status"` (polite live region) |
+| `SyncStatusBadge` | Custom (shadcn Badge) | Top-bar sync indicator on `GET /api/sync-status` (live from Phase 4.1). Shows Success / Partial / Error from `SyncStatus.status` (the tone colours the icon only; text stays a text token for 4.5:1), "No sync yet" when the item is missing (Rule 20.9), and neutral "Loading" / "Unavailable" while the request is pending or has failed — never an alert. `aria-label` and `title` carry the status and the last run time in Sydney time with the zone label (*Time display*). ARIA `role="status"` (polite live region) |
 | `RefreshButton` | Custom (shadcn Button, Lucide `RefreshCw`) | Top-bar icon-only ghost button beside `SyncCountdown`, `aria-label="Refresh data"` with a tooltip; ~~shown wherever the sync status is shown~~ *(superseded 2026-11-25, D-R3-2, user: "in all Usage and Management pages")*: shown to every signed-in caller on every dashboard page. For a caller who does not see the sync status it invalidates the queries and refreshes the page, and sends no sync-status request. Tooltip: "Reload the data on this page. The next sync from AWS runs on schedule." One click invalidates every query and reloads (*Caching Strategy* — Refresh). The icon spins while any query is fetching and ~~the button is disabled for that time, which is also the click throttle~~ *(superseded 2026-11-25, U-W1)* the button is `aria-disabled` with `aria-busy` for that time, ignores clicks and keeps focus, and a visually hidden status says "Refreshing…" then "Updated" (*Caching Strategy* — Refresh); no spin under `prefers-reduced-motion`. 32px control on desktop, 44px touch target below `md`; never the view's filled primary button (Phase 5 PERF-R, user direction 2026-11-17) |
 | `SyncCountdown` | Custom | "Next sync in 42 min" countdown in top bar to `SyncStatus.nextScheduledAt` (required when the item exists — `SyncStatusSchema`, Rule 20.9); an overdue time reads "0 min", never negative; sync status refetches every 5 minutes (*Caching Strategy*). Neutral "Next sync: pending" while loading, when no sync has run, or when the request fails. ARIA `role="timer"` (implicit `aria-live="off"`), so ticks are not announced — never a `status` live region (decided 2026-10-29) |
 | `CostEstimateIndicator` | Custom (shadcn Badge) | Subtle outline "Estimated" badge beside a cost whose row has `costEstimated: true` — per-user and per-service proportional estimates (Rule 20.3); built in Phase 4.2. It does not mark `costFinalized: false` |
@@ -1355,6 +1355,74 @@ Legends are a custom swatch + foreground-text legend (series colour never used a
 | `ModelBadge` | Custom | Model name with its assigned color dot |
 | `AccountIdBadge` | Custom | Formatted AWS account ID with copy button (123-456-789-012) |
 | `UserAvatar` | Custom | Initials avatar, neutral fill, 20px in tables (agent decision, 2026-11-16: per-user colour carried no information and dominated rows; plan D-15) |
+
+### Time display (unit P5T, 2026-12-01)
+
+- One module formats instants: `apps/dashboard/lib/sydney-time.ts`,
+  client-safe, moved from `components/litellm/sydney-time.ts` (agent
+  decision, 2026-12-01: one formatter, so two pages never disagree).
+  It always passes `timeZone: "Australia/Sydney"` and shows the short
+  zone name, so the text is the same on the server and in the browser
+  and under any process time zone (T-P5T1, T-P5T3).
+- Surfaces: `SyncStatusBadge` and the last-run text
+  (`lib/format-last-run.ts`), the audit lists, notifications, the
+  Settings → Access sections, the Users panels (last sign-in, invited
+  at), the team member panels, and the LiteLLM views, whose text does
+  not change (T-P5T4).
+- A relative time ("5 minutes ago") keeps the Sydney time in its
+  `title`. `SyncCountdown` is a duration and is not changed.
+- A UTC calendar day is never passed to the formatter: rollup days,
+  chart axes and the date range keep their day and their "UTC" label
+  (Rule 20.1, 20.15; T-P5T2).
+- The zone is not configurable in v1 (agent decision, 2026-12-01: LD20
+  names one zone; a `display.timeZone` key is a later amendment).
+- No other file formats an instant: a structure test fails on
+  `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or
+  `Intl.DateTimeFormat` outside the formatter and the UTC-day helpers
+  it lists by path (T-P5T5).
+
+### Accessible names on the shell (unit P5L, 2026-12-01)
+
+WCAG 2.5.3 Label in Name: when a control shows text, its accessible
+name **begins with that text** and then states the purpose (T-P5L1,
+T-P5L2). The controls, as axe 4.14 reports them on the nav pages:
+
+| Control | Visible text | Accessible name |
+|---|---|---|
+| Sidebar brand link | `LLM Usage Lens` | `LLM Usage Lens — go to overview` |
+| User menu | the initials | `<initials> — open user menu` |
+| Date presets | `7D`, `30D`, `90D` | `7D — last 7 days`, `30D — last 30 days`, `90D — last 90 days` |
+| Search | `Search` and, where shown, the shortcut | begins with exactly the visible text |
+
+A control axe 4.14 reports that is not in this table gets the same rule
+and a row here (agent decision, 2026-12-01: the task's fix, applied
+uniformly). `@axe-core/playwright` is `~4.14`; the suite stays clean of
+serious and critical violations on every nav page, now including
+`label-content-name-mismatch` (T-P5L3). An icon-only control keeps its
+`aria-label` as before (Rule 60.30).
+
+### Section states (units P5S1, P5S2; 2026-12-01)
+
+A **section** is each titled region of a page (a `Panel`, or a table,
+chart or form with its own heading). Every section has:
+
+1. **A boundary** — `Panel` or `SectionBoundary`. A failing read shows
+   "Couldn't load <title>." with Retry inside that section only; the
+   other sections render (T-P5S1). Retry runs the read again and a new
+   date range clears the error (T-P5S2).
+2. **A skeleton** shaped like its content while it loads.
+3. **An empty state**, where it lists or charts rows: `EmptyState` with
+   one sentence that says what is empty and for which range or scope,
+   and the next step when there is one. It is not the error state, not
+   a blank panel and not a skeleton that never ends (T-P5S3). "Never
+   synced" is a neutral message (Rule 20.9; T-P5S4).
+
+For a caller with a scope, the empty state is the text of a truly
+empty list: it never says or implies that rows exist outside the scope
+(Access Control — *Enforcement*; T-P5S5). A form section with no list
+has no empty state. (Agent decisions, 2026-12-01: the definition, so
+"every section" can be counted; one failure case per page and one empty
+case per section class, Rule 60.24a.)
 
 ## UX Standards (from UI UX Pro Max)
 

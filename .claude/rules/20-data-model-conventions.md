@@ -50,3 +50,12 @@ Source: `docs/specs/2026-05-15-data-model.md`.
     `packages/shared` (Access Control spec — *Canonical usage identity*).
     The dashboard canonicalises on read until Phase 6; non-email session
     names stay raw with `kind: "non-person"`.
+15. **Day buckets are UTC; instants are shown in Sydney time.** A stored
+    timestamp is ISO 8601 UTC. On every page an **instant** (a last run,
+    an audit record, a notification, a sign-in) is rendered in
+    `Australia/Sydney` with its zone label (AEDT or AEST), through the
+    one formatter `apps/dashboard/lib/sydney-time.ts`. A **UTC calendar
+    day** (a rollup day, a chart axis, a date range) is never shifted
+    and keeps its "UTC" label (item 1). API answers and exports stay
+    ISO 8601 UTC (LiteLLM spec — LD20, user, 2026-11-15; Design System —
+    *Time display*).

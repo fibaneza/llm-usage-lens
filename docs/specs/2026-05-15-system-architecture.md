@@ -349,7 +349,7 @@ Not used: **Amazon Security Lake** — a security-operations data lake in OCSF f
 
 **Dashboard hosting (decided 2026-11-09):** AWS ECS Fargate behind an imported or internal ALB, defined in a CDK app (`infra/`: FoundationStack, DashboardServiceStack; CollectorStack in Phase 6) — see the [Platform spec](2026-11-10-platform.md). The `bedrock-usage` table moves to the CDK FoundationStack when RP lands; the SAM stack below then stops defining it, and moving the collector itself to CDK is a Phase 6 amendment.
 
-Two IaC artifacts, both deployed through the CloudFormation control plane to different accounts:
+Two IaC artifacts, both deployed through the CloudFormation control plane to different accounts: *(Superseded 2026-12-01 for the collector: implementation-phases — Round 5 moves it to a CDK CollectorStack, synth only; unit CL5 rewrites this section.)*
 
 | Stack | Tool | Account | Resources |
 |-------|------|---------|-----------|
@@ -433,7 +433,7 @@ These are not Bedrock usage types, so the classifier never sees them.
 
 ### CloudTrail Lake — sample query (illustrative)
 
-Event data store holds org-wide management events. Filter Bedrock invocations for yesterday + today (UTC), then aggregate in SQL or post-process `GetQueryResults` rows:
+Event data store holds org-wide management events. *Unverified (2026-12-01): the simulator spec states that Bedrock invocations are data events, which the trail must opt in to. Ground-truth check G1 settles it; until then both are possible.* Filter Bedrock invocations for yesterday + today (UTC), then aggregate in SQL or post-process `GetQueryResults` rows:
 
 ```sql
 SELECT
@@ -495,6 +495,10 @@ effect, and an estimate uses the price in effect when the tokens were used.
   `input`, and when the model has them `output`, `cacheWrite` and
   `cacheRead`; `section: "geo-and-in-region"`, `region: "ap-southeast-2"`,
   `source` (URL), `recordedAt` (date read) and an optional `note`.
+  *Round 5: unit CL2 ships the schema, the lookup and their tests with **no
+  production entry** (agent decision, 2026-12-01: an agent never invents a
+  price). Until a person adds entries from the pricing page, every
+  token-priced model is `priceMissing`.*
 - **Append-only history.** A merged entry is never edited or deleted. A price
   change is a **new entry** with a later `effectiveFrom`, so every past
   estimate can be reproduced. Validation fails on duplicate
@@ -553,7 +557,13 @@ CloudTrail user/service token sums may not equal CloudWatch model totals (sampli
 
 ### Proposed collector amendments (audit A2)
 
-> **Proposals, 2026-10-23; not yet adopted.** Each needs a decision before Phase 6 starts. Adopting one means updating the sections it names and the Phase 6 task list.
+> **Decided 2026-12-01 (agent decisions, Round 5).** 2 (Converse events),
+> 3 (`_unattributed`) and 4 (the `SERVICE` list from a real account) are
+> **adopted**: each closes a hole the proposal describes, and G1 and G5
+> confirm the names. 1 is **adopted for inference-profile ARNs**, behind
+> the `ModelResolver` port and cached per run; a provisioned-model ARN
+> stays `other` with the ARN kept until a captured example exists
+> (T-CL24). The two read actions join the collector role with unit CL5.
 
 1. **Resolve ARN-form model IDs before normalization.** CloudTrail and CloudWatch can report an application inference profile ARN (the v1 `byService` mechanism) or a provisioned-model ARN instead of a foundation-model ID. Today these normalize to `other`. Proposed: the collector resolves profile ARNs with `bedrock:GetInferenceProfile` and provisioned-model ARNs with `bedrock:GetProvisionedModelThroughput` to the underlying foundation model, then calls `normalizeModelId`. Results are cached per run, and the two read actions are added to `BedrockCollectorLambdaRole`. An unresolvable ARN stays `other` with the ARN in `rawModelIds` (Data Model spec — *Model ID Normalization*). Cross-account resolution needs the same validation as *Inference profile tag resolution* step 2.
 2. **Widen the CloudTrail event filter to the Converse API.** Step 3 and the sample query match only `InvokeModel`/`InvokeModelWithResponseStream`. Calls made through `Converse`/`ConverseStream` would then be missing from `byUser`/`byService`. Proposed: `eventName IN ('InvokeModel', 'InvokeModelWithResponseStream', 'Converse', 'ConverseStream')`; confirm the event names on real events in Phase 6. **Batch inference** jobs have no per-call CloudTrail invocation events, so batch tokens have no user or service attribution (Data Model spec — *Token-based charges that stay model cost*).
@@ -598,3 +608,77 @@ The Next.js app and Lambda collector share schemas and model normalization witho
 Besides schemas and model normalization, `packages/shared` may hold small pure, dependency-free utilities used by two or more of the dashboard, the collector and `scripts/` (e.g. `runBounded`, bounded-concurrency mapping — decided 2026-10-29). Nothing with I/O or AWS SDK imports.
 
 Both apps depend on `@llm-usage-lens/shared` (workspace package). Phase 1 scaffolds the workspace; Phase 3 implements schemas in `packages/shared`; Phase 6 imports the same package in the collector bundle.
+
+### Collector code layout (Round 5, 2026-12-01)
+
+`apps/collector` is the workspace package `@llm-usage-lens/collector`.
+
+| Path | Holds | Rule |
+|---|---|---|
+| `src/core/**` | The pipeline as pure functions: classify, merge, price, estimate, build rollups and the sync status | Imports no `@aws-sdk/*` (structure test, T-CL3) |
+| `src/ports.ts` | `UsageProvider`, `CostSource`, `ModelResolver`, `AccountRegistry`, `RollupSink`, `Clock`, `Logger` | The only seam between the core and AWS |
+| `src/sources/**` | Cost Explorer, CloudWatch and CloudTrail Lake adapters; the model and tag resolvers | One file per source |
+| `src/sinks/**` | The DynamoDB writer and the account-registry reader | Writes only `ACCT#*` rollups and the `SYSTEM` sync status (T-CL17) |
+| `src/config.ts`, `src/handler.ts` | Zod-validated configuration; the handler that wires the ports | A region other than `COLLECTOR_REGION` is refused (T-CL19) |
+| `scripts/capture.ts`, `scripts/run-local.ts` | The read-only capture tool; a local run into DynamoDB Local | Never deployed |
+| `test/fixtures/captured/**` | Sanitised answers captured from the simulator account | *Captured data* below |
+
+(Agent decisions, 2026-12-01: the ports follow the `UsageProvider` build
+note, so the merge is tested without AWS and the OpenTelemetry provider
+stays a later swap; a fifth Vitest project, `collector`, runs its unit
+tests in Node.)
+
+**Negative amounts.** The Cost Explorer adapter asks for usage records
+only; the core also drops a row with a negative amount and logs it,
+because the stored schema is non-negative (T-CL4).
+
+**Writes.** `BatchWriteItem`, 25 items a batch; unprocessed items are
+sent again a bounded number of times with a growing wait; every item is
+validated by `DailyRollupItemSchema` first; `expiresAt` is
+`lastUpdatedAt` plus the configured retention
+(`data.retention.dailyRollupDays`, default 365) (T-CL17).
+
+**Partial failure.** A source error for one account fails that account
+only: the others are written and the sync status is `partial` with one
+error per failed account; when every account fails it is `error`
+(T-CL15). `nextScheduledAt` is the next UTC hour (T-CL16).
+
+### Captured data (Round 5, 2026-12-01)
+
+The adapters are written against answers captured from the
+bedrock-simulator sandbox account by `scripts/capture.ts`, run by a
+person with their own SSO session. The tool issues only read calls
+(`ce:GetCostAndUsage`, `ce:GetDimensionValues`, `cloudwatch:ListMetrics`,
+`cloudwatch:GetMetricData`, `cloudtrail:LookupEvents`, and with an event
+data store `cloudtrail:StartQuery` / `GetQueryResults`,
+`logs:FilterLogEvents` on the invocation-log group,
+`bedrock:ListInferenceProfiles`, `bedrock:ListTagsForResource`,
+`sts:GetCallerIdentity`), needs an explicit profile and region, and
+writes only under its output folder (T-CL2). Before anything is
+committed it is **sanitised**: every 12-digit account id becomes a
+documented placeholder, the same id always the same placeholder; an
+email becomes `user<n>@example.com`; prompt and response bodies and any
+key material are removed (Rules 50.6, 50.9; T-CL1, T-CL27). Raw captures
+stay under `temp/`. The simulator runs in `us-east-1`, so the fixtures
+are `us-east-1` answers and say so; the collector's own region stays
+`COLLECTOR_REGION` (Rule 50.7), and the adapters take the region as an
+argument only in tests (agent decision, 2026-12-01: the answer shapes do
+not depend on the region; the Sydney strings are confirmed at the first
+live run).
+
+### Ground-truth checks (Round 5, 2026-12-01)
+
+Answered by unit CL4 from the captured data, before the adapters are
+frozen. Each answer replaces an "unverified" statement in this spec.
+
+| # | Question | Decides |
+|---|---|---|
+| G1 | Are `InvokeModel`, `InvokeModelWithResponseStream`, `Converse` and `ConverseStream` in CloudTrail, and with which `eventCategory`? | Whether the organisation trail and the event data store need Bedrock **data** events (a set-up step) |
+| G2 | Do those events carry input and output token counts? | Whether `byUser` and `byService` tokens can come from CloudTrail at all. **If not, CL4 stops after this report**: the source of attribution tokens is then a spec amendment and, for invocation logs, a user decision |
+| G3 | Which field holds the caller for an assumed-role session? | The identity passed to `canonicalUsageIdentity` |
+| G4 | Where is the inference-profile ARN in the event, and what does `modelId` hold then? | The service and model resolution |
+| G5 | Which Cost Explorer `SERVICE` values carry Bedrock usage? | The service filter, an explicit list in `packages/shared` |
+| G6 | The exact `USAGE_TYPE` strings and their units | The classification table |
+| G7 | How is "usage records only" asked for (`RECORD_TYPE`)? | The Cost Explorer request |
+| G8 | Which CloudWatch metrics and dimensions exist, and what is `ModelId` for a call through a profile? | The CloudWatch request and the model resolution |
+| G9 | The shape of a model invocation log record, metadata only | Kept for the evaluation the Phase 6 set-up list asks for |

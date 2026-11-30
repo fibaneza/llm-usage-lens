@@ -14,6 +14,9 @@ Source: `docs/specs/2026-05-15-implementation-phases.md`.
             → 6 AWS Lambda Collector
 ```
 
+(Superseded 2026-12-01 for the Phase 6 collector *code* by the Round 5
+exception below: it runs in parallel with Phase 5; its deploy stays last.)
+
 Phase 4.9b (tag coverage) is deferred and does not block Phase 5; it starts
 once its data path is specced (implementation-phases — *Phase 4.9b*).
 
@@ -49,6 +52,18 @@ data/sync in all Usage and Management pages"; implementation-phases —
 round's other units (FX1, UP1, LP1, SI1, TP1, LP2) run now at the same
 direction.
 
+Four Phase 5 tasks — Label in Name on the shell, the app-wide Sydney
+time display, `ErrorBoundary` per section and the empty states — and
+the **Phase 6 collector code** (the package, the pipeline, the source
+adapters against captured simulator data, the writer, a local run and
+the stack definition, with no deploy) run now, in parallel, before L7,
+L8, the PERF units and the rest of Phase 5, at the user's direction
+(decided 2026-12-01: "Phase 5 polish (error boundaries, empty states,
+WCAG 2.5.3 shell fix, AEDT display) and Phase 6 collector code in
+parallel"; implementation-phases — *Round 5*). Deploying the collector,
+the AWS account set-up and the switch to the live table keep their
+place: last, and the user's actions.
+
 ## Rules
 
 1. **Do not start a phase whose dependencies are unmet.** Run `/phase-status`
@@ -59,8 +74,10 @@ direction.
    moving on. Use `/verify-phase <n>`.
 4. **Phase 4 sub-phases are independently deliverable** — one page at a time.
    Do not combine 4.x sub-phases in a single PR unless explicitly asked.
-5. **Phase 6 (the Lambda collector) is last.** The dashboard is developed
-   against DynamoDB Local + seed scripts until then.
+5. **Phase 6 (the Lambda collector) is last.** *Amended 2026-12-01
+   (user): the collector's code may be built earlier, against captured
+   simulator data and DynamoDB Local; nothing is deployed.* The dashboard
+   is developed against DynamoDB Local + seed scripts until then.
 6. **Repo state is not recorded here.** Run `/phase-status` before starting
    work — it checks the task and Verify checkboxes in
    `docs/specs/2026-05-15-implementation-phases.md` against the repo and

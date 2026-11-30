@@ -1160,8 +1160,46 @@ Q-R4-1) and apply their own spec text.
   Verify: T-UP10–T-UP17 (Access Control — *Password users*, *Recent authentication*, *LiteLLM user sync*; Design System — *Users, round 4*)
 - [x] **AU1** Remove authenticator codes (`feature/remove-authenticator-codes`; after Q-R4-1; built 2026-12-01; its e2e cases run only in CI, user direction 2026-11-30)
   Verify: T-AU1–T-AU5 (Access Control — *Sign-in methods*, *Password users*, *Recent authentication*)
-- [ ] **AD1** Audit: pages and search (`feature/audit-pages-search`)
+- [x] **AD1** Audit: pages and search (`feature/audit-pages-search`; built 2026-12-01, main 5ddf0762; its e2e cases run only in CI, user direction 2026-11-30)
   Verify: T-AD1–T-AD5 (Access Control — *Audit log*; LiteLLM — *Audit*; Design System — *Audit, round 4*)
+
+---
+
+## Round 5 — Phase 5 polish units and Phase 6 collector code (user, 2026-12-01)
+
+The user, 2026-12-01: "Plan the next round: Phase 5 polish (error
+boundaries, empty states, WCAG 2.5.3 shell fix, AEDT display) and
+Phase 6 collector code in parallel (apps/collector against the
+bedrock-simulator data); list the AWS account steps I must do myself."
+Plan: `docs/plans/20261201_phase5_polish_phase6_collector.md`. One
+branch and one squash commit per unit (Rule 30.4). E2E specs are
+written and listed; they run in CI (user, 2026-11-30).
+User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lake store; Q-56-4 the simulator stays in us-east-1 for now (moved before the first live check); Q-56-5 yes, one local run of `e2e/accessibility.spec.ts` for P5L only (every other e2e: CI).
+
+- [ ] **P5L** Label in Name on the shell, then axe 4.14 (`feature/phase-5-label-in-name`; one local run of `e2e/accessibility.spec.ts`, user Q-56-5, 2026-12-01)
+  Verify: T-P5L1–T-P5L4 (Design System — *Accessible names on the shell*)
+- [ ] **P5T** Sydney time display, app-wide (`feature/phase-5-sydney-time`)
+  Verify: T-P5T1–T-P5T5 (Rule 20.15; Design System — *Time display*)
+- [ ] **P5S1** Section states: Usage pages (`feature/phase-5-section-states-usage`)
+  Verify: T-P5S1–T-P5S6 for its pages (Design System — *Section states*)
+- [ ] **P5S2** Section states: Management, Settings, Account (`feature/phase-5-section-states-manage`)
+  Verify: T-P5S1–T-P5S6 for its pages
+- [ ] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit)
+- [ ] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`)
+  Verify: T-CL1–T-CL3 (System Architecture — *Collector code layout*, *Captured data*)
+- [ ] **CL2** Collector core (`feature/phase-6-collector-core`)
+  Verify: T-CL4–T-CL14 (System Architecture — *Lambda Collector Flow*, *Three-source merge rules*, *Today's cost fallback*, *Price table*; Data Model — *DailyRollup*)
+- [ ] **CL3** Handler, writer, sync status, local run (`feature/phase-6-collector-handler`)
+  Verify: T-CL15–T-CL20 (System Architecture — *Lambda Collector Flow* steps 6–7, *Collector code layout*; Platform — *Data isolation*)
+- [ ] **CL4** Source adapters against captured simulator data (`feature/phase-6-collector-sources`; after the user's capture)
+  Verify: T-CL21–T-CL27; the ground-truth table G1–G9 filled in (System Architecture — *Ground-truth checks*)
+- [ ] **CL5** `CollectorStack`, synth only (`feature/phase-6-collector-stack`; after Q-56-1 and Q-56-2)
+  Verify: T-CL28–T-CL30 (Platform — *Created resources*, *Data isolation*)
+- [ ] **PM1** (not in this round; **before the collector goes live**) the dashboard shows "price missing" instead of `$0.00` for a model entry with `priceMissing`
+
+Not part of this round: the deploy, the *One-Time AWS Setup*, the
+production price entries, the *Refresh now* button, and every other
+Phase 5 task.
 
 ---
 
@@ -1312,7 +1350,7 @@ up building inside a unit; it never merges or skips the review.
 
 ### Tasks
 
-- [ ] **WCAG 2.5.3 Label in Name on the shared shell, then axe 4.14** (coordinator, 2026-11-18, found by SEC1; queued for unit C2). `@axe-core/playwright` is held at `~4.11.3` because axe 4.14 newly enforces `label-content-name-mismatch` on the sidebar brand link (visible organisation name, accessible name "LLM Usage Lens — go to overview"), the user menu (visible initials, "Open user menu"), the date presets (visible "7D/30D/90D", "Last N days") and Search. Fix: each `aria-label` starts with the control's visible text; then raise `@axe-core/playwright` to 4.14 and keep the full e2e axe-clean. The hold is not a security fix (SEC1's dependency audit is unaffected).
+- [ ] **WCAG 2.5.3 Label in Name on the shared shell, then axe 4.14** (coordinator, 2026-11-18, found by SEC1; queued for unit C2). `@axe-core/playwright` is held at `~4.11.3` because axe 4.14 newly enforces `label-content-name-mismatch` on the sidebar brand link (visible organisation name, accessible name "LLM Usage Lens — go to overview"), the user menu (visible initials, "Open user menu"), the date presets (visible "7D/30D/90D", "Last N days") and Search. Fix: each `aria-label` starts with the control's visible text; then raise `@axe-core/playwright` to 4.14 and keep the full e2e axe-clean. The hold is not a security fix (SEC1's dependency audit is unaffected). *Unit P5L (Round 5, 2026-12-01). The list of controls is taken again from axe 4.14, because unit FX2 changed the brand line after this was written.*
 - [ ] **Dev-only advisory accepted: `picomatch` ReDoS** (high, CVE-2026-112366, vulnerable `<=4.0.7`; coordinator, 2026-11-18, SEC1). No patched release exists (4.0.7 is the latest); it reaches only dev tooling (Vite through Vitest, lint-staged), and `pnpm audit --prod` is clean. Re-check trigger: a `picomatch` release above 4.0.7, or any `pnpm audit --prod` finding — then upgrade (or override) and tick this.
 
 - [x] UI refresh — fluid workspace (user direction 2026-11-11; delivered 85609ea; Design System — *Layout*). It may run before the rest of Phase 5, on `feature/ui-fluid-workspace`, at the user's direction; one branch, one squash commit
@@ -1359,7 +1397,7 @@ up building inside a unit; it never merges or skips the review.
       - **Depends on Phase 4R.5** (navigation data, role filter, landing pages) and **LiteLLM unit L4** (Team page writes); until each lands, the dependent part waits
       - **Decided 2026-11-17 (coordinator, under the user's delegation):** a lead has no "AWS-billed cost" tile (least privilege; AWS billing is account-level) and loses the Bedrock/AWS cost view of its teams (Access Control — *Navigation and landing by role*); the tile is not built
       - Tests (Rule 60.24a): one per-role navigation suite (each item absent and its route `404` for a role that may not see it); one e2e journey per role (admin, lead, user); axe clean and no horizontal scroll at 375 / 768 / 1024 / 1440
-- [ ] Add `ErrorBoundary` per section on every page (one chart failing doesn't crash the page) (workflow pilot candidate, one agent per page — *Workflow pilots*)
+- [ ] Add `ErrorBoundary` per section on every page (one chart failing doesn't crash the page) (workflow pilot candidate, one agent per page — *Workflow pilots*). *Units P5S1 and P5S2 (Round 5).*
 - [ ] Accessibility audit
   > Smoke-level a11y is enforced continuously before Phase 5:
   > `apps/dashboard/e2e/accessibility.spec.ts` fails the suite on any
@@ -1378,7 +1416,7 @@ up building inside a unit; it never merges or skips the review.
   - Charts resize correctly via `ResponsiveContainer`
   - Sidebar behavior correct per breakpoint
   - Touch targets: minimum 44x44px on mobile
-- [ ] Empty states for all pages and sections (verify with `seed-empty.ts`)
+- [ ] Empty states for all pages and sections (verify with `seed-empty.ts`). *Units P5S1 and P5S2 (Round 5).*
 - [ ] Performance and caching (user direction 2026-11-17: **specified only — no unit starts until the user says so** *(PERF-R started 2026-11-25, user; the other units still wait)*). Sources: Design System — *Caching Strategy* and *Component Inventory* (`RefreshButton`), Data Model — *Access Patterns* (account list), LiteLLM spec — *Caching*, Platform — *Runtime*. Each unit is one branch and one squash commit (Rule 30.4) through the Rule 70 loop, in this order; call counts are the regression guard and timings are reported, never asserted (Rule 60.24). The units keep Rule 30's order: they are Phase 5 work and start after the LiteLLM units (L8). An earlier start needs the user's direction recorded as a dated exception in Rule 30, like the two UI-refresh exceptions; one is recorded: PERF-R as unit RF1 (2026-11-25, Rule 30)
   - [ ] **PERF-0 — Baseline** (`feature/phase-5-perf-0-baseline`; the spec amendments landed separately on `docs/perf-caching-spec`, 2026-11-17). A call-budget test helper that counts DynamoDB commands and LiteLLM gateway calls per route, and `scripts/perf-baseline.ts`, which times each read route against a production build seeded with `db:seed:large` and `db:seed:ranking` and writes a table to `temp/`. Includes the former "performance testing with large dataset" checks: tables paginate at scale, charts render without lag, no memory issue at 50 accounts × 90 days, and the per-day rollup entries stay in Next's cache in the built container (`cacheMaxMemorySize` set in `next.config.ts` if they do not)
   - [ ] **PERF-1 — Server: remove repeated reads** (no new staleness beyond the existing 1-hour account cache, no security change). Request memo in `withRoute` for `GET`; LiteLLM read and write paths read the account list through `getAllAccountsCached`, as the Phase 4R write routes already do (the account registry is not authorization data; residual risk recorded in Data Model — *Access Patterns*); `getVisibility` joins the parallel reads in `loadAuthorization`; add-member candidates use `BatchGetItem` (closes the LD26 follow-up); identical concurrent read-path LiteLLM `GET`s of the cacheable operations share one in-flight call, and a write path never joins one (LiteLLM spec — *Caching*). Security-scoped review (it touches `lib/api/respond.ts` and the authorization reads)
@@ -1391,7 +1429,7 @@ up building inside a unit; it never merges or skips the review.
   - Decided with this task (user, 2026-11-17): the dashboard does not read LiteLLM's database (LiteLLM spec — *Network* stands); query data is not persisted in browser storage; `/api/*` stays `private, no-store`; DAX and CloudFront stay unused (Design System — *Technology decisions*)
   - Verify: the call-budget tests pass with the lowered budgets of each unit; back-to-back callers with different scopes get different rows from one cache entry (T14); a write followed by a read returns the new value; no write-path read comes from a cache or joins an in-flight read, except the account list (`getAllAccountsCached`, which is not authorization data); a second `no-cache` request for one key inside 10 seconds makes no upstream call; the LiteLLM read cache never exceeds its cap; a refresh with no new sync performs no rollup `Query`; after PERF-1b, an account written before it is still listed before and after the backfill
 - [ ] Verify `prefers-reduced-motion` is respected (animations disabled/reduced)
-- [ ] App-wide AEDT display (LiteLLM spec — LD20, decided 2026-11-15): render timestamps in `Australia/Sydney` with the zone label on every page (`SyncStatusBadge`, `format-last-run.ts`, tables); day buckets stay UTC (Rule 20.1); amend Rule 20 and the Design System *Component inventory* first
+- [ ] App-wide AEDT display (LiteLLM spec — LD20, decided 2026-11-15): render timestamps in `Australia/Sydney` with the zone label on every page (`SyncStatusBadge`, `format-last-run.ts`, tables); day buckets stay UTC (Rule 20.1); amend Rule 20 and the Design System *Component inventory* first. *Unit P5T (Round 5); Rule 20.15 and the Design System text landed with PC0.*
 - [ ] Populate `CommandMenu` with real data (departments, teams, users, services)
 - [ ] E2E tests with Playwright
   > The Playwright harness itself lands **before** Phase 5: the agent loop
@@ -1429,13 +1467,20 @@ Phase 4 (all sub-phases complete).
   - Enable source links organization-wide so current and future member accounts auto-link
 - [ ] Configure the organization CloudTrail; set the observability account as CloudTrail delegated administrator (CloudTrail Lake event data store queried locally)
 - [ ] Deploy `CostExplorerReadRole` to the management account (single plain-CloudFormation stack, separate from the collector SAM stack)
-  - **Open (user, 2026-11-14; ask before Phase 6):** confirm company policy allows a role in the management account with `ce:GetCostAndUsage`. If it does not, Cost Explorer is unavailable and every day's cost becomes a list-price estimate from the price table (`costFinalized` never `true`); that is a System Architecture amendment before the collector is built
+  - **Open (user, 2026-11-14; ask before Phase 6):** confirm company policy allows a role in the management account with `ce:GetCostAndUsage`. If it does not, Cost Explorer is unavailable and every day's cost becomes a list-price estimate from the price table (`costFinalized` never `true`); that is a System Architecture amendment before the collector is built *Answered 2026-12-01 (user, Q-56-2): allowed.*
   - `ce:GetCostAndUsage`
   - Trust: `BedrockCollectorLambdaRole` in the observability account
 - [ ] Evaluate Bedrock **model invocation logs** as an attribution source (user sample 2026-11-14, `schemaType: ModelInvocationLog`): each record carries `identity.arn`, `modelId` (inference-profile ARN, e.g. `au.` profiles), input, output and cache token counts and `inferenceRegion` — compare with CloudTrail Lake for per-user attribution and cache-token pricing; adopting it is a System Architecture amendment
 - [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector SAM stack) and deploy permissions in the management account (`CostExplorerReadRole` stack); used by the CD `deploy` job, no static AWS keys in CI
 
 ### Tasks
+
+> *Round 5 (2026-12-01) builds the code of these tasks in units CL1–CL5
+> without deploying. "Author the SAM template" is superseded by a CDK
+> `CollectorStack` (agent decision, 2026-12-01: the dashboard platform is already CDK in infra/, so one IaC tool; System Architecture —
+> *Infrastructure as Code*; applied by CL5). The tasks "Deploy…",
+> "Verify: Lambda runs on schedule…", "Switch Next.js app…" and the
+> *Refresh now* button are not in the round.*
 
 - [ ] Create Lambda project in `apps/collector` (Node.js 22.x, TypeScript), depends on `@llm-usage-lens/shared`
 - [ ] Implement Lambda handler (`bedrock-cost-collector`)
@@ -1478,7 +1523,7 @@ Phase 4 (all sub-phases complete).
 - [ ] Implement per-user and per-service cost estimation
   - `cost = (entityTokensForModel / accountTotalTokensForModel) x accountModelCost`
   - All per-user and per-service values: costEstimated = true
-- [ ] Author the SAM template (`apps/collector/template.yaml`) — see System Architecture spec **Infrastructure as Code**
+- [ ] Author the SAM template (`apps/collector/template.yaml`) — see System Architecture spec **Infrastructure as Code** *(superseded 2026-12-01 by Round 5, unit CL5: a CDK `CollectorStack`, synth only)*
   - `AWS::Serverless::Function` `bedrock-cost-collector`: Node.js 22.x, 5-min timeout, 512 MB memory, reserved concurrency 1
   - Inline `Schedule` event — EventBridge cron, every 1 hour
   - `BedrockCollectorLambdaRole` execution policy: `cloudwatch:GetMetricData`/`ListMetrics`, `cloudtrail:StartQuery`/`GetQueryResults`, `sts:AssumeRole` on `CostExplorerReadRole`, `dynamodb:PutItem`/`BatchWriteItem`/`GetItem`/`Query`/`Scan` on the `bedrock-usage` table, CloudWatch Logs

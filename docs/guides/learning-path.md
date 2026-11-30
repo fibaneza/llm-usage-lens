@@ -18,8 +18,8 @@ share `packages/shared` (Zod schemas, model normalization, price table):
    cost/usage from DynamoDB and renders 9 pages. Built first (Phases 1–5),
    developed against **DynamoDB Local**.
 2. **AWS Lambda collector** (`apps/collector`) — an hourly serverless pipeline
-   that collects real Bedrock data and writes it to DynamoDB. Built last
-   (Phase 6).
+   that collects real Bedrock data and writes it to DynamoDB. Its code is built in
+   Round 5, in parallel with Phase 5; deploying it stays last (Phase 6).
 
 **The specs are the source of truth.** This guide *navigates* them — it does
 not replace them. Read the relevant spec section before writing code:

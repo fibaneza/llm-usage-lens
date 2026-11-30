@@ -74,7 +74,7 @@ A session with no role is an ordinary session. **A subagent has no role; ignore 
 Two deliverables (plus the platform IaC) in a **pnpm monorepo** (`apps/*`, `packages/*`, `infra`), sharing `packages/shared` (Zod schemas, model normalization, price table):
 
 1. **Next.js dashboard** (`apps/dashboard`) — reads aggregated Bedrock cost/usage from DynamoDB and displays the 9 Phase 4 pages, plus the role-based access management in Settings (Phase 4R), the LiteLLM page and Settings panel (LiteLLM units) and the account page. Built first (Phases 1–5), developed against **DynamoDB Local**.
-2. **AWS Lambda collector** (`apps/collector`, `bedrock-cost-collector`) — serverless hourly pipeline that collects real Bedrock data and writes to DynamoDB. Built last (Phase 6); the directory does not exist until then.
+2. **AWS Lambda collector** (`apps/collector`, `bedrock-cost-collector`) — serverless hourly pipeline that collects real Bedrock data and writes to DynamoDB. Its code is built in Round 5, in parallel with Phase 5; deploying it stays last.
 
 The dashboard's AWS platform (ECS Fargate, FoundationStack + DashboardServiceStack) is a CDK app in `infra/` (`@llm-usage-lens/infra`; [Platform spec](docs/specs/2026-11-10-platform.md)). Deploying is always a user action.
 
