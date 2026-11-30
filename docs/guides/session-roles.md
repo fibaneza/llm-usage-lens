@@ -182,9 +182,9 @@ instruction wins over it.
 
 | Limit | Value |
 |---|---|
-| Usage, 5-hour window | Caution at 60 %: halve concurrency, skip optional work. Freeze at 75 %: start no agent, commit what passed, write the report, send `frozen` |
+| Usage, 5-hour window | Caution at 80 %: halve concurrency, skip optional work. Freeze at 90 % (user, 2026-11-30; previously 60 % and 75 %): start no agent, commit what passed, write the report, send `frozen` |
 | Usage, weekly window | Caution at 85 %, freeze at 95 % |
-| Review fan-out | Not started at or above 80 % of the 5-hour window |
+| Review fan-out | Not started at or above 93 % of the 5-hour window |
 | Agents | One shared pool: at most 80 agents running at once, summed across every active session, review agents included (user, 2026-11-18) |
 | Per-session allocation | The coordinator hands out the pool dynamically, sized to each session's work, and moves it as sessions start, idle, finish, or are added or removed; a goal with no plan keeps the Rule 70 loop and 2 agents |
 | Models | sonnet for code and tests, opus for reviews and design, haiku for gate re-runs; named on every dispatch |

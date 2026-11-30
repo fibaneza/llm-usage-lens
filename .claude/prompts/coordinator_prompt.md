@@ -416,13 +416,14 @@ checkout. A plan is a proposal until you have taken it in:
 
 - All sessions draw on the same 5-hour and weekly limits. Read usage before
   each brief and on each worker message.
-- **Do not start a review fan-out at ≥ 80 %** of the 5-hour window: a
+- **Do not start a review fan-out at ≥ 93 %** of the 5-hour window: a
   review killed by the limit is paid twice. Queue it for after the reset.
-  Between the 75 % worker freeze and 80 %, the coordinator may still start
+  Between the 90 % worker freeze and 93 %, the coordinator may still start
   a review whose evidence is complete, so the batch lands before the reset.
-- At **≥ 60 %** (caution) tell workers to halve their concurrency (at most
+- **5-hour tiers (user, 2026-11-30: "run up to 90% 5-hours limit";
+  previously caution 60 %, freeze 75 %, review cut-off 80 %).** At **≥ 80 %** (caution) tell workers to halve their concurrency (at most
   2 agents for a worker without a workflow; §3a) and skip optional
-  work. At **≥ 75 %** (freeze) tell every worker to start no new agents, let
+  work. At **≥ 90 %** (freeze) tell every worker to start no new agents, let
   running ones finish, commit what passed, write its report and stop.
 - **Weekly (7-day) window (user, 2026-11-18):** caution at **≥ 85 %** and
   freeze at **≥ 95 %**, with the same actions as the 5-hour tiers. Previously

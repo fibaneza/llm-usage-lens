@@ -109,7 +109,7 @@ checks its state file against git before it does anything.
 
 ## Stop
 
-- **Usage freeze** (5-hour window at 75 %, weekly at 95 %): every worker
+- **Usage freeze** (5-hour window at 90 %, weekly at 95 %; user, 2026-11-30): every worker
   commits what passed, writes its report and stops by itself. After the
   reset, start with the coordinator.
 - **Stop one unit:** tell the worker to stop and hand over. It leaves the

@@ -294,10 +294,11 @@ handover, and send `ready` again.
 
 - Read usage before each dispatch, each workflow and each wave, and log
   the reading.
-- **Caution** (5-hour ≥ 60 %, or weekly ≥ 85 %): halve your concurrency
+- **Caution** (5-hour ≥ 80 %, or weekly ≥ 85 %; 5-hour tiers raised by the
+  user on 2026-11-30, previously 60 % and 75 %): halve your concurrency
   (at most 2 agents without a workflow), skip optional work, keep the
   draft report current.
-- **Freeze** (5-hour ≥ 75 %, weekly ≥ 95 %, or the spend limit ≥ 85 %):
+- **Freeze** (5-hour ≥ 90 %, weekly ≥ 95 %, or the spend limit ≥ 85 %):
   start no new agent, let running ones finish, check their output with the
   gates you already have, commit what passed, write the report, send
   `frozen <unit> at <commit>, report <path>`, and stop.

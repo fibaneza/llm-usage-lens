@@ -245,7 +245,7 @@ them here.
 - **Estimate usage.** Observed on 2026-11-18: a sonnet build or test agent
   used 65k–170k tokens and 2–30 minutes; a fix agent about 65k. Give the
   plan's total and per-wave estimate against the tiers (5-hour: caution
-  60 %, freeze 75 %; weekly: caution 85 %, freeze 95 %), and split a wave
+  80 %, freeze 90 %, user 2026-11-30; weekly: caution 85 %, freeze 95 %), and split a wave
   that would cross a freeze.
 - You design workflows; you do not run them or write code in them. The
   worker loads the `workflow-authoring` skill and writes the script from
