@@ -59,6 +59,10 @@
    `DELETE /api/identities/pending-links` accept `internal-admin` or
    `internal-org-admin` (`403` before parsing; Access Control — *LiteLLM user
    sync*), and the sync never writes to LiteLLM;
+   unit L7 (2026-12-01; LiteLLM — *Key requests (L7)*): `POST
+   /api/litellm/key-requests` for a member of a linked team (no member team
+   → `403` before parsing), approve and reject with `generateMemberKey`'s
+   matrix write and never the requester's, reveal the requester's only;
    the Access Control spec's permission matrix from Phase 4R), before any
    DynamoDB call. Global roles are never granted by group mappings; only an
    `internal-admin` grants `internal-admin` or `internal-org-admin` in the

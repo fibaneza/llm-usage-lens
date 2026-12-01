@@ -48,9 +48,23 @@ The Phase 5 **PERF-R** task (the refresh button) may run before the rest
 of *Performance and caching*, as unit RF1 of *Management improvements,
 round 3*, at the user's direction (decided 2026-11-25: "a button to reload
 data/sync in all Usage and Management pages"; implementation-phases —
-*Management improvements, round 3*). PERF-0 to PERF-4 keep their place. The
+*Management improvements, round 3*). PERF-0 to PERF-4 keep their place (superseded
+2026-12-01 for PERF-1b only, by the *Round 6* paragraph below: the user directed it
+ahead of PERF-0 and PERF-1 because the collector's deploy waits for it). The
 round's other units (FX1, UP1, LP1, SI1, TP1, LP2) run now at the same
 direction.
+
+**Round 6** (user, 2026-12-01: "Plan the next round from what is still
+open …"): the remaining Phase 5 units (P5A, P5R, P5C, P5J, P5W), unit PM1,
+PR1 (after CL4), CL6 (after PERF-1b and CL5) and the Phase 5 **PERF-1b**
+task may run in parallel with LiteLLM units L7 and L8, and PERF-1b before PERF-0 and PERF-1, at the user's direction
+(implementation-phases — *Round 6*). PERF-0, PERF-1, PERF-2, PERF-3 and
+PERF-4 keep their place and still wait for the user.
+Reason (Rule 00.3): PERF-1b is a dashboard-side index change the collector's
+deploy waits for; PERF-0 and PERF-1 are caching work with no such
+dependency; L7 and L8 touch files disjoint from the Phase 5 units, except Management →
+Team, where L8's control and the Phase 5 units meet; the second to land
+merges main.
 
 Four Phase 5 tasks — Label in Name on the shell, the app-wide Sydney
 time display, `ErrorBoundary` per section and the empty states — and

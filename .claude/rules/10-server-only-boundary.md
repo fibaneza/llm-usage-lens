@@ -87,6 +87,11 @@ credentials must never reach the browser.
      one `denied` record; registered in `test/route-registry.ts`); the two
      `GET`s are read-only (the pending list also for `internal-auditor`),
      and the sync never writes to LiteLLM.
+     Unit L7 (2026-12-01; LiteLLM — *Key requests (L7)*): `POST
+     /api/litellm/key-requests` is open to a member of a linked team for a key
+     of their own (no member team → `403` before parsing); approve and reject
+     follow `generateMemberKey`'s matrix write and are never the requester's;
+     `POST /api/litellm/key-requests/[id]/reveal` is the requester's only.
    - Validate query/body with Zod (`400` on failure).
    - Return `{ data: T }` on success, `{ error: { code, message } }` on failure.
    - Use the `DateRangeQuerySchema` 90-day cap on custom ranges.

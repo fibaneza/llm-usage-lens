@@ -172,6 +172,19 @@ grow with the table, not with the number of accounts. Two steps:
      environment stays on the Scan fallback, which is correct.
    Until PERF-1b ships the entity map above stays as written.
 
+*Round 6 (2026-12-01):* the dashboard side is unit PERF-1b; the collector's
+registry read is unit CL6. PERF-0 has not run, so this unit counts its
+own commands in its tests.
+
+| Test | Proves |
+|---|---|
+| T-P1B1 | A created or updated account carries `gsi1pk = ACCOUNTS` and `gsi1sk = DEPT#{departmentId}#ACCT#{accountId}`; a department change moves the sort key in the same write |
+| T-P1B2 | With the migration marker, "all accounts" is one paginated `Query` and no `Scan`; "accounts of a department" is the `begins_with` query |
+| T-P1B3 | Without the marker the read is the `Scan`, and an account written before the unit is listed |
+| T-P1B4 | The backfill: idempotent, moves every old item, writes the marker last, refuses a non-local endpoint unless the explicit flag is given, and a second run changes nothing |
+| T-P1B5 | An account written before the unit is listed before and after the backfill, once |
+| T-P1B6 | `scripts/create-table.ts` and the seeds write the new keys; the full Vitest passes |
+
 ## Entity: DailyRollup
 
 Core data entity. One item per account per day. Written/overwritten by the Lambda collector each hour. Model is the primary breakdown dimension; user and service are nested inside each model.

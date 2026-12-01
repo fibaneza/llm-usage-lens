@@ -784,13 +784,13 @@ the `auth.signin.error` record; `withRoute` treats a session without
 
 ### L7 — Self-service key requests (`feature/phase-l7-litellm-key-requests`)
 
-- [ ] `KeyRequest` entity and routes; request (models ⊆ team, limits ≤ member, required expiry ≤ ceiling), Lead approve/reject, requester-only "Create and reveal once"; 7-day expiry; ≤ 3 open per person; toggle off by default
-- [ ] Verify: Lead never receives the value; rejected/expired requests cannot be revealed; LT18 at reveal (privileged requester → `409`); audit per step
+- [ ] `KeyRequest` entity and routes; request (models ⊆ team, limits ≤ member, required expiry ≤ ceiling), approve and reject, requester-only "Create and reveal once"; 7-day expiry; ≤ 3 open per person; toggle off by default. Its one review includes a security-scope review (Rule 70.12)
+- [ ] Verify: T-L7-1–T-L7-10 (LiteLLM — *Key requests (L7)*): the approver never receives the value; rejected and expired requests cannot be revealed; LT18 at reveal (privileged requester → `409`); audit per step
 
 ### L8 — Monthly statement (`feature/phase-l8-finance-statement`)
 
-- [ ] `/api/finance/statement` CSV per shared contract §9 (department, team, Bedrock exact finalised, LiteLLM-reported, combined, reconciliation, provisional flag) for Admin, Auditor and Leads in scope; downloads audited
-- [ ] Verify: totals equal the combined rules; scope filtering; provisional flag for unfinalised months
+- [ ] `/api/finance/statement` CSV (LiteLLM — *Monthly statement (L8)*; shared contract §9); downloads audited. Its one review includes a security-scope review
+- [ ] Verify: T-L8-1–T-L8-8: totals equal the combined rules; scope filtering; provisional flag for unfinalised months
 
 ---
 
@@ -1237,6 +1237,48 @@ unit. E2E specs are written and listed; CI is the e2e gate.
 - [ ] **TMV1** Team page member list: role, joined, spend, sorting (`feature/team-members-role-joined-sort`)
   Verify: T-TMV1–T-TMV7 (Design System — *Team page member list*)
 
+## Round 6 — the rest of Phase 5, the collector's deploy prerequisites, L7 and L8 (user, 2026-12-01)
+
+The user, 2026-12-01: "Plan the next round from what is still open: the
+rest of Phase 5 …, the collector deploy prerequisites PM1 (Sydney price
+entries) and PERF-1b (account registry index), and LiteLLM L7 key requests
+and L8 finance statement. … Respect weekly usage at 49%." Run plan:
+`docs/plans/20261201_round6_phase5_rest_prereqs_l7_l8.md`. One branch and
+one squash commit per unit (Rule 30.4). E2E specs are written and listed;
+they run in CI (user, 2026-11-30). Exception (user, 2026-12-01: "Yes,
+allow"): units P5A, P5R and P5J run their own new or edited spec files
+locally, each alone, inside the lock.
+
+Tier 1, the collector's deploy prerequisites:
+- [ ] **PERF-1b** Account registry index, dashboard side (`feature/phase-5-perf-1b-account-index`)
+  Verify: T-P1B1–T-P1B6 (Data Model — *Access Patterns*, PERF-1b)
+- [ ] **PM1** "Price missing" instead of `$0.00` (`feature/price-missing-marker`)
+  Verify: T-PM1–T-PM6 (Design System — *Price missing*; Data Model — *Price fields in the schema*)
+- [ ] **PR1** Sydney price entries and their generator (`feature/phase-6-sydney-prices`; after CL4; the numbers are confirmed by the user)
+  Verify: T-PR1–T-PR4 (System Architecture — *Price table (effective-dated)* → *Entries and their source*)
+- [ ] **CL6** The collector reads the account registry by `Query` (`feature/phase-6-collector-registry-query`; after PERF-1b and CL5)
+  Verify: T-CL31–T-CL33 (System Architecture — *Collector code layout*; Platform — *Data isolation*)
+
+Tier 2, the LiteLLM units:
+- [ ] **L7** and **L8**: their own sections above (*LiteLLM units*); spec
+  LiteLLM — *Key requests (L7)* and *Monthly statement (L8)*.
+
+Tier 3, the rest of Phase 5:
+- [ ] **P5C** `CommandMenu` with real data (`feature/phase-5-command-menu-data`)
+  Verify: T-P5C1–T-P5C6 (Design System — *CommandMenu with real data*)
+- [ ] **P5A** Accessibility audit (`feature/phase-5-accessibility-audit`)
+  Verify: T-P5A1–T-P5A7 (Design System — *Accessibility audit*)
+- [ ] **P5R** Responsive checks and reduced motion (`feature/phase-5-responsive-checks`)
+  Verify: T-P5R1–T-P5R5 (Design System — *Responsive checks*)
+- [ ] **P5J** The Playwright journeys (`test/phase-5-journeys`)
+  Verify: T-P5J1–T-P5J7 (Design System — *Journeys*)
+- [ ] **P5W** Compact workspace: close-out (`chore/phase-5-compact-workspace-close`; last; the user validates the UI in person)
+  Verify: the Slice A *Verify* line and every Slice B bullet matched to code or to a superseding spec line (Design System — *Compact workspace close-out*)
+
+Not part of this round: the deploy and the *One-Time AWS Setup*; the
+backfill on a deployed table; PERF-0, PERF-1, PERF-2, PERF-3, PERF-4; the
+*Refresh now* button; Phase 4.9b.
+
 ---
 
 ## Decision policy (decided 2026-11-15, user)
@@ -1398,7 +1440,7 @@ up building inside a unit; it never merges or skips the review.
   - User menu shows the role label(s) and the sign-in method, from the label maps in `lib/auth/roles.ts`
   - Sidebar brand reads "LLM Usage Lens"
   - `e2e/responsive.spec.ts` also covers 1920: no horizontal scroll; the content container's width equals the `SidebarInset` width and its left and right padding is 32px
-- [ ] UI refresh — compact workspace (user direction 2026-11-15; Design System — *Typography*, *Layout*, *Navigation*, *Settings Page*, *Control Patterns*, amended 2026-11-16). It may run before the rest of Phase 5, on `feature/ui-compact-workspace`, at the user's direction (Rule 30); one branch, one squash commit; **lands only after the user validates the UI in person**. Two slices: A is built, B is not.
+- [ ] UI refresh — compact workspace (user direction 2026-11-15; Design System — *Typography*, *Layout*, *Navigation*, *Settings Page*, *Control Patterns*, amended 2026-11-16). It may run before the rest of Phase 5, on `feature/ui-compact-workspace`, at the user's direction (Rule 30); one branch, one squash commit; **lands only after the user validates the UI in person**. Two slices: A is built, B is not. *Close-out: unit P5W (Round 6).*
   - [x] **Slice A (built)** — presentation only:
     - [x] Tokens and density in `app/globals.css` (neutral canvas, muted ≠ border, `--color-focus-ring`, `--color-link`, `--color-input` 3:1, `--color-warning-text`, compact text, spacing, radius and overlay-shadow tokens); primitives under `components/ui/` consume them; reduced-motion base rule
     - [x] Shell sizing: sidebar 224px, 32px items, neutral active state, collapse icon button; top bar global controls only, two rows below `md`
@@ -1434,7 +1476,7 @@ up building inside a unit; it never merges or skips the review.
       - **Decided 2026-11-17 (coordinator, under the user's delegation):** a lead has no "AWS-billed cost" tile (least privilege; AWS billing is account-level) and loses the Bedrock/AWS cost view of its teams (Access Control — *Navigation and landing by role*); the tile is not built
       - Tests (Rule 60.24a): one per-role navigation suite (each item absent and its route `404` for a role that may not see it); one e2e journey per role (admin, lead, user); axe clean and no horizontal scroll at 375 / 768 / 1024 / 1440
 - [ ] Add `ErrorBoundary` per section on every page (one chart failing doesn't crash the page) (workflow pilot candidate, one agent per page — *Workflow pilots*). *Units P5S1 and P5S2 (Round 5).*
-- [ ] Accessibility audit
+- [ ] Accessibility audit *Unit P5A (Round 6).*
   > Smoke-level a11y is enforced continuously before Phase 5:
   > `apps/dashboard/e2e/accessibility.spec.ts` fails the suite on any
   > serious/critical axe (WCAG 2.0/2.1 A+AA) violation on every nav page.
@@ -1444,7 +1486,7 @@ up building inside a unit; it never merges or skips the review.
   - aria-labels: icon-only buttons, charts, status indicators
   - Focus rings: 2-4px, visible on all interactive elements, at least 3:1 against the adjacent background, and kept in forced-colors mode (`--color-focus-ring`, Design System — *Interaction & States*; `outline-hidden`, not `outline-none`; decided 2026-11-06 from the run 6 audit) — this includes the shadcn primitives under `components/ui/`, patched locally and re-applied after any `shadcn add` (as for `Sidebar`)
   - Screen reader: meaningful alt text, aria-live regions for dynamic updates (except `SyncCountdown`, a `timer` with implicit `aria-live="off"` — Design System *Component Inventory*)
-- [ ] Responsive testing at all breakpoints (375 / 768 / 1024 / 1440)
+- [ ] Responsive testing at all breakpoints (375 / 768 / 1024 / 1440) *Unit P5R (Round 6).*
   > The no-horizontal-scroll check runs continuously before Phase 5
   > (`apps/dashboard/e2e/responsive.spec.ts`, all four breakpoints, every
   > nav page); this phase adds the visual checks below.
@@ -1453,10 +1495,10 @@ up building inside a unit; it never merges or skips the review.
   - Sidebar behavior correct per breakpoint
   - Touch targets: minimum 44x44px on mobile
 - [ ] Empty states for all pages and sections (verify with `seed-empty.ts`). *Units P5S1 and P5S2 (Round 5).*
-- [ ] Performance and caching (user direction 2026-11-17: **specified only — no unit starts until the user says so** *(PERF-R started 2026-11-25, user; the other units still wait)*). Sources: Design System — *Caching Strategy* and *Component Inventory* (`RefreshButton`), Data Model — *Access Patterns* (account list), LiteLLM spec — *Caching*, Platform — *Runtime*. Each unit is one branch and one squash commit (Rule 30.4) through the Rule 70 loop, in this order; call counts are the regression guard and timings are reported, never asserted (Rule 60.24). The units keep Rule 30's order: they are Phase 5 work and start after the LiteLLM units (L8). An earlier start needs the user's direction recorded as a dated exception in Rule 30, like the two UI-refresh exceptions; one is recorded: PERF-R as unit RF1 (2026-11-25, Rule 30)
+- [ ] Performance and caching (user direction 2026-11-17: **specified only — no unit starts until the user says so** *(PERF-R started 2026-11-25; PERF-1b started 2026-12-01 as Round 6 unit PERF-1b; the others still wait)*). Sources: Design System — *Caching Strategy* and *Component Inventory* (`RefreshButton`), Data Model — *Access Patterns* (account list), LiteLLM spec — *Caching*, Platform — *Runtime*. Each unit is one branch and one squash commit (Rule 30.4) through the Rule 70 loop, in this order; call counts are the regression guard and timings are reported, never asserted (Rule 60.24). The units keep Rule 30's order: they are Phase 5 work and start after the LiteLLM units (L8). An earlier start needs the user's direction recorded as a dated exception in Rule 30, like the two UI-refresh exceptions; two are recorded: PERF-R as unit RF1, and PERF-1b (Round 6, 2026-12-01) (2026-11-25, Rule 30)
   - [ ] **PERF-0 — Baseline** (`feature/phase-5-perf-0-baseline`; the spec amendments landed separately on `docs/perf-caching-spec`, 2026-11-17). A call-budget test helper that counts DynamoDB commands and LiteLLM gateway calls per route, and `scripts/perf-baseline.ts`, which times each read route against a production build seeded with `db:seed:large` and `db:seed:ranking` and writes a table to `temp/`. Includes the former "performance testing with large dataset" checks: tables paginate at scale, charts render without lag, no memory issue at 50 accounts × 90 days, and the per-day rollup entries stay in Next's cache in the built container (`cacheMaxMemorySize` set in `next.config.ts` if they do not)
   - [ ] **PERF-1 — Server: remove repeated reads** (no new staleness beyond the existing 1-hour account cache, no security change). Request memo in `withRoute` for `GET`; LiteLLM read and write paths read the account list through `getAllAccountsCached`, as the Phase 4R write routes already do (the account registry is not authorization data; residual risk recorded in Data Model — *Access Patterns*); `getVisibility` joins the parallel reads in `loadAuthorization`; add-member candidates use `BatchGetItem` (closes the LD26 follow-up); identical concurrent read-path LiteLLM `GET`s of the cacheable operations share one in-flight call, and a write path never joins one (LiteLLM spec — *Caching*). Security-scoped review (it touches `lib/api/respond.ts` and the authorization reads)
-  - [ ] **PERF-1b — Account registry index** (Data Model — *Access Patterns*): `AccountMeta` on the `ACCOUNTS` GSI1 partition; account writes, seeds and `scripts/create-table.ts` follow; the idempotent backfill script and the dual read (Query, with the Scan as fallback until the backfill marker exists); the runbook gets the backfill step. Running the backfill against a deployed table is a user action and a user decision (Data Model — *Access Patterns*)
+  - [ ] **PERF-1b — Account registry index** (Data Model — *Access Patterns*): `AccountMeta` on the `ACCOUNTS` GSI1 partition; account writes, seeds and `scripts/create-table.ts` follow; the idempotent backfill script and the dual read (Query, with the Scan as fallback until the backfill marker exists); the runbook gets the backfill step. Running the backfill against a deployed table is a user action and a user decision (Data Model — *Access Patterns*) *Round 6: the dashboard side is unit PERF-1b; the collector's read is unit CL6.*
   - [ ] **PERF-2 — Client: TanStack Query tuning.** Key factory and `queryOptions`; `gcTime` 30 minutes; previous data kept on date-range changes; rollup queries stale after 10 minutes and invalidated on a new sync; LiteLLM queries stale after 60 seconds; sidebar prefetch on hover and focus
   - [ ] **PERF-R — Refresh button** ~~(after PERF-2)~~ *(superseded 2026-11-25, user: built as unit RF1 of Management improvements, round 3, before PERF-2; D-R3-1: invalidating every query needs no key factory. The LiteLLM read-cache bypass lands with PERF-3)*. `RefreshButton` in the top bar; `Cache-Control: no-cache` on the refresh round; `GET /api/sync-status` honours it, at most once per 10 seconds per key and task; the rollup cache key gains the last sync run. `AppHeader` is a shared file, so the full e2e runs once at the green gate (Rule 70.12). *PERF-R started 2026-11-25, user; the other units still wait.*
   - [ ] **PERF-3 — LiteLLM read cache** (LiteLLM spec — *Caching*; user decision 2026-11-17). The fixed cached list, the size cap, eviction on writes, the `no-cache` bypass with its 10-second minimum refresh interval, and the structural test that pins the list. Security-scoped review
@@ -1466,8 +1508,8 @@ up building inside a unit; it never merges or skips the review.
   - Verify: the call-budget tests pass with the lowered budgets of each unit; back-to-back callers with different scopes get different rows from one cache entry (T14); a write followed by a read returns the new value; no write-path read comes from a cache or joins an in-flight read, except the account list (`getAllAccountsCached`, which is not authorization data); a second `no-cache` request for one key inside 10 seconds makes no upstream call; the LiteLLM read cache never exceeds its cap; a refresh with no new sync performs no rollup `Query`; after PERF-1b, an account written before it is still listed before and after the backfill
 - [ ] Verify `prefers-reduced-motion` is respected (animations disabled/reduced)
 - [ ] App-wide AEDT display (LiteLLM spec — LD20, decided 2026-11-15): render timestamps in `Australia/Sydney` with the zone label on every page (`SyncStatusBadge`, `format-last-run.ts`, tables); day buckets stay UTC (Rule 20.1); amend Rule 20 and the Design System *Component inventory* first. *Unit P5T (Round 5); Rule 20.15 and the Design System text landed with PC0.*
-- [ ] Populate `CommandMenu` with real data (departments, teams, users, services)
-- [ ] E2E tests with Playwright
+- [ ] Populate `CommandMenu` with real data (departments, teams, users, services) *Unit P5C (Round 6).*
+- [ ] E2E tests with Playwright *Unit P5J (Round 6).*
   > The Playwright harness itself lands **before** Phase 5: the agent loop
   > (Rule 70) ships a headless smoke spec with every UI component or page
   > addition/modification, in `apps/dashboard/e2e/` against

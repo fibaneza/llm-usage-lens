@@ -1288,6 +1288,10 @@ the user 2026-11-15; Design System — *Settings Page*).
 | Reset a member's spend or budget by LiteLLM ids (`POST /api/litellm/proxy-teams/[litellmTeamId]/members/[litellmUserId]/reset-spend`, `/reset-budget`; unit RS2, user, 2026-11-19; LiteLLM LD39) | ✓ every LiteLLM team, linked or not | ✓ every LiteLLM team, linked or not | ✓ members of the LiteLLM team linked to a team in scope; else `403` | ✓ same | `internal-auditor` ✗ (`403`); member, viewer ✗ |
 | Reset a LiteLLM user's spend across all of LiteLLM (`POST /api/litellm/users/[litellmUserId]/reset-spend`; RS2, user: Q17 "Admin and org-admin" for a user in no team, Q19 "leads too") | ✓ any LiteLLM user (linked or not, in a team or not) | ✓ any LiteLLM user | ✓ only a user who is a member of a LiteLLM team linked to a team in scope; otherwise `404`, the unknown-user body | ✓ same | `internal-auditor` ✗ (`403`); member, viewer ✗ |
 | Read a LiteLLM team's members (`GET /api/litellm/proxy-teams/[litellmTeamId]/members`; RS2, D-RS6) | ✓ | ✓ | ✗ `403` | ✗ `403` | `internal-auditor` ✓ (reads, resets nothing); member, viewer ✗ |
+| Request a key (`POST /api/litellm/key-requests`; unit L7, 2026-12-01; LiteLLM — *Key requests (L7)*): a member of a linked team, for a key of their own in that team | ✓ own, as a member of a linked team | ✓ own, as a member of a linked team | ✓ own, as a member of a linked team | ✓ own, as a member of a linked team | member of a linked team: ✓ own; `internal-auditor` ✗; otherwise `403` before parsing |
+| Approve or reject a key request (`POST …/key-requests/[id]/approve`, `/reject`; L7): the callers of `generateMemberKey` on the team — never the requester (Q-R6-2, user, 2026-12-01) | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
+| Reveal a requested key (`POST …/key-requests/[id]/reveal`; L7): the requester only, on their own approved request | requester only | requester only | requester only | requester only | requester only; anyone else `404` |
+| Monthly statement (`GET /api/finance/statement`; unit L8, 2026-12-01; LiteLLM — *Monthly statement (L8)*): organisation callers the whole statement; a lead its teams, LiteLLM-reported figures only (Q-R6-3, user, 2026-12-01) | ✓ whole organisation | ✓ whole organisation | ✓ teams in scope, LiteLLM-reported figures only | ✓ teams in scope, LiteLLM-reported figures only | `internal-auditor` ✓ whole organisation; otherwise ✗ `403` |
 
 **Reset by LiteLLM ids (unit RS2; added 2026-11-19; LiteLLM spec LD39).**
 The three write routes and the one read above are keyed by LiteLLM ids, so
@@ -2199,7 +2203,10 @@ password).
   `identity.litellm-pending.remove`; units SYNC1 and SYNC2, 2026-11-18;
   *LiteLLM user sync* — *Records*), and created-team edits (`appteam.update`,
   beside `appteam.create`; unit TP1, 2026-11-25), and created-team deletes
-  (`appteam.delete`; unit TD1, 2026-11-27). No snapshot holds a secret or a key value
+  (`appteam.delete`; unit TD1, 2026-11-27), the key requests
+  (`litellm.keyrequest.create`, `.approve`, `.reject`, `.reveal`; unit L7,
+  2026-12-01) and the monthly statement (`finance.statement.download`;
+  unit L8, 2026-12-01). No snapshot holds a secret or a key value
   (`createUser` sends `auto_create_key: false`).
 - **Atomicity:** a successful write's audit item is written **in the same
   `TransactWriteItems`** as the change, so neither exists without the
@@ -2453,6 +2460,8 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/audit`, `/api/access-review` | GET | `internal-admin`, `internal-auditor` (audited). From 2026-11-24 (unit SRT1, D-SR1; coordinator ruling): `GET /api/audit` takes `dir` (`asc` oldest first, the previous order and the default; `desc` newest first), a Zod enum, any other value `400`; only the query direction changes (scope, day and cursor unchanged); the signed cursor carries the direction, so a cursor from one direction is `400` under the other. From 2026-11-27 (unit AD1, D-R4-12…14; *Audit log* — *Range, pages and search*): `dateFrom`, `dateTo` replace `day`; `q`; `dir` defaults to `desc`; 50 a page. |
 | `/api/litellm/users/[litellmUserId]/reset-spend`, `/api/litellm/proxy-teams/[litellmTeamId]/members/[litellmUserId]/reset-spend`, `/reset-budget` (POST), `/api/litellm/proxy-teams/[litellmTeamId]/members` (GET) (unit RS2, 2026-11-19) | GET, POST | Per *Reset by LiteLLM ids* under *Permission matrix*; LiteLLM spec — *API routes* |
 | `/api/budget-reset-requests`, `/api/budget-reset-requests/mine`, `/api/budget-reset-requests/[id]/approve`, `/deny`, `/api/notifications`, `/api/notifications/read`, `/api/budget-resets` (unit M4, 2026-11-17) | GET, POST | Per *Budget reset requests* under *Permission matrix*; shapes in the [Data Model spec](2026-05-15-data-model.md) — *API Routes* |
+| `/api/litellm/key-requests`, `/api/litellm/key-requests/[id]/approve`, `/reject`, `/reveal` (unit L7, 2026-12-01) | GET, POST | Per its rows under *Permission matrix*; LiteLLM spec — *API routes* |
+| `/api/finance/statement` (unit L8, 2026-12-01) | GET (CSV) | Per its row under *Permission matrix*; LiteLLM spec — *API routes* |
 
 **`/api/me` scope fields (agent decision D-R5-3, 2026-11-16).** `GET
 /api/me` also returns the caller's own resolved scope: `global` (boolean),

@@ -553,6 +553,25 @@ effect, and an estimate uses the price in effect when the tokens were used.
   ([LiteLLM spec](2026-11-10-litellm.md) — *Cost visualisation and
   provenance*), whose spend comes from LiteLLM's own price map.
 
+- **Entries and their source (unit PR1, 2026-12-01).** The first entries
+  are produced by `scripts/generate-bedrock-prices.ts` from a **downloaded
+  copy** of the public AWS Price List file for Amazon Bedrock (no
+  credentials; the script reads a file path and makes no network call).
+  It prints one entry per model in use (the model ids of the capture,
+  unit CL4) with `source`, `recordedAt` and the `effectiveFrom` the file
+  gives. A rate the file does not carry (a Geo or In-region rate, a cache
+  rate) is listed as missing, never guessed. **The user confirms every
+  number against the pricing page before the entries are committed**
+  [money; an agent never invents or vouches for a price]. Entries are
+  append-only, as above.
+
+| Test | Proves |
+|---|---|
+| T-PR1 | The generator on a small fixture file: the entries for the listed models, per 1M tokens, the missing rates reported, nothing invented |
+| T-PR2 | The generator makes no network call and writes only where told |
+| T-PR3 | The committed entries pass `BedrockPriceEntrySchema`; no duplicate `(modelId, effectiveFrom)`; every captured model id has an entry or is named as missing in the unit's report |
+| T-PR4 | With the entries, the collector's local run on the fixtures gives no `priceMissing` for a model that has an entry |
+
 ### Three-source merge rules
 
 When CloudWatch, CloudTrail, and Cost Explorer disagree, use this precedence for v1:
@@ -663,6 +682,20 @@ validated by `DailyRollupItemSchema` first; `expiresAt` is
 only: the others are written and the sync status is `partial` with one
 error per failed account; when every account fails it is `error`
 (T-CL15). `nextScheduledAt` is the next UTC hour (T-CL16).
+
+- **The registry read (unit CL6, 2026-12-01).** `AccountRegistry` lists
+  the accounts with one paginated `Query` on `gsi1pk = ACCOUNTS`
+  (Data Model — PERF-1b), never a `Scan`. If the migration marker is
+  absent the run stops with a clear error and writes nothing. The
+  collector role's read is the index and the `ACCT#` items only.
+  Reason: a `Query` on one known partition reads only the registry and lets
+  the role drop `dynamodb:Scan`.
+
+| Test | Proves |
+|---|---|
+| T-CL31 | The registry issues `Query` on GSI1 and no `Scan`, and pages on `LastEvaluatedKey` |
+| T-CL32 | No marker → the run stops before any source call; `SyncStatus` is not overwritten |
+| T-CL33 | The synthesised `CollectorStack` grants no `dynamodb:Scan`; `Query` is limited to the index |
 
 ### Captured data (Round 5, 2026-12-01)
 

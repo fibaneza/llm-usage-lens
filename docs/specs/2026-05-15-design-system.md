@@ -1339,7 +1339,7 @@ Conventions for interactive controls, established with the global
 | Component | Source | Purpose |
 |-----------|--------|---------|
 | `Sidebar` | shadcn/ui | Collapsible navigation with active state. Locally patched (2026-10-29): `components/ui/sidebar.tsx` renders desktop markup until hydrated, uses the `border-sidebar-border` token for its edge, and `hooks/use-mobile.ts` uses `useSyncExternalStore`, so a late-hydrating `<Suspense>` does not mismatch at mobile widths; the mobile sheet returns focus to the `SidebarTrigger` on close (`onCloseAutoFocus`), and `SidebarMenuButton` tooltips are held closed on mobile so a single Escape closes the sheet — re-apply after any `shadcn add sidebar`. Nav and brand links close the mobile sheet on click (`AppSidebar`); the footer toggle's accessible name, icon and tooltip follow its action ("Collapse" / "Expand"; always "Collapse" in the mobile sheet) (`AppSidebar`, 2026-10-30). Width `14rem`, menu buttons 32px, groups Usage / Management / Administration (Management replaces Gateway, decided 2026-11-16, user), footer collapse icon button (amended 2026-11-16). |
-| `CommandMenu` | shadcn/ui (cmdk) | Cmd+K quick search — jump to any department, team, user, service |
+| `CommandMenu` | shadcn/ui (cmdk) | Cmd+K quick search — jump to any department, team, user, service (*CommandMenu with real data*, unit P5C) |
 | `Kbd` | Custom | Keyboard shortcut hints |
 | `PageHeader` | Custom | Breadcrumb, entity title (`h2`), description, actions, tabs and toolbar slot at the top of every dashboard page (agent decision, 2026-11-16) |
 | `PageTabs` | shadcn/ui Tabs | URL-bound tabs on the one `Tabs` component: view tabs (Ranking, Team page) and route tabs (Settings and its second rows) (agent decision, 2026-11-16; amended 2026-11-16, user: the LiteLLM tab row became Management routes) |
@@ -1578,6 +1578,120 @@ for each memeber, option to sort data, and the date on join, plus spents".
 | T-TMV5 | The sort function: one row per class (text, date, money, missing, "No limit", ties) |
 | T-TMV6 | The headers are buttons with `aria-sort`; the URL keys are `msort` and `mdir`; no parameter keeps today's order; the cards follow |
 | T-TMV7 | E2E: sort by Joined and by Spend on the Team page; axe |
+
+### Price missing (unit PM1, 2026-12-01)
+
+A model's cost with `priceMissing` is never shown as `$0.00` (Data Model —
+*Price fields in the schema*; "gaps are never zero"). Agent decisions (reason: one rule for every figure, so a gap is
+never read as a price of zero; Data Model — *Price fields in the schema*):
+
+- **PM-D1 — A cell.** A table cell, a breakdown row or a KPI for one
+  model shows the text **Price missing** with a `FieldHelp` ("No list
+  price is recorded for this model yet. The cost appears once Cost
+  Explorer reports it."). It sorts as a missing value, last.
+- **PM-D2 — A sum.** A total, a KPI or a row that sums entries of which
+  some are `priceMissing` shows the sum of the others and the text
+  "incomplete" with the count ("1 model has no price today"). Text and an
+  icon, never colour alone.
+- **PM-D3 — A chart.** The point is absent, not zero; the chart's note
+  says so.
+- **PM-D4 — The API carries it.** Every route that returns or sums model
+  cost returns `priceMissing` on a model entry and `priceMissingCount` on
+  a sum (0 when none). The read type of the rollup does not change.
+- **PM-D5 — Where.** Only today's rollup can carry the flag; a range that
+  ends before today never shows the marker.
+
+| Test | Proves |
+|---|---|
+| T-PM1 | The aggregation functions: an entry with `priceMissing` adds nothing to a sum and raises `priceMissingCount`; a range without today has count 0 |
+| T-PM2 | Each route that returns model cost carries the flag and the count (one case per route in the unit's inventory) |
+| T-PM3 | A cell shows "Price missing" with its help, never `$0.00`; it sorts last |
+| T-PM4 | A sum shows the amount, "incomplete" and the count; with count 0 nothing is added |
+| T-PM5 | A chart draws no point for the entry and shows the note |
+| T-PM6 | E2E: with one flagged entry today, Overview and Cost by team show the marker; axe |
+
+### CommandMenu with real data (unit P5C, 2026-12-01)
+
+*Agent decisions (reason: the menu adds no server surface and cannot
+show more than the pages do, Rule 10.3):*
+
+- **P5C-D1 — No new route.** The menu reads the list routes the pages
+  already use (departments, teams, services, users), through TanStack
+  Query with the pages' own query keys, on the first open and not before.
+  Each route keeps its own scope rule, so the menu can show nothing a
+  page would not.
+- **P5C-D2 — Groups.** Pages (as today), then Departments, Teams,
+  Services and Users for a caller whose navigation shows those pages; a
+  lead gets Pages and the teams of Management → Team; a user gets Pages.
+  A group the caller may not see makes no request.
+- **P5C-D3 — An entry** shows the name and its kind, links to the detail
+  page when one exists and otherwise to the list page filtered to the
+  name, and keeps the date range (as the page entries do).
+- **P5C-D4 — Size.** cmdk filters in the browser; each group shows at
+  most 8 matches and "n more: keep typing". Users are searched from 2
+  typed characters on.
+- **P5C-D5 — States.** Loading (a skeleton row per group), an error per
+  group ("Could not load teams", the other groups still work), and no
+  match ("No results found.").
+
+| Test | Proves |
+|---|---|
+| T-P5C1 | No request before the first open; one per group after it, with the pages' query keys |
+| T-P5C2 | Groups by role: a global reader, a lead, a user; a hidden group makes no request |
+| T-P5C3 | An entry's link: detail page or filtered list, with the date range |
+| T-P5C4 | At most 8 matches per group and the "n more" line; users from 2 characters |
+| T-P5C5 | Loading, one group failing, no match |
+| T-P5C6 | E2E: open with the keyboard, type a team name, Enter opens it; axe on the open menu |
+
+### Accessibility audit (unit P5A, 2026-12-01)
+
+The audit is a written inventory first (every page and dialog, by role),
+then tests, then fixes. The floor (`e2e/accessibility.spec.ts`: no serious
+or critical axe violation) is never lowered and no rule is disabled.
+
+| Test | Proves |
+|---|---|
+| T-P5A1 | Contrast: every text token pair in `app/globals.css` meets 4.5:1 (3:1 for large text and control borders), computed from the tokens in a unit test |
+| T-P5A2 | Keyboard: on each page, Tab reaches every interactive element in a sensible order and nothing traps focus; each dialog returns focus to its opener |
+| T-P5A3 | Names: every icon-only button, chart and status indicator has an accessible name (a component-level scan plus the per-page axe run) |
+| T-P5A4 | Focus rings: visible, at least 2px and 3:1, kept in forced-colors mode; every `outline-none` in `components/**` sits on an element that also has a `focus-visible` ring (a structure test) |
+| T-P5A5 | Live regions: a dynamic update is announced once (`aria-live`), and `SyncCountdown` stays a silent timer |
+| T-P5A6 | axe with WCAG 2.0, 2.1 and 2.2 A and AA tags, no violation of any impact, on every page per role and on every dialog state the inventory lists |
+| T-P5A7 | The inventory has no open row: each finding is fixed, or recorded in the spec as accepted with its reason |
+
+### Responsive checks (unit P5R, 2026-12-01)
+
+| Test | Proves |
+|---|---|
+| T-P5R1 | No horizontal scroll at 375, 768, 1024 and 1440 on every page per role (the existing check, extended to the pages added since) |
+| T-P5R2 | Charts: at each breakpoint every chart's drawn width equals its container's, and a resize redraws it |
+| T-P5R3 | Sidebar: an overlay sheet below `md`, the icon rail and the full rail at the widths the spec names |
+| T-P5R4 | Touch targets: below `md` every interactive element is at least 44 by 44 CSS pixels, or has 44px of spacing (measured in the browser) |
+| T-P5R5 | `prefers-reduced-motion`: with the preference set, no animation or transition runs longer than the reduced-motion base rule allows, on every page |
+
+### Journeys (unit P5J, 2026-12-01)
+
+One journey is one spec that follows a person through several pages. A
+behaviour already proven by a lower layer is not asserted again (Rule
+60.24a); a journey asserts what only a browser shows.
+
+| Test | Proves |
+|---|---|
+| T-P5J1 | Sign-in: the gate redirects, a forged session lands on the role's page, sign-out returns to the gate |
+| T-P5J2 | Overview loads with every section filled for a seeded table |
+| T-P5J3 | Ranking: each tab by click and by keyboard, the URL follows, back restores |
+| T-P5J4 | Department → detail → team detail and back, with the date range kept |
+| T-P5J5 | Settings: create, edit and deactivate an account as `internal-admin`; the registry shows each step |
+| T-P5J6 | A date-range change updates every section of the page and survives navigation |
+| T-P5J7 | The unit's coverage table maps each journey to its spec file; no journey is a copy of an existing spec |
+
+### Compact workspace close-out (unit P5W, 2026-12-01)
+
+Slice B (B1 and B2) is built; its bullets and the Slice A *Verify* line
+are not all ticked. P5W matches each bullet of *UI refresh — compact
+workspace* to the code or to the spec line that superseded it, fixes what
+is missing, and ticks the boxes. The user validates the UI in person
+before it lands (implementation-phases — Phase 5).
 
 ## UX Standards (from UI UX Pro Max)
 
