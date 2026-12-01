@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   AttributionEntrySchema,
@@ -443,5 +443,89 @@ describe("DailyRollupSchema legacy ttl (data-model — TTL attribute expiresAt)"
       expect(result.data.expiresAt).toBe(1810000000);
       expect("ttl" in result.data).toBe(false);
     }
+  });
+});
+
+// Source: docs/specs/2026-05-15-data-model.md - "Price fields in the schema
+// (unit CL2, 2026-12-01)", T-CL13 / T-CL14: the read side keeps its output
+// type; an entry stored without cost reads as cost 0 with priceMissing true.
+describe("DailyRollupSchema price fields (data-model - Price fields in the schema; T-CL13, T-CL14)", () => {
+  const sonnetWithoutCost = Object.fromEntries(
+    Object.entries(VALID_ROLLUP.models["claude-sonnet"]).filter(
+      ([key]) => key !== "cost",
+    ),
+  );
+  const priceMissingRollup = {
+    ...VALID_ROLLUP,
+    cost: VALID_ROLLUP.models.other.cost,
+    models: {
+      "claude-sonnet": {
+        ...sonnetWithoutCost,
+        costEstimated: true,
+        priceMissing: true,
+      },
+      other: VALID_ROLLUP.models.other,
+    },
+  };
+
+  it("reads an entry stored without cost as cost 0 with priceMissing true, keeping the cost invariant", () => {
+    const result = DailyRollupSchema.safeParse(priceMissingRollup);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.models["claude-sonnet"]?.cost).toBe(0);
+      expect(result.data.models["claude-sonnet"]?.priceMissing).toBe(true);
+    }
+  });
+
+  it("keeps cost a number in the read-side output type (T-CL14)", () => {
+    type Entry = NonNullable<
+      (typeof DailyRollupSchema)["_output"]["models"]["claude-sonnet"]
+    >;
+    expectTypeOf<Entry["cost"]>().toEqualTypeOf<number>();
+  });
+
+  it("accepts priceEffectiveFrom as a list of UTC ISO timestamps and keeps it", () => {
+    const stamps = ["2026-01-01T00:00:00Z", "2026-10-07T12:00:00.000Z"];
+    const result = DailyRollupSchema.safeParse({
+      ...VALID_ROLLUP,
+      models: {
+        ...VALID_ROLLUP.models,
+        "claude-sonnet": {
+          ...VALID_ROLLUP.models["claude-sonnet"],
+          priceEffectiveFrom: stamps,
+        },
+      },
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.models["claude-sonnet"]?.priceEffectiveFrom).toEqual(
+        stamps,
+      );
+    }
+  });
+
+  it.each([
+    ["a UTC offset", ["2026-01-01T00:00:00+10:00"]],
+    ["a bare date", ["2026-01-01"]],
+    ["not a list", "2026-01-01T00:00:00Z"],
+  ])("rejects priceEffectiveFrom with %s", (_label, priceEffectiveFrom) => {
+    const result = DailyRollupSchema.safeParse({
+      ...VALID_ROLLUP,
+      models: {
+        ...VALID_ROLLUP.models,
+        "claude-sonnet": {
+          ...VALID_ROLLUP.models["claude-sonnet"],
+          priceEffectiveFrom,
+        },
+      },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("still requires cost on an attribution entry", () => {
+    const noCost = Object.fromEntries(
+      Object.entries(ATTRIBUTION_ENTRY).filter(([key]) => key !== "cost"),
+    );
+    expect(AttributionEntrySchema.safeParse(noCost).success).toBe(false);
   });
 });

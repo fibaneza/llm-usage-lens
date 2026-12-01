@@ -14,6 +14,14 @@ export type { ModelKey, ModelMeta } from "./models";
 export { IdentityRecordSchema } from "./identity";
 export type { IdentityRecord } from "./identity";
 
+export {
+  BedrockPriceEntrySchema,
+  BedrockPriceTableSchema,
+  lookupBedrockPrice,
+} from "./prices/price-table";
+export type { BedrockPriceEntry } from "./prices/price-table";
+export { BEDROCK_PRICES_AP_SOUTHEAST_2 } from "./prices/bedrock-ap-southeast-2";
+
 export { COLLECTOR_REGION } from "./region";
 
 export { runBounded } from "./run-bounded";
@@ -43,6 +51,7 @@ export {
   DailyRollupSchema,
   DatedDailyRollupSchema,
   ModelUsageSchema,
+  ModelUsageWriteSchema,
 } from "./schemas/daily-rollup";
 export type {
   AttributionEntry,

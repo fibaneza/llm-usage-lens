@@ -1187,7 +1187,7 @@ User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lak
 - [ ] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit)
 - [x] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`; built on `feature/phase-6-collector-package`, 2026-12-01)
   Verify: T-CL1–T-CL3 (System Architecture — *Collector code layout*, *Captured data*)
-- [ ] **CL2** Collector core (`feature/phase-6-collector-core`)
+- [x] **CL2** Collector core (`feature/phase-6-collector-core`; 2026-12-01)
   Verify: T-CL4–T-CL14 (System Architecture — *Lambda Collector Flow*, *Three-source merge rules*, *Today's cost fallback*, *Price table*; Data Model — *DailyRollup*)
 - [ ] **CL3** Handler, writer, sync status, local run (`feature/phase-6-collector-handler`)
   Verify: T-CL15–T-CL20 (System Architecture — *Lambda Collector Flow* steps 6–7, *Collector code layout*; Platform — *Data isolation*)

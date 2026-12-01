@@ -166,3 +166,57 @@ describe("DailyRollupItemSchema expiresAt (data-model — TTL attribute expiresA
     }
   });
 });
+
+// Source: docs/specs/2026-05-15-data-model.md - "Price fields in the schema
+// (unit CL2, 2026-12-01)", T-CL13: on the write side `cost` may be absent
+// only with priceMissing true.
+describe("DailyRollupItemSchema price fields (data-model - Price fields in the schema; T-CL13)", () => {
+  const sonnetWithoutCost = Object.fromEntries(
+    Object.entries(VALID_ITEM.models["claude-sonnet"]).filter(
+      ([key]) => key !== "cost",
+    ),
+  );
+  const withSonnet = (entry: Record<string, unknown>) => ({
+    ...VALID_ITEM,
+    cost: 0.5,
+    models: { "claude-sonnet": entry },
+  });
+
+  it("accepts a model entry without cost when priceMissing is true, the rollup cost excluding it", () => {
+    const item = withSonnet({
+      ...sonnetWithoutCost,
+      costEstimated: true,
+      priceMissing: true,
+    });
+    expect(DailyRollupItemSchema.safeParse(item).success).toBe(true);
+  });
+
+  it.each([
+    ["no priceMissing flag", {}],
+    ["priceMissing false", { priceMissing: false }],
+  ])("rejects a model entry without cost and with %s", (_label, flag) => {
+    const item = withSonnet({ ...sonnetWithoutCost, ...flag });
+    expect(DailyRollupItemSchema.safeParse(item).success).toBe(false);
+  });
+
+  it("accepts a token-priced entry with cost, priceEffectiveFrom and costEstimated true", () => {
+    const item = withSonnet({
+      ...VALID_ITEM.models["claude-sonnet"],
+      costEstimated: true,
+      priceEffectiveFrom: ["2026-01-01T00:00:00Z"],
+    });
+    expect(
+      DailyRollupItemSchema.safeParse({ ...item, cost: 10.5 }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a non-UTC priceEffectiveFrom on the write side", () => {
+    const item = withSonnet({
+      ...VALID_ITEM.models["claude-sonnet"],
+      priceEffectiveFrom: ["2026-01-01T00:00:00+10:00"],
+    });
+    expect(
+      DailyRollupItemSchema.safeParse({ ...item, cost: 10.5 }).success,
+    ).toBe(false);
+  });
+});

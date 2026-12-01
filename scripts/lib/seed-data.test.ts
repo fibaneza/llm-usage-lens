@@ -22,6 +22,12 @@ const TODAY = "2026-10-23";
 type Seed = ReturnType<typeof buildSeedData>;
 type SeedRollup = Seed["rollups"][number] & { date: string };
 
+// Seed model cost is always present (Data Model - Entity: DailyRollup, price fields, CL2).
+function costOf(u: { cost?: number }): number {
+  expect(u.cost).toBeTypeOf("number");
+  return u.cost as number;
+}
+
 function rollupsOf(seed: Seed): SeedRollup[] {
   return seed.rollups as SeedRollup[];
 }
@@ -137,7 +143,7 @@ describe("buildSeedData — default profile", () => {
         0,
       );
       expect(
-        Math.abs(r.cost - (sum((u) => u.cost) + nonModelCost)),
+        Math.abs(r.cost - (sum((u) => costOf(u)) + nonModelCost)),
       ).toBeLessThan(1e-6);
       expect(r.inputTokens).toBe(sum((u) => u.inputTokens));
       expect(r.outputTokens).toBe(sum((u) => u.outputTokens));
@@ -282,7 +288,7 @@ describe("buildSeedData — non-model coverage (default profile)", () => {
 describe("buildSeedData — non-model separation (default profile)", () => {
   const rollups = rollupsOf(buildSeedData("default", NOW));
   const modelSum = (r: SeedRollup) =>
-    Object.values(r.models).reduce((acc, u) => acc + u.cost, 0);
+    Object.values(r.models).reduce((acc, u) => acc + costOf(u), 0);
   const nonModelSum = (r: SeedRollup) =>
     Object.values(r.nonModel ?? {}).reduce((acc, c) => acc + c.cost, 0);
 

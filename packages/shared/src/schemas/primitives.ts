@@ -11,6 +11,10 @@ export const AccountIdSchema = z
 // Date#toISOString() (UTC "Z"); offsets are accepted as valid ISO8601.
 export const Iso8601Schema = z.iso.datetime({ offset: true });
 
+// ISO8601 timestamp in UTC only (a trailing "Z"; no offset) — price moments
+// (System Architecture — Price table: `effectiveFrom` is UTC).
+export const UtcIso8601Schema = z.iso.datetime();
+
 // Parse a `YYYY-MM-DD` string as UTC-midnight epoch ms, mirroring
 // apps/dashboard/lib/date-range.ts (Rule 20.1 — UTC everywhere; no
 // local-timezone Date parsing). Returns null for impossible calendar dates:

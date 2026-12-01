@@ -1050,8 +1050,8 @@ describe.each(BODY_PARENTS)(
       expect(at(out, "usage", "outputTokens")).toBe(20);
       expect(at(out, "usage", "totalTokens")).toBe(30);
       expectNotKept(at(out, "usage", "cacheReadInputTokens"));
-      // Amended 2026-12-01 (round 3; round 4): `latency` keeps only a number.
-      expect(at(out, "PerformanceConfig", "latency")).toBe(REMOVED);
+      // Captured data, CL2 first step (2026-12-01): `latency` is an enum.
+      expect(at(out, "PerformanceConfig", "latency")).toBe("optimized");
       expect(at(out, "PerformanceConfig", "note")).toBe(REMOVED);
     });
 
@@ -1313,7 +1313,6 @@ const NUMERIC_KEYS = [
   "totalTokens",
   "inputTokenCount",
   "outputTokenCount",
-  "latency",
 ];
 
 // Allowlist (security): every numeric key is listed, not a sample.
@@ -1505,5 +1504,91 @@ const R4_PROBES: { name: string; input: unknown }[] = [
 describe("createSanitiser - round 4 probe (System Architecture - Captured data, amended 2026-12-01 round 3, T-CL1; Rule 50.6/50.9)", () => {
   it.each(R4_PROBES)("$name: no leak token in the output", ({ input }) => {
     expect(JSON.stringify(fresh().sanitise(input))).not.toMatch(R4_LEAK);
+  });
+});
+
+describe("createSanitiser - performanceConfig.latency is an enum (System Architecture - Captured data, CL2 first step 2026-12-01; T-CL1; Rule 50.6)", () => {
+  const latencyOf = (value: unknown): unknown =>
+    at(
+      fresh().sanitise({
+        requestParameters: { performanceConfig: { latency: value } },
+      }),
+      "requestParameters",
+      "performanceConfig",
+      "latency",
+    );
+
+  it.each(["standard", "optimized"])("keeps %s", (value) => {
+    expect(latencyOf(value)).toBe(value);
+  });
+
+  // Security allowlist: exact, case-sensitive match; every other type fails closed.
+  it.each([
+    ["wrong case", "Optimized"],
+    ["upper case", "STANDARD"],
+    ["padded", " standard"],
+    ["unknown word", "fast"],
+    ["free text", "write me a poem"],
+    ["empty string", ""],
+    ["number", 100],
+    ["null", null],
+    ["object", { standard: true }],
+  ])("%s becomes [removed]", (_name, value) => {
+    expect(latencyOf(value)).toBe(REMOVED);
+  });
+
+  it("applies under a response body and a differently cased key too", () => {
+    const out = fresh().sanitise({
+      responseElements: { PerformanceConfig: { Latency: "standard" } },
+      additionalEventData: { performanceConfig: { latency: 12 } },
+    });
+    expect(at(out, "responseElements", "PerformanceConfig", "Latency")).toBe(
+      "standard",
+    );
+    expect(at(out, "additionalEventData", "performanceConfig", "latency")).toBe(
+      REMOVED,
+    );
+  });
+});
+
+describe("createSanitiser - a comma without a space is part of a user name (System Architecture - Captured data, CL2 first step 2026-12-01; T-CL1; Rule 50.6)", () => {
+  const NAME_C = ["ja", "ne", ",", "doe"].join("");
+
+  it("username=<v,w>, arn=... maps the whole name and the ARN name to the same user-<n>", () => {
+    const out = fresh().sanitise(
+      lake([
+        {
+          userIdentity: `{type=IAMUser, username=${NAME_C}, arn=arn:aws:iam::${A}:user/${NAME_C}}`,
+        },
+      ]),
+    );
+    const cell = String(lakeCell(out, "userIdentity"));
+    expect(cell).toContain("username=user-1,");
+    expect(cell).toMatch(/:user\/user-1\b/);
+    expect(cell).not.toMatch(/user-2/);
+    expect(cell).not.toContain(",doe");
+    expect(JSON.stringify(out)).not.toMatch(/jane|doe/);
+  });
+
+  it("a comma followed by a space still ends the username value", () => {
+    const out = fresh().sanitise(
+      lake([{ userIdentity: `{username=${NAME}, type=IAMUser}` }]),
+    );
+    expect(lakeCell(out, "userIdentity")).toBe(
+      "{username=user-1, type=IAMUser}",
+    );
+  });
+
+  it("the same comma name outside a username= pair maps to the same user-<n> in a bare IAM user ARN", () => {
+    const out = fresh().sanitise(
+      lake([
+        {
+          userIdentity: `{username=${NAME_C}}`,
+          other: `arn:aws:iam::${A}:user/${NAME_C}`,
+        },
+      ]),
+    );
+    expect(JSON.stringify(out)).not.toMatch(/jane|doe/);
+    expect(lakeCell(out, "other")).toMatch(/:user\/user-1$/);
   });
 });

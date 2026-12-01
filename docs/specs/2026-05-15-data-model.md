@@ -251,6 +251,28 @@ Attributes:
   expiresAt        number           epoch seconds = lastUpdatedAt + 365 days (decided 2026-11-10; renamed from `ttl` 2026-11-17, see below)
 ```
 
+> **Price fields in the schema (unit CL2, 2026-12-01).** The stored model
+> entry carries the optional `priceEffectiveFrom` (a list of UTC ISO
+> timestamps) and `priceMissing`. `cost` may be absent **only** with
+> `priceMissing: true`; any other entry without `cost` fails validation
+> (T-CL13). The write-side `DailyRollupItemSchema` enforces this. The
+> read-side `DailyRollupSchema` keeps its output type: an entry stored
+> without `cost` is read as `cost: 0` with `priceMissing: true`, so the
+> cost invariant and every existing consumer are unchanged (agent
+> decision, 2026-12-01: changing the type for every consumer belongs to
+> the unit that shows the marker; T-CL14). **Until unit PM1 shows "price
+> missing" for such an entry, the collector must not go live**
+> (implementation-phases — *Round 5*).
+>
+> *Agent decision (2026-12-01, unit CL2):* a model entry with
+> `priceMissing: true` carries empty `byUser` and `byService` maps, because
+> an attribution entry's `cost` is required and writing `0` would break
+> "gaps are never zero". That day's CloudTrail token attribution for the
+> model is therefore absent until Cost Explorer reports the model's cost
+> (the next hourly run after it does fills both maps). The read-side
+> `ModelUsageSchema` is a parse-then-transform schema for this reason; no
+> consumer uses `.shape` or `.extend` on it.
+
 > **TTL attribute `expiresAt` (agent decision, 2026-11-17, fix/rollup-ttl-attribute).** DynamoDB allows one TTL attribute per table, and the FoundationStack table's is `expiresAt` (Platform spec; the audit records use it). The rollup attribute was `ttl`, so rollups would never have expired in AWS. Rollups now write `expiresAt` (epoch seconds) instead. It is **required** in the write-side `DailyRollupItemSchema` (collector and seeds) and **optional** in `DailyRollupSchema`, so items seeded before the rename (which carry `ttl`) still parse on read, the same backward-compatibility rule as `date`; reseed local tables to drop `ttl`. A CDK test asserts the table's TTL attribute equals the attribute the rollup schema writes, so the two cannot drift again. The table and the audit records are unchanged.
 
 > **`date` attribute (audit A2; adopted 2026-10-28).** Without it, the day exists only in `SK` (`DAILY#…`) and `gsi1pk` (`DATE#…`). Those key attributes are not in `DailyRollupSchema`, so a Zod parse strips them, and range or trend consumers lose the day. Add `date` (`YYYY-MM-DD`, UTC, Rule 20.1) as a plain attribute that the collector and seed scripts write. It is **optional** in `DailyRollupSchema`, so items written before it existed still parse. The check that `date` matches `SK` (`DAILY#…`) and `gsi1pk` (`DATE#…`) belongs in a **write-side item schema**, `DailyRollupItemSchema` in `packages/shared/src/schemas/` (the full DynamoDB item including key attributes, used by the collector and seed scripts), not in `DailyRollupSchema`, which never sees the key attributes. Data-access functions return `date` on every rollup, deriving it from `SK` for items written without it, so no backfill is needed. When an item has a stored `date` that disagrees with the day in its `SK`, the read **fails** (Rule 60.17): the item is corrupt, because every writer validates with `DailyRollupItemSchema`. The read never silently picks one of the two days (decided 2026-10-28). Lands in Phase 3.1a.

@@ -1,9 +1,11 @@
 import { z } from "zod";
 
+import { ModelKeySchema } from "../models";
 import { dailySk, datePk } from "../table";
 import {
   COST_INVARIANT_REFINEMENT,
   DailyRollupBaseSchema,
+  ModelUsageWriteSchema,
   hasConsistentCost,
 } from "./daily-rollup";
 import { UtcDaySchema } from "./primitives";
@@ -19,6 +21,7 @@ export const DailyRollupItemSchema = DailyRollupBaseSchema.extend({
   gsi1pk: z.string().min(1),
   gsi1sk: z.string().min(1),
   date: UtcDaySchema,
+  models: z.partialRecord(ModelKeySchema, ModelUsageWriteSchema),
   // Required on write: the table TTL attribute (data-model spec — "TTL attribute `expiresAt`").
   expiresAt: z.number().int().positive(),
 })

@@ -16,7 +16,8 @@ const IPV6 = /(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/g;
 const DOC_IPV4 = /^(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}$/;
 const SESSION_ARN = /(:assumed-role\/[^/\s"]+\/)([^/\s"]+)/g;
 const PRINCIPAL_ID = /\b(AROA[A-Z0-9]{17}):([^\s"]+)/g;
-const IAM_USER_ARN = /(:user\/(?:[^/\s"]+\/)*)([^/\s"]+)/g;
+// A comma ends a name only before whitespace, `}` or the end (CL2 first step).
+const IAM_USER_ARN = /(:user\/(?:[^/\s"]+\/)*)((?:[^/\s",}]|,(?![\s}]|$))+)/g;
 const PLACEHOLDER_SESSION = /^session-\d+$/;
 const PLACEHOLDER_USER = /^user-\d+$/;
 const EMAIL =
@@ -28,7 +29,8 @@ const MAPPED_IPV6 = /(?<![\w:.])::ffff:(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)/gi;
 const INVOCATION_LOG = "ModelInvocationLog";
 // Captured data, amended 2026-12-01 (round 3; round 4): user names in
 // CloudTrail Lake `{k=v, …}` text, matched case-insensitively.
-const KV_USER = /(\b(?:username|sourceidentity)=)([^,{}\s]+)/gi;
+const KV_USER =
+  /(\b(?:username|sourceidentity)=)((?:[^,{}\s]|,(?![\s}]|$))+)/gi;
 const KV_ON_BEHALF = /(\bonbehalfof=\{[^}]*?\buserid=)([^,{}\s]+)/gi;
 const MODEL_ID_SHAPE = /^[A-Za-z0-9.:_/-]{1,200}$/;
 const LAKE_ROWS = "queryresultrows";
@@ -67,8 +69,9 @@ const NUMERIC_LEAVES = new Set([
   "totaltokens",
   "inputtokencount",
   "outputtokencount",
-  "latency",
 ]);
+// AWS performanceConfig.latency enum, case-sensitive.
+const LATENCY_VALUES = new Set(["standard", "optimized"]);
 const BODY_CONTAINERS = new Set([
   "inferenceconfig",
   "usage",
@@ -247,6 +250,11 @@ export function createSanitiser(): { sanitise(value: unknown): unknown } {
   const bodyLeaf = (lower: string, value: unknown): unknown => {
     if (NUMERIC_LEAVES.has(lower)) {
       return typeof value === "number" ? numberValue(value) : REMOVED;
+    }
+    if (lower === "latency") {
+      return typeof value === "string" && LATENCY_VALUES.has(value)
+        ? value
+        : REMOVED;
     }
     if (lower === "modelid" && typeof value === "string") {
       return MODEL_ID_SHAPE.test(value) ? text(value) : REMOVED;

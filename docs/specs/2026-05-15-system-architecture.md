@@ -753,10 +753,12 @@ shape (letters, digits and `.:-_/`, at most 200 characters), otherwise
 that is a single string are bodies: `[removed]` unless they parse as JSON. Details (agent decisions, 2026-12-01, round 4): a `username` whose
 whole value is an email becomes `user<n>@example.com` as before, while
 `sourceidentity` and `userid` always become `user-<n>` (both are fake);
-Lake handling applies under a `QueryResultRows` key; Bedrock's
-`performanceConfig.latency` is an enum (`standard`, `optimized`), so under
-the numeric-only rule the sanitised copy shows `[removed]` there (open for
-the user: allow those two enum values). Details (agent
+Lake handling applies under a `QueryResultRows` key; Bedrock's `performanceConfig.latency` is an enum, so it keeps exactly
+`standard` or `optimized` (any other value becomes `[removed]`; coordinator
+direction from the CL1 review, 2026-12-01, superseding the open point that
+removed it). In `username=` text a comma not followed by a space is part
+of the name, and an IAM user ARN's name ends at a comma, so the two map to
+the same `user-<n>` (2026-12-01, CL2 first step). Details (agent
 decisions, 2026-12-01, same review round, fail closed): a
 `ModelInvocationLog` keeps its top-level metadata (`schemaType`,
 `schemaVersion`, `timestamp`, `accountId`, `region`, `requestId`,
