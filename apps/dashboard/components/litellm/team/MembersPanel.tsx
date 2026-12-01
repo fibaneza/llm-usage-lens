@@ -4,6 +4,7 @@ import {
   LiteLLMMembersResponseSchema,
   LiteLLMUserDetailResponseSchema,
 } from "@llm-usage-lens/shared";
+import { useQueryStates } from "nuqs";
 import { useId, useState } from "react";
 import { z } from "zod";
 
@@ -24,6 +25,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { AcceptInviteDialog } from "@/components/settings/access/AcceptInviteDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  SORT_PARAMS,
+  SortableHeader,
+} from "@/components/tables/SortableHeader";
+import { formatSydneyDate } from "@/lib/sydney-time";
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
 import {
   Dialog,
@@ -46,6 +52,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import { MEMBER_SORT_KEYS, ROLE_LABEL, sortMembers } from "./member-sort";
 import { NativeSelect } from "./native-select";
 import type { TeamPanelProps } from "./panel-props";
 import { EmptyState } from "@/components/display/EmptyState";
@@ -66,7 +73,9 @@ import { useTeamDetail } from "../use-team-detail";
 import { memberPath, teamPath, useTeamWrite } from "./use-team-write";
 
 const NEAR_BUDGET_PERCENT = 80;
+const NONE = "—";
 const HIDDEN = "Hidden until per-user reporting is approved";
+const URL_KEYS = { sort: "msort", dir: "mdir" } as const;
 
 const parsed = (value: string) =>
   value.trim() === "" ? undefined : Number(value);
@@ -645,6 +654,7 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
   const [nearOnly, setNearOnly] = useState(false);
   const [search, setSearch] = useState("");
   const isMobile = useIsMobile();
+  const [sortParams] = useQueryStates(SORT_PARAMS, { urlKeys: URL_KEYS });
   if (detail.status === "unavailable" || members.status === "unavailable") {
     return <Unavailable />;
   }
@@ -659,7 +669,7 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
   const { items, candidates, litellmTeamId, truncated } = members.data;
   const teamName = detail.data.team.alias ?? "this team";
   const term = search.trim().toLowerCase();
-  const shown = items.filter(
+  const filtered = items.filter(
     (m) =>
       (!nearOnly ||
         (m.spend !== undefined &&
@@ -669,6 +679,11 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
       (term === "" ||
         (m.name ?? "").toLowerCase().includes(term) ||
         m.email.toLowerCase().includes(term)),
+  );
+  const shown = sortMembers(
+    filtered.map((m) => ({ ...m, id: m.userId, name: m.name ?? m.email })),
+    sortParams.sort,
+    sortParams.dir === "desc" ? "desc" : "asc",
   );
   const actionProps = (member: Member, name: string) => ({
     teamId,
@@ -781,6 +796,14 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                 ) : null}
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   <div className="min-w-0">
+                    <dt className="text-muted-foreground text-xs">Role</dt>
+                    <dd>{member.role ? ROLE_LABEL[member.role] : NONE}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground text-xs">Joined</dt>
+                    <dd>{formatSydneyDate(member.joinedAt ?? null, NONE)}</dd>
+                  </div>
+                  <div className="min-w-0">
                     <dt className="text-muted-foreground text-xs">Spend</dt>
                     <dd className="font-mono tabular-nums">
                       {member.spend === undefined
@@ -803,9 +826,25 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
           <TableCaption className="sr-only">Team members</TableCaption>
           <TableHeader>
             <TableRow>
-              <TableHead>Member</TableHead>
-              <TableHead className="text-right">Spend</TableHead>
-              <TableHead className="text-right">Budget</TableHead>
+              {(
+                [
+                  ["member", "Member", undefined],
+                  ["role", "Role", undefined],
+                  ["joined", "Joined", undefined],
+                  ["spend", "Spend", "text-right"],
+                  ["budget", "Budget", "text-right"],
+                ] as const
+              ).map(([key, label, className]) => (
+                <SortableHeader
+                  key={key}
+                  sortKey={key}
+                  sortKeys={MEMBER_SORT_KEYS}
+                  urlKeys={URL_KEYS}
+                  {...(className ? { className } : {})}
+                >
+                  {label}
+                </SortableHeader>
+              ))}
               <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -836,6 +875,12 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                         </span>
                       ) : null}
                     </span>
+                  </TableCell>
+                  <TableCell>
+                    {member.role ? ROLE_LABEL[member.role] : NONE}
+                  </TableCell>
+                  <TableCell>
+                    {formatSydneyDate(member.joinedAt ?? null, NONE)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {member.spend === undefined

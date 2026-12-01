@@ -128,7 +128,7 @@ function TeamSpendContent({
           />
         </div>
         <DailySpend daily={daily} />
-        <MemberSpendTable members={memberSum.members} />
+        <MemberSpendTable members={memberSum.members} teamPageColumns />
         <p className="text-muted-foreground text-sm">
           This team has no LiteLLM team of its own. Budgets, limits and keys are
           managed in LiteLLM.

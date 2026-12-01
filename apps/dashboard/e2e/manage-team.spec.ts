@@ -122,6 +122,8 @@ async function mockApi(page: Page) {
               maxBudget: 150,
               rpmLimit: null,
               tpmLimit: null,
+              role: "lead",
+              joinedAt: "2026-11-03T10:00:00Z",
             },
           ],
         });
@@ -186,6 +188,97 @@ test.describe("Management -> Team page", () => {
     await expect(shown).toContainText(/you will not see this again/i);
     await shown.getByRole("button", { name: "Close" }).click();
     await expect(page.getByText(KEY_VALUE)).toHaveCount(0);
+  });
+
+  // Source: Design System - "Team page member list (unit TMV1)", TMV-D1..D4 and
+  // T-TMV7: the Role and Joined columns, and a header click sorting the rows by
+  // Joined (an instant, missing last) and by Spend. The ordering rules are
+  // proved in member-sort.test.ts (T-TMV5); this reads them in the real shell.
+  test("T-TMV7: the member list shows Role and Joined and sorts by Joined and by Spend, axe-clean at desktop (TMV-D1, TMV-D4)", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInAsTestUser(context, { roles: ["internal-org-admin"] });
+    await mockApi(page);
+    const row = (
+      id: string,
+      name: string,
+      spend: number,
+      extra: Record<string, unknown>,
+    ) => ({
+      userId: `u-${id}`,
+      oid: `oid-${id}`,
+      name,
+      email: `${id}@example.test`,
+      spend,
+      maxBudget: 150,
+      rpmLimit: null,
+      tpmLimit: null,
+      ...extra,
+    });
+    await page.route(`**/api/litellm/teams/${TEAM_ID}/members`, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            json: {
+              data: {
+                connected: true,
+                items: [
+                  row("ada", "Ada Lovelace", 77.1, {
+                    role: "lead",
+                    joinedAt: "2026-11-03T10:00:00Z",
+                  }),
+                  row("bob", "Bob Builder", 130, {
+                    role: "member",
+                    joinedAt: "2026-10-01T00:00:00Z",
+                  }),
+                  row("cy", "Cy Poe", 40, {}),
+                ],
+              },
+            },
+          })
+        : route.fallback(),
+    );
+    await page.goto(`${TEAM_URL}?view=members`);
+    await waitForHydration(page);
+    const members = page.getByRole("region", { name: "LiteLLM members" });
+    const names = async () =>
+      (await members.getByRole("row").allTextContents())
+        .slice(1)
+        .map((t) =>
+          ["Ada Lovelace", "Bob Builder", "Cy Poe"].find((n) => t.includes(n)),
+        );
+
+    const ada = members.getByRole("row", { name: /Ada Lovelace/ });
+    await expect(ada.getByRole("cell", { name: "Team lead" })).toBeVisible();
+    await expect(
+      ada.getByRole("cell", { name: "3 Nov 2026 AEDT" }),
+    ).toBeVisible();
+    await expect(
+      members
+        .getByRole("row", { name: /Cy Poe/ })
+        .getByRole("cell", { name: "—" }),
+    ).toHaveCount(2);
+
+    const joined = members.getByRole("columnheader", { name: "Joined" });
+    await joined.getByRole("button").click();
+    await expect(joined).toHaveAttribute("aria-sort", "ascending");
+    await expect(page).toHaveURL(/msort=joined/);
+    await expect
+      .poll(() => names())
+      .toEqual(["Bob Builder", "Ada Lovelace", "Cy Poe"]);
+
+    const spend = members.getByRole("columnheader", { name: "Spend" });
+    await spend.getByRole("button").click();
+    await spend.getByRole("button").click();
+    await expect(spend).toHaveAttribute("aria-sort", "descending");
+    await expect(page).toHaveURL(/msort=spend/);
+    await expect(page).toHaveURL(/mdir=desc/);
+    await expect
+      .poll(() => names())
+      .toEqual(["Bob Builder", "Ada Lovelace", "Cy Poe"]);
+
+    await expectNoBlockingViolations(page, "axe on the Team member list");
   });
 
   // Review blocker U2: the page escapes the nav-driven gates, so it carries its

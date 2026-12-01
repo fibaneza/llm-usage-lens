@@ -20,7 +20,15 @@ import { getItem } from "./store";
 // affiliations.ts listTeamMembers on purpose: that one returns one cursor page
 // of full items under a session scope; this reads every page, oids only.
 export async function listAllTeamMemberOids(teamId: string): Promise<string[]> {
-  const oids: string[] = [];
+  return [...(await listTeamMemberJoined(teamId)).keys()];
+}
+
+// Each member oid of a team with the affiliation's createdAt (TMV-D2: the
+// "Joined" column), across all GSI1 pages.
+export async function listTeamMemberJoined(
+  teamId: string,
+): Promise<Map<string, string>> {
+  const joined = new Map<string, string>();
   let startKey: Record<string, unknown> | undefined;
   do {
     const page = await getDocumentClient().send(
@@ -36,11 +44,12 @@ export async function listAllTeamMemberOids(teamId: string): Promise<string[]> {
       }),
     );
     for (const item of page.Items ?? []) {
-      oids.push(MemberAffiliationSchema.parse(item).oid);
+      const affiliation = MemberAffiliationSchema.parse(item);
+      joined.set(affiliation.oid, affiliation.createdAt);
     }
     startKey = page.LastEvaluatedKey;
   } while (startKey);
-  return oids;
+  return joined;
 }
 
 // Pending (pre-staged) affiliations of a team: counted, never bound

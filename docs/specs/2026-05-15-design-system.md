@@ -1630,14 +1630,37 @@ for each memeber, option to sort data, and the date on join, plus spents".
   Spend, Budget, Actions. Role and Joined come from the app's records: a
   team scope on this team (added here or from Entra), and the creation
   time of the membership. They are read per request and never cached
-  (Rule 60.10). A row with no app membership (a LiteLLM-only member)
-  shows "—" in both.
+  (Rule 60.10). The role comes from the team scope alone: a holder of
+  this team's scope with no membership record shows "Team lead" and
+  Joined "—" (coordinator ruling, 2026-12-02, TMV1 review). A row with
+  neither (a LiteLLM-only member) shows "—" in both.
 - **TMV-D2 — Joined** is an instant shown as a Sydney date with its zone
   label, through `lib/sydney-time.ts` (Rule 20.15).
 - **TMV-D3 — Spend** is the figure the row already has: the member's
   LiteLLM-reported spend in this team, or for a team with no LiteLLM team
   the member's share of the member sum (App Teams spec). No new figure
   and no new LiteLLM call. An absent figure is "—", never `0`.
+  *Coordinator ruling, 2026-12-02 (unit TMV1)* [reason: the user's ask
+  covers both team kinds; `components/settings/access/` is TL1's]: the
+  linked team's list is `MembersPanel`; a team with no LiteLLM team gets
+  the same columns and sort on the member table its Team page already
+  shows, the Spend panel's member-sum table (`MemberSpendTable`, opt-in,
+  so Cost by team's sum of members renders as before). Role and Joined
+  are added to the member rows of `/api/litellm/teams/[teamId]/members`
+  and to the unlinked team's member sum of `/api/litellm/teams/[teamId]`,
+  per request after the scope check. *Amended by coordinator ruling,
+  2026-12-02 (TMV1 review):* the unlinked team's answer carries them for
+  every caller of that route (the same scope check and audience),
+  including Cost by team's sum of members for an open team, which does not
+  render them; the Organisation route and a linked team's member sum
+  carry neither [stripping them on `include=memberSum` would also strip
+  the Team usage page, which sends it]. No new route and no new LiteLLM
+  call.
+  *Agent decision, 2026-12-02 (TMV1):* a spend hidden by the Organisation
+  cap (LD23) keeps its words, "Hidden until per-user reporting is
+  approved", in both tables [the hidden figure is named in text, coordinator
+  ruling 2026-11-17, checked by `e2e/litellm-a11y.spec.ts`]; "—" is for a
+  figure that is otherwise absent. Neither is ever `0`.
 - **TMV-D4 — Sorting.** Every column but Actions sorts, with the one
   `SortableHeader` and its own URL keys `msort` and `mdir`; in the
   browser, on the rows already sent. Missing values last, "No limit" as
@@ -1651,7 +1674,7 @@ for each memeber, option to sort data, and the date on join, plus spents".
 | Test | Proves |
 |---|---|
 | T-TMV1 | The member rows carry `role` and `joinedAt` for the callers who may read the list; scope is checked before the read; the values are not cached (two reads after a grant differ) |
-| T-TMV2 | Role: a lead added here, a lead from Entra, a member; a LiteLLM-only row shows "—" |
+| T-TMV2 | Role: a lead added here, a lead from Entra, a member; a LiteLLM-only row shows "—"; a scope holder with no membership record shows "Team lead" with Joined "—" |
 | T-TMV3 | Joined: the Sydney date with the zone label; "—" when absent |
 | T-TMV4 | Spend: linked and member-sum teams show the figure the page already had; absent is "—" |
 | T-TMV5 | The sort function: one row per class (text, date, money, missing, "No limit", ties) |

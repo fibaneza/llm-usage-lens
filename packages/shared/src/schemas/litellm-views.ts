@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { PersonStateSchema } from "./access-control";
 import { CombinedMeResponseSchema } from "./combined";
+import { Iso8601Schema } from "./primitives";
 
 // Source: docs/specs/2026-11-10-litellm.md - "API routes" (read routes) and
 // Rule 20.11 (response shapes validated on both ends). Object schemas strip
@@ -74,6 +75,11 @@ export const MemberSumSchema = z.object({
       // Absent for an unmatched member and while the Organisation cap hides
       // per-user cost (LD23, AT3).
       spend: z.number().optional(),
+      // Unit TMV1 (coordinator ruling on TMV-D3): set only on the Team page's
+      // read, per request after the scope check; never in the Organisation
+      // or Cost by team answers.
+      role: z.enum(["lead", "member"]).optional(),
+      joinedAt: Iso8601Schema.optional(),
     }),
   ),
 });
@@ -134,6 +140,11 @@ const MemberSchema = z.object({
   name: z.string().optional(),
   // Unit AP1 (D-AP-7): a flag, never the sign-in time.
   signedIn: z.boolean().optional(),
+  // Unit TMV1 (Design System - Team page member list, TMV-D1): from the app's
+  // records, read per request after any cached read; absent on a row with no
+  // app membership (a LiteLLM-only member).
+  role: z.enum(["lead", "member"]).optional(),
+  joinedAt: Iso8601Schema.optional(),
   // Unit INV2 (Access Control - Placing a person by hand): for callers who may
   // write members only; `identityOid` is a signed-in person who is not a member.
   state: MemberStateSchema.optional(),

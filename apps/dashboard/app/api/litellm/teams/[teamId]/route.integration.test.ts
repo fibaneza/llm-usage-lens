@@ -5,6 +5,10 @@ import { grantAdminScope } from "@/lib/data/access/admin-scopes";
 import { createAppTeam } from "@/lib/data/access/app-teams";
 import { getIdentityLink } from "@/lib/data/access/identity-links";
 import { ctxAt, ok } from "@/test/support/access-test-support";
+import {
+  affiliationOf,
+  seedAdminScope,
+} from "@/test/support/matrix-route-support";
 import { holdFetch, macrotask, trackSettled } from "@/test/support/fetch-hold";
 import { clearTable } from "@/test/support/test-support";
 import {
@@ -608,4 +612,101 @@ describe("GET /api/litellm/teams/[teamId] - a created team (App Teams; MI-D7; T-
       expect(state.fake.calls).toHaveLength(0);
     },
   );
+});
+
+// Source: Design System - "Team page member list (unit TMV1)", TMV-D1, TMV-D3
+// (coordinator ruling, 2026-12-02: the member sum of the Team page's read
+// carries `role` and `joinedAt` for an unlinked team, read per request after
+// the scope check; the Cost by team answer of a LINKED team, `?include=
+// memberSum`, carries neither), T-TMV1, Rule 60.10 (not cached).
+describe("GET /api/litellm/teams/[teamId] - member rows with role and joinedAt (TMV1; T-TMV1)", () => {
+  const get = async (team: string, query = `?${DATES}`) =>
+    call(await load(), `/api/litellm/teams/${team}${query}`, { teamId: team });
+  type Row = { oid: string; role?: string; joinedAt?: string };
+
+  it("an unlinked team's memberSum rows carry role (lead / member) and joinedAt = the affiliation createdAt (TMV-D3 ruling)", async () => {
+    await seedScenario();
+    await seedAdminScope(SCENARIO.u1.oid, "team", SCENARIO.teamId);
+    installMemberSumFake(state, SCENARIO_FAKE);
+    signInAs("admin");
+
+    const { res, body } = await get("team-u");
+    const members = body.data.memberSum.members as Row[];
+    const row = (oid: string) => members.find((m) => m.oid === oid);
+
+    expect(res.status).toBe(200);
+    expect(row(SCENARIO.u1.oid)).toMatchObject({
+      role: "lead",
+      joinedAt: (await affiliationOf(SCENARIO.u1.oid))?.createdAt,
+    });
+    expect(row(SCENARIO.u2.oid)).toMatchObject({
+      role: "member",
+      joinedAt: (await affiliationOf(SCENARIO.u2.oid))?.createdAt,
+    });
+    expect(row(SCENARIO.u3.oid)?.role).toBe("member");
+    expect(MemberSumSchema.parse(body.data.memberSum).members).toHaveLength(3);
+  });
+
+  // TMV-D3 ruling amendment (2026-12-02): the unlinked answer carries them for
+  // every caller, including the `?include=memberSum` of Team usage.
+  it("an unlinked team with ?include=memberSum still carries role and joinedAt on its memberSum rows (TMV-D3; T-TMV1)", async () => {
+    await seedScenario();
+    await seedAdminScope(SCENARIO.u1.oid, "team", SCENARIO.teamId);
+    installMemberSumFake(state, SCENARIO_FAKE);
+    signInAs("admin");
+
+    const { res, body } = await get("team-u", `?${DATES}&include=memberSum`);
+    const members = body.data.memberSum.members as Row[];
+
+    expect(res.status).toBe(200);
+    expect(members.find((m) => m.oid === SCENARIO.u1.oid)).toMatchObject({
+      role: "lead",
+      joinedAt: (await affiliationOf(SCENARIO.u1.oid))?.createdAt,
+    });
+    expect(members.find((m) => m.oid === SCENARIO.u2.oid)?.role).toBe("member");
+  });
+
+  it("an out-of-scope caller gets the 404 and no role data (scope before the read; T-TMV1)", async () => {
+    await seedScenario();
+    installMemberSumFake(state, SCENARIO_FAKE);
+    signInAs("memberB");
+
+    const { res, body } = await get("team-u");
+
+    await expectError(res, 404, "NOT_FOUND");
+    expect(JSON.stringify(body)).not.toMatch(/joinedAt|"role"/);
+  });
+
+  it("the role is read per request, never cached: a grant between two reads changes the second (Rule 60.10; T-TMV1)", async () => {
+    await seedScenario();
+    installMemberSumFake(state, SCENARIO_FAKE);
+    signInAs("admin");
+    const first = await get("team-u");
+    expect(
+      (first.body.data.memberSum.members as Row[]).find(
+        (m) => m.oid === SCENARIO.u2.oid,
+      )?.role,
+    ).toBe("member");
+
+    await seedAdminScope(SCENARIO.u2.oid, "team", SCENARIO.teamId);
+
+    const second = await get("team-u");
+    expect(
+      (second.body.data.memberSum.members as Row[]).find(
+        (m) => m.oid === SCENARIO.u2.oid,
+      )?.role,
+    ).toBe("lead");
+  });
+
+  it("a LINKED team's ?include=memberSum (the Cost by team path) carries no role or joinedAt (TMV-D3 ruling)", async () => {
+    installMemberSumFake(state, {
+      daily: { "a1@company.com": [{ date: "2026-11-02", spend: 2.25 }] },
+    });
+    signInAs("admin");
+
+    const { body } = await get("team-a", `?${DATES}&include=memberSum`);
+
+    expect(body.data.memberSum.members.length).toBeGreaterThan(0);
+    expect(JSON.stringify(body.data.memberSum)).not.toMatch(/joinedAt|"role"/);
+  });
 });

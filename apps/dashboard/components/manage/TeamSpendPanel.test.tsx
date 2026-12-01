@@ -346,3 +346,72 @@ describe("TeamSpendPanel states (LD37; App Teams - AT6, AT7; Design System - Lit
     expect(alert).toHaveTextContent("This team has more than 200 members");
   });
 });
+
+// Source: Design System - "Team page member list (unit TMV1)", TMV-D3
+// coordinator ruling: the Spend panel's member table opts in to the Role and
+// Joined columns and the sort (the opt-in itself and the table without it are
+// proved in MemberSumDetail.test.tsx); T-TMV2, T-TMV3, T-TMV6.
+describe("TeamSpendPanel member table on the Team page (TMV1; T-TMV2, T-TMV3, T-TMV6)", () => {
+  const WITH_ROLES = {
+    ...UNLINKED,
+    memberSum: {
+      ...MEMBER_SUM,
+      members: [
+        {
+          oid: "oid-u1",
+          name: "Una One",
+          matched: true,
+          spend: 3.5,
+          role: "lead",
+          joinedAt: "2026-11-03T10:00:00Z",
+        },
+        {
+          oid: "oid-u2",
+          name: "Dos Two",
+          matched: true,
+          spend: 0.5,
+          role: "member",
+          joinedAt: "2026-10-01T00:00:00Z",
+        },
+        { oid: "oid-u3", name: "Tres Three", matched: false },
+      ],
+    },
+  };
+
+  it("an unlinked team's table has Role and Joined, and a sort button on each sortable column (TMV-D3 ruling)", async () => {
+    stub(okData(WITH_ROLES));
+    renderPanel();
+    await screen.findByRole("group", { name: "Spend" });
+
+    const row = within(screen.getByRole("row", { name: /Una One/ }));
+    expect(row.getByText("Team lead")).toBeInTheDocument();
+    expect(row.getByText("3 Nov 2026 AEDT")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("columnheader", { name: "Joined" })).getByRole(
+        "button",
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("row", { name: /Tres Three/ })).getAllByText("—"),
+    ).toHaveLength(2);
+  });
+
+  it("msort=spend orders the member rows, the unmatched one last (T-TMV6)", async () => {
+    stub(okData(WITH_ROLES));
+    renderWithProviders(
+      <TeamSpendPanel teamId="t1" includeMemberSum={false} />,
+      {
+        searchParams: { ...RANGE, msort: "spend", mdir: "asc" },
+      },
+    );
+    await screen.findByRole("group", { name: "Spend" });
+
+    const names = within(screen.getByRole("table", { name: "Spend by member" }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.textContent ?? "");
+    expect(names[0]).toContain("Dos Two");
+    expect(names[1]).toContain("Una One");
+    expect(names[2]).toContain("Tres Three");
+  });
+});

@@ -1402,3 +1402,254 @@ describe("MembersPanel empty state (T-P5S3)", () => {
     expect(screen.queryByTestId("empty-state")).toBeNull();
   });
 });
+
+// Source: Design System - "Team page member list (unit TMV1)", TMV-D1 (Role:
+// Team lead or Member, "—" for a row with no app membership), TMV-D2 (Joined
+// as a Sydney date with its zone label, Rule 20.15; "—" when absent), TMV-D3
+// (Spend as before; a spend hidden by the cap keeps its words, never 0; LD23), TMV-D4 (every column
+// but Actions sorts with the one SortableHeader; URL keys `msort` / `mdir`;
+// "No limit" is the largest budget; no parameter keeps today's order), TMV-D5
+// (below md the cards follow the order, show Role and Joined, no sort
+// control) and T-TMV2, T-TMV3, T-TMV4, T-TMV6. The sort function itself is
+// proved in member-sort.test.ts (T-TMV5).
+describe("MembersPanel role, joined and sorting (TMV1; T-TMV2, T-TMV3, T-TMV4, T-TMV6)", () => {
+  const withApp = (
+    oid: string,
+    name: string,
+    spend: number | undefined,
+    maxBudget: number | null,
+    role: "lead" | "member",
+    joinedAt: string,
+  ) => ({ ...member(oid, name, spend, maxBudget), role, joinedAt });
+  const liteOnly = () => {
+    const row: Record<string, unknown> = member("cy", "Cy Poe", 40, 40);
+    delete row.oid;
+    return row;
+  };
+  // 2026-11-03T10:00Z is 3 Nov 21:00 AEDT; 2026-10-01T00:00Z is 1 Oct 10:00
+  // AEST (summer time starts on Sunday 4 Oct 2026); 2026-08-15T03:00Z is AEST.
+  const TMV_MEMBERS = {
+    connected: true,
+    candidates: [],
+    items: [
+      withApp("ada", "Ada Lovelace", 77.1, 150, "lead", "2026-11-03T10:00:00Z"),
+      withApp("bob", "Bob Builder", 130, 150, "member", "2026-10-01T00:00:00Z"),
+      liteOnly(),
+      withApp(
+        "dee",
+        "Dee Nolimit",
+        undefined,
+        null,
+        "member",
+        "2026-08-15T03:00:00Z",
+      ),
+    ],
+  };
+  const NAMES = ["Ada Lovelace", "Bob Builder", "Cy Poe", "Dee Nolimit"];
+  const stubTmv = () =>
+    stub(ALL_OPS, {
+      "GET /api/litellm/teams/t1/members": () =>
+        apiResponse({ data: TMV_MEMBERS }),
+    });
+  const render = (searchParams: Record<string, string> = {}) =>
+    renderWithProviders(
+      <MembersPanel teamId="t1" capabilities={{ canRaiseLimits: false }} />,
+      { searchParams },
+    );
+  const cells = (name: string) =>
+    within(rowOf(name))
+      .getAllByRole("cell")
+      .map((c) => c.textContent ?? "");
+  const tableOrder = () =>
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => NAMES.find((n) => r.textContent?.includes(n)));
+  const listOrder = () =>
+    within(screen.getByRole("list", { name: "Team members" }))
+      .getAllByRole("listitem")
+      .map((li) => NAMES.find((n) => li.textContent?.includes(n)));
+
+  it("T-TMV2: Role shows Team lead and Member, and a LiteLLM-only row shows —", async () => {
+    stubTmv();
+    render();
+    await screen.findByText("Ada Lovelace");
+
+    expect(screen.getByRole("columnheader", { name: /Role/ })).toBeVisible();
+    expect(cells("Ada Lovelace")[1]).toBe("Team lead");
+    expect(cells("Bob Builder")[1]).toBe("Member");
+    expect(cells("Cy Poe")[1]).toBe("—");
+  });
+
+  // TMV-D1 (amended 2026-12-02): a scope holder with no membership record.
+  it("T-TMV2: a row with role lead and no joinedAt shows Team lead and Joined — (TMV-D1)", async () => {
+    stub(ALL_OPS, {
+      "GET /api/litellm/teams/t1/members": () =>
+        apiResponse({
+          data: {
+            connected: true,
+            candidates: [],
+            items: [
+              { ...member("ada", "Ada Lovelace", 77.1, 150), role: "lead" },
+            ],
+          },
+        }),
+    });
+    render();
+    await screen.findByText("Ada Lovelace");
+
+    expect(cells("Ada Lovelace")[1]).toBe("Team lead");
+    expect(cells("Ada Lovelace")[2]).toBe("—");
+  });
+
+  it("T-TMV3: Joined is the Sydney date with its zone label, and — when absent", async () => {
+    stubTmv();
+    render();
+    await screen.findByText("Ada Lovelace");
+
+    expect(cells("Ada Lovelace")[2]).toBe("3 Nov 2026 AEDT");
+    expect(cells("Bob Builder")[2]).toBe("1 Oct 2026 AEST");
+    expect(cells("Cy Poe")[2]).toBe("—");
+  });
+
+  // TMV-D3 agent decision 2026-12-02: a spend the Organisation cap hides
+  // (LD23) keeps "Hidden until per-user reporting is approved"; never $0.
+  it("T-TMV4: Spend is the figure the row already had, and a spend hidden by the cap keeps its words (LD23; TMV-D3), never $0", async () => {
+    stubTmv();
+    render();
+    await screen.findByText("Ada Lovelace");
+
+    expect(cells("Ada Lovelace")[3]).toBe("$77.10");
+    expect(cells("Bob Builder")[3]).toBe("$130.00");
+    expect(cells("Dee Nolimit")[3]).toBe(
+      "Hidden until per-user reporting is approved",
+    );
+    expect(cells("Dee Nolimit")[3]).not.toContain("$0");
+  });
+
+  it("T-TMV6: with no parameter the order is today's, and every column but Actions is a sort button with aria-sort", async () => {
+    stubTmv();
+    render();
+    await screen.findByText("Ada Lovelace");
+
+    expect(tableOrder()).toEqual(NAMES);
+    for (const label of ["Member", "Role", "Joined", "Spend", "Budget"]) {
+      const header = screen.getByRole("columnheader", { name: label });
+      expect(within(header).getByRole("button", { name: label })).toBeVisible();
+      expect(header).toHaveAttribute("aria-sort", "none");
+    }
+    expect(
+      within(screen.getByRole("columnheader", { name: "Actions" })).queryByRole(
+        "button",
+      ),
+    ).toBeNull();
+  });
+
+  it("T-TMV6: a header click sorts the rows in the browser and writes msort and mdir to the URL; a second click reverses", async () => {
+    stubTmv();
+    const onUrlUpdate = vi.fn();
+    const u = user();
+    renderWithProviders(
+      <MembersPanel teamId="t1" capabilities={{ canRaiseLimits: false }} />,
+      { onUrlUpdate },
+    );
+    await screen.findByText("Ada Lovelace");
+    const joined = () => screen.getByRole("columnheader", { name: "Joined" });
+
+    await u.click(within(joined()).getByRole("button"));
+    await vi.waitFor(() =>
+      expect(tableOrder()).toEqual([
+        "Dee Nolimit",
+        "Bob Builder",
+        "Ada Lovelace",
+        "Cy Poe",
+      ]),
+    );
+    expect(joined()).toHaveAttribute("aria-sort", "ascending");
+    expect(onUrlUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        queryString: expect.stringMatching(/msort=joined/),
+      }),
+    );
+
+    await u.click(within(joined()).getByRole("button"));
+    await vi.waitFor(() =>
+      expect(tableOrder()).toEqual([
+        "Ada Lovelace",
+        "Bob Builder",
+        "Dee Nolimit",
+        "Cy Poe",
+      ]),
+    );
+    expect(joined()).toHaveAttribute("aria-sort", "descending");
+    expect(onUrlUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        queryString: expect.stringMatching(/mdir=desc/),
+      }),
+    );
+    expect(
+      onUrlUpdate.mock.calls.every(
+        ([update]) => !/(^|[?&])(sort|dir)=/.test(update.queryString),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["spend", "asc", ["Cy Poe", "Ada Lovelace", "Bob Builder", "Dee Nolimit"]],
+    ["spend", "desc", ["Bob Builder", "Ada Lovelace", "Cy Poe", "Dee Nolimit"]],
+    ["budget", "asc", ["Cy Poe", "Ada Lovelace", "Bob Builder", "Dee Nolimit"]],
+    [
+      "budget",
+      "desc",
+      ["Dee Nolimit", "Ada Lovelace", "Bob Builder", "Cy Poe"],
+    ],
+  ] as const)(
+    "T-TMV6: msort=%s mdir=%s in the URL orders the table (missing spend last; No limit the largest budget)",
+    async (key, dir, expected) => {
+      stubTmv();
+      render({ msort: key, mdir: dir });
+      await screen.findByText("Ada Lovelace");
+
+      expect(tableOrder()).toEqual([...expected]);
+    },
+  );
+
+  it("T-TMV6 / TMV-D5: below md the cards follow the order, show Role and Joined, and carry no sort control", async () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 500,
+    });
+    try {
+      stubTmv();
+      render({ msort: "joined", mdir: "desc" });
+      await screen.findByText("Ada Lovelace");
+
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(listOrder()).toEqual([
+        "Ada Lovelace",
+        "Bob Builder",
+        "Dee Nolimit",
+        "Cy Poe",
+      ]);
+      const ada = within(screen.getByRole("list", { name: "Team members" }))
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.includes("Ada Lovelace"))!;
+      expect(within(ada).getByText("Role")).toBeVisible();
+      expect(within(ada).getByText("Team lead")).toBeVisible();
+      expect(within(ada).getByText("Joined")).toBeVisible();
+      expect(within(ada).getByText("3 Nov 2026 AEDT")).toBeVisible();
+      expect(screen.queryByRole("columnheader")).toBeNull();
+      for (const label of ["Member", "Role", "Joined", "Spend", "Budget"]) {
+        expect(screen.queryByRole("button", { name: label })).toBeNull();
+      }
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
+});

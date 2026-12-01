@@ -11,6 +11,9 @@ import {
   parseSearchParams,
   withRoute,
 } from "@/lib/api/respond";
+import { cursorSecret } from "@/lib/api/access-route";
+import { leadOidsOfTeam } from "@/lib/data/access/team-lead";
+import { listTeamMemberJoined } from "@/lib/data/access/team-member-lookup";
 import { isLiteLLMConfigured } from "@/lib/litellm/client";
 import { getTeam, getTeamDailySpend } from "@/lib/litellm/operations";
 import {
@@ -65,12 +68,29 @@ export const GET = withRoute(async (request, { params }, session) => {
         ...range,
         perUserCostHidden,
       });
+      // TMV-D3: role and joined are read per request after the scope check
+      // and outside computeMemberSum (Rule 60.10).
+      const [joined, leads] = await Promise.all([
+        listTeamMemberJoined(teamId),
+        leadOidsOfTeam(teamId, cursorSecret()),
+      ]);
       return jsonData(
         LiteLLMTeamDetailResponseSchema.parse({
           connected: false,
           spendSource: "member-sum",
           daily: memberSum.daily,
-          memberSum,
+          memberSum: {
+            ...memberSum,
+            members: memberSum.members.map((m) => ({
+              ...m,
+              ...(leads.has(m.oid)
+                ? { role: "lead" as const }
+                : joined.has(m.oid)
+                  ? { role: "member" as const }
+                  : {}),
+              ...(joined.has(m.oid) ? { joinedAt: joined.get(m.oid) } : {}),
+            })),
+          },
         }),
       );
     }

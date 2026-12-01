@@ -115,3 +115,41 @@ export async function leadNamesOfTeam(
   );
   return names.filter((n): n is string => n !== null).sort();
 }
+
+// Source: docs/specs/2026-05-15-design-system.md - "Team page member list
+// (unit TMV1)" TMV-D1: the oids shown as "Team lead" - the same people
+// leadEmailOfTeam considers (not suspended, not a global holder), whether or
+// not they have an email. Read per request, never cached (Rule 60.10).
+export async function leadOidsOfTeam(
+  teamId: string,
+  cursorSecret: string,
+): Promise<Set<string>> {
+  const scopes = new Map<string, AdminScope[]>();
+  let cursor: string | undefined;
+  do {
+    const page = await listScopeAdmins(
+      { scopeType: "team", scopeId: teamId },
+      { cursorSecret, cursor },
+    );
+    if (!page.ok) throw new Error(`team admin listing failed: ${page.code}`);
+    for (const scope of page.value.items) {
+      scopes.set(scope.oid, [...(scopes.get(scope.oid) ?? []), scope]);
+    }
+    cursor = page.value.cursor;
+  } while (cursor);
+
+  const leads = await Promise.all(
+    [...scopes].map(async ([oid, held]) => {
+      const item = await getItem(identPk(oid), META_SK);
+      if (!item) return null;
+      const identity = IdentityRecordSchema.parse(item);
+      if (held.every((scope) => isAdminScopeSuspended(scope, identity))) {
+        return null;
+      }
+      if (isGlobalHolder(identity.lastSeenRoles)) return null;
+      const granted = await loadGrantedRoles(oid);
+      return isGlobalHolder(granted) ? null : oid;
+    }),
+  );
+  return new Set(leads.filter((o): o is string => o !== null));
+}

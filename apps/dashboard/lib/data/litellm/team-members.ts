@@ -22,12 +22,18 @@ export type DashboardMember = {
 export async function mapTeamMembers(
   teamId: string,
 ): Promise<Map<string, DashboardMember>> {
-  const oids = await listAllTeamMemberOids(teamId);
+  return mapOidMembers(await listAllTeamMemberOids(teamId));
+}
 
+// Same keys for any set of oids; the route uses it for scope holders without
+// a membership record, for their role only (TMV-D1).
+export async function mapOidMembers(
+  oids: Iterable<string>,
+): Promise<Map<string, DashboardMember>> {
   const byKey = new Map<string, DashboardMember>();
   const userIdKeys: Array<[string, DashboardMember]> = [];
   await Promise.all(
-    oids.map(async (oid) => {
+    [...new Set(oids)].map(async (oid) => {
       const [link, read] = await Promise.all([
         getIdentityLink(oid),
         getIdentityWithSignIn(oid),

@@ -20,6 +20,7 @@ import { createAppTeam } from "@/lib/data/access/app-teams";
 import { putTeamLink } from "@/lib/data/litellm/team-links";
 import { ctxAt, ok } from "@/test/support/access-test-support";
 import { signInAs } from "@/test/fixtures/scope-fixtures";
+import { seedAdminScope } from "@/test/support/matrix-route-support";
 import { clearTable } from "@/test/support/test-support";
 import type { CallerName } from "@/test/fixtures/scope-fixtures";
 import { createFakeLiteLLM } from "@/test/fakes/fake-litellm";
@@ -312,6 +313,27 @@ describe("GET /api/litellm/org", () => {
         "teamName",
       ]);
       expect(body.data.totals.spend).toBe(TEAM_DAILY_TOTAL);
+    });
+
+    // Source: Design System - "Team page member list (unit TMV1)", TMV-D3
+    // coordinator ruling: the Organisation answer carries no role or joinedAt.
+    it("the Organisation answer carries no role or joinedAt for any team, though a lead exists (TMV-D3 ruling; T-TMV1)", async () => {
+      const created = await makeCreated();
+      await seedBoundMember(created, {
+        oid: "oid-guild-1",
+        litellmUserId: SCENARIO.luserU1,
+      });
+      await seedAdminScope("oid-guild-1", "team", created);
+      installMemberSumFake(state, {
+        ...SCENARIO_FAKE,
+        teamDaily: TEAM_DAILY_SPEND,
+      });
+      signInAs("admin");
+
+      const { res, body } = await get();
+
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(body)).not.toMatch(/joinedAt|"role"/);
     });
 
     it("a created team linked to a LiteLLM team shows that team's range spend, and the LiteLLM row names the created team (Organisation view)", async () => {

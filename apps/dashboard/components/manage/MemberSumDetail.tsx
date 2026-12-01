@@ -1,9 +1,19 @@
 "use client";
 
 import type { MemberSumSchema } from "@llm-usage-lens/shared";
+import { useQueryStates } from "nuqs";
 import type { z } from "zod";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import {
+  MEMBER_SORT_KEYS,
+  ROLE_LABEL,
+  sortMembers,
+} from "@/components/litellm/team/member-sort";
+import {
+  SORT_PARAMS,
+  SortableHeader,
+} from "@/components/tables/SortableHeader";
 import {
   Table,
   TableBody,
@@ -13,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 export type MemberSum = z.infer<typeof MemberSumSchema>;
 
@@ -41,9 +52,35 @@ export function FiguresDiffer() {
   );
 }
 
+const URL_KEYS = { sort: "msort", dir: "mdir" } as const;
+const COLUMN_KEYS = MEMBER_SORT_KEYS.filter((k) => k !== "budget");
+
 // An unmatched member is never shown as $0; a matched member's spend is
 // absent while the Organisation cap hides per-user cost (AT3, LD23).
-export function MemberSpendTable({ members }: Pick<MemberSum, "members">) {
+// `teamPageColumns` (opt-in, Design System - Team page member list, TMV-D3
+// ruling) adds Role, Joined and the sort for the Team page's Spend panel only.
+export function MemberSpendTable({
+  members,
+  teamPageColumns = false,
+}: Pick<MemberSum, "members"> & { teamPageColumns?: boolean }) {
+  const [params] = useQueryStates(SORT_PARAMS, { urlKeys: URL_KEYS });
+  const rows = teamPageColumns
+    ? sortMembers(
+        members.map((m) => ({ ...m, id: m.oid, name: m.name ?? m.oid })),
+        params.sort,
+        params.dir === "desc" ? "desc" : "asc",
+      )
+    : members;
+  const sortHead = (key: string, label: string, className?: string) => (
+    <SortableHeader
+      sortKey={key}
+      sortKeys={COLUMN_KEYS}
+      urlKeys={URL_KEYS}
+      {...(className ? { className } : {})}
+    >
+      {label}
+    </SortableHeader>
+  );
   return (
     <Table>
       <TableCaption className="mt-0 mb-2 text-left">
@@ -51,14 +88,33 @@ export function MemberSpendTable({ members }: Pick<MemberSum, "members">) {
       </TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead>Member</TableHead>
-          <TableHead className="text-right">Spend</TableHead>
+          {teamPageColumns ? (
+            <>
+              {sortHead("member", "Member")}
+              {sortHead("role", "Role")}
+              {sortHead("joined", "Joined")}
+              {sortHead("spend", "Spend", "text-right")}
+            </>
+          ) : (
+            <>
+              <TableHead>Member</TableHead>
+              <TableHead className="text-right">Spend</TableHead>
+            </>
+          )}
         </TableRow>
       </TableHeader>
       <TableBody>
-        {members.map((m) => (
+        {rows.map((m) => (
           <TableRow key={m.oid}>
             <TableCell>{m.name ?? m.oid}</TableCell>
+            {teamPageColumns ? (
+              <>
+                <TableCell>{m.role ? ROLE_LABEL[m.role] : "—"}</TableCell>
+                <TableCell>
+                  {formatSydneyDate(m.joinedAt ?? null, "—")}
+                </TableCell>
+              </>
+            ) : null}
             <TableCell className="text-right font-mono tabular-nums">
               {!m.matched
                 ? "not in LiteLLM"

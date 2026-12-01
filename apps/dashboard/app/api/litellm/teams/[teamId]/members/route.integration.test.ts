@@ -27,8 +27,17 @@ import {
 import { createAppTeam } from "@/lib/data/access/app-teams";
 import { putTeamLink } from "@/lib/data/litellm/team-links";
 import { createPendingItem } from "@/lib/data/access/pending";
-import { ctxAt, ok } from "@/test/support/access-test-support";
-import { seedMember } from "@/test/support/matrix-route-support";
+import {
+  ctxAt,
+  ok,
+  seedSsoAdminScope,
+} from "@/test/support/access-test-support";
+import {
+  affiliationOf,
+  seedAdminScope,
+  seedIdentity,
+  seedMember,
+} from "@/test/support/matrix-route-support";
 import { CALLERS, signInAs } from "@/test/fixtures/scope-fixtures";
 import { createFakeLiteLLM } from "@/test/fakes/fake-litellm";
 import type { FakeCall } from "@/test/fakes/fake-litellm";
@@ -1134,5 +1143,236 @@ describe("POST /api/litellm/teams/[teamId]/members", () => {
       403,
       "OPERATION_DISABLED",
     );
+  });
+});
+
+// Source: Design System - "Team page member list (unit TMV1)", TMV-D1 (Role and
+// Joined come from the app's records, read per request, never cached; a row
+// with no app membership shows neither), TMV-D3 (coordinator ruling: only the
+// Team page reads carry them) and T-TMV1; Rule 60.10 (authorization data is
+// never cached); the lead derivation of lib/data/access/team-lead.ts (a
+// suspended SSO scope and a global holder are not a Lead). `role` is "lead" |
+// "member"; `joinedAt` is the affiliation's createdAt.
+describe("GET /api/litellm/teams/[teamId]/members - role and joinedAt (TMV1; T-TMV1)", () => {
+  const STRANGER = "stranger@vendor.example";
+  const DAVE_EMAIL = "dave.sso-lead@company.com";
+
+  // `sso`: what GET /user/list reports as `sso_user_id` per LiteLLM user id.
+  function listRows(ids: string[], sso: Record<string, string> = {}) {
+    const base = memberWritesHandler();
+    state.fake = createFakeLiteLLM((call: FakeCall, attempt: number) => {
+      if (call.method === "GET" && call.path === "/user/list") {
+        const users = ids.map((id) => ({
+          user_id: id,
+          user_email: id,
+          user_role: "internal_user",
+          spend: 0,
+          max_budget: null,
+          teams: [] as string[],
+          ...(sso[id] ? { sso_user_id: sso[id] } : {}),
+        }));
+        return {
+          status: 200,
+          body: {
+            users,
+            total: users.length,
+            page: 1,
+            page_size: 25,
+            total_pages: 1,
+          },
+        };
+      }
+      const reply = base(call, attempt);
+      if (
+        `${call.method} ${call.path}` !== "GET /team/info" ||
+        typeof reply === "string"
+      ) {
+        return reply;
+      }
+      const body = reply.body as {
+        team_info: Record<string, unknown>;
+      } & Record<string, unknown>;
+      return {
+        status: reply.status,
+        body: {
+          ...body,
+          team_info: {
+            ...body.team_info,
+            members_with_roles: ids.map((id) => ({
+              user_id: id,
+              user_email: id,
+              role: "user",
+            })),
+          },
+          team_memberships: ids.map((id) => ({
+            user_id: id,
+            team_id: LTEAM["team-a"],
+            spend: 1,
+          })),
+        },
+      };
+    });
+    vi.stubGlobal("fetch", state.fake.fetch);
+  }
+
+  type Row = {
+    userId: string;
+    oid?: string;
+    identityOid?: string;
+    state?: string;
+    role?: string;
+    joinedAt?: string;
+  };
+  const read = async (caller: CallerName = "admin") => {
+    signInAs(caller);
+    return call(await load(), "/api/litellm/teams/team-a/members", {
+      teamId: "team-a",
+    });
+  };
+  const rowsOf = (body: { data?: unknown }) =>
+    (body.data as { items: Row[] }).items;
+  const byId = (rows: Row[], id: string) => rows.find((r) => r.userId === id);
+
+  it("a UI-granted lead, an Entra (sso) lead and a member carry role; each app row carries joinedAt = the affiliation createdAt; a LiteLLM-only row carries neither (TMV-D1; T-TMV1)", async () => {
+    await seedAdminScope(PEOPLE.alice.oid, "team", "team-a");
+    await seedMember(PEOPLE.dave.oid, "team-a");
+    await seedSsoAdminScope(PEOPLE.dave.oid, "team", "team-a");
+    // Dave's seeded email equals memberA's (oid 120), so give him one no other
+    // team-a member holds; the LiteLLM row matches him by that email.
+    await seedIdentity(PEOPLE.dave.oid, {
+      email: DAVE_EMAIL,
+      name: PEOPLE.dave.name,
+    });
+    listRows([PEOPLE.alice.email, PEOPLE.bob.email, DAVE_EMAIL, STRANGER]);
+
+    const { res, body } = await read();
+    const rows = rowsOf(body);
+
+    expect(res.status).toBe(200);
+    expect(byId(rows, PEOPLE.alice.email)).toMatchObject({
+      oid: PEOPLE.alice.oid,
+      role: "lead",
+      joinedAt: (await affiliationOf(PEOPLE.alice.oid))?.createdAt,
+    });
+    expect(byId(rows, DAVE_EMAIL)).toMatchObject({
+      oid: PEOPLE.dave.oid,
+      role: "lead",
+      joinedAt: (await affiliationOf(PEOPLE.dave.oid))?.createdAt,
+    });
+    expect(byId(rows, PEOPLE.bob.email)).toMatchObject({
+      oid: PEOPLE.bob.oid,
+      role: "member",
+      joinedAt: (await affiliationOf(PEOPLE.bob.oid))?.createdAt,
+    });
+    const only = byId(rows, STRANGER);
+    expect(only).toBeDefined();
+    expect(only).not.toHaveProperty("role");
+    expect(only).not.toHaveProperty("joinedAt");
+  });
+
+  // TMV-D1 (amended 2026-12-02): the role comes from the team scope alone; a
+  // scope holder with no membership record is "lead" with no joinedAt (T-TMV2).
+  // Placing a person by hand (Access Control): a signed-in person who is not a
+  // member keeps identityOid and a signed-in state, with no member-kind oid.
+  it("a scope holder with no membership record is a lead with no joinedAt, and the row is placed as any non-member (TMV-D1; T-TMV2; Placing a person by hand)", async () => {
+    // Carol is placeable by a known SSO id (T2: email alone never places).
+    useEnv({
+      AUTH_MICROSOFT_ENTRA_ID_ID: "client-id-test",
+      AUTH_MICROSOFT_ENTRA_ID_ISSUER: ENTRA_ISSUER,
+    });
+    await seedSignedIn(PEOPLE.carol.oid, {
+      upn: PEOPLE.carol.email,
+      email: PEOPLE.carol.email,
+      displayName: PEOPLE.carol.name,
+    });
+    await seedAdminScope(PEOPLE.carol.oid, "team", "team-a");
+    expect(await affiliationOf(PEOPLE.carol.oid)).toBeFalsy();
+    listRows([PEOPLE.carol.email, PEOPLE.bob.email], {
+      [PEOPLE.carol.email]: PEOPLE.carol.oid,
+    });
+
+    const { res, body } = await read("admin");
+    const carol = byId(rowsOf(body), PEOPLE.carol.email);
+
+    expect(res.status).toBe(200);
+    expect(carol?.role).toBe("lead");
+    expect(carol).not.toHaveProperty("joinedAt");
+    expect(carol).not.toHaveProperty("oid");
+    expect(carol?.identityOid).toBe(PEOPLE.carol.oid);
+    expect(carol?.state).toBe("signed-in");
+    expect(byId(rowsOf(body), PEOPLE.bob.email)?.role).toBe("member");
+  });
+
+  it("a Lead in scope reads the same role and joinedAt (callers who may read the list; T-TMV1)", async () => {
+    await seedAdminScope(PEOPLE.alice.oid, "team", "team-a");
+    listRows([PEOPLE.alice.email, PEOPLE.bob.email]);
+
+    const { res, body } = await read("teamAdminA");
+
+    expect(res.status).toBe(200);
+    expect(byId(rowsOf(body), PEOPLE.alice.email)?.role).toBe("lead");
+    expect(byId(rowsOf(body), PEOPLE.bob.email)?.role).toBe("member");
+  });
+
+  it("a suspended SSO scope (groups overage) and a global holder are not a lead: team-lead.ts rule (T-TMV1)", async () => {
+    await seedMember(PEOPLE.carol.oid, "team-a");
+    await seedSsoAdminScope(PEOPLE.carol.oid, "team", "team-a");
+    await putRaw({
+      PK: `IDENT#${PEOPLE.carol.oid}`,
+      SK: "META",
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${PEOPLE.carol.oid}`,
+      oid: PEOPLE.carol.oid,
+      tid: "00000000-0000-4000-8000-0000000000ff",
+      email: PEOPLE.carol.email,
+      displayName: PEOPLE.carol.name,
+      lastSignInAt: "2026-01-01T00:00:00.000Z",
+      lastSeenRoles: ["internal-viewer"],
+      authMethod: "entra",
+      groupsOverage: true,
+      version: 1,
+    });
+    await seedAdminScope(PEOPLE.bob.oid, "team", "team-a");
+    await putRaw({
+      PK: `IDENT#${PEOPLE.bob.oid}`,
+      SK: "META",
+      gsi1pk: "IDENTS",
+      gsi1sk: `IDENT#${PEOPLE.bob.oid}`,
+      oid: PEOPLE.bob.oid,
+      tid: "00000000-0000-4000-8000-0000000000ff",
+      email: PEOPLE.bob.email,
+      displayName: PEOPLE.bob.name,
+      lastSignInAt: "2026-01-01T00:00:00.000Z",
+      lastSeenRoles: ["internal-admin"],
+      authMethod: "entra",
+      version: 1,
+    });
+    listRows([PEOPLE.carol.email, PEOPLE.bob.email]);
+
+    const { body } = await read();
+
+    expect(byId(rowsOf(body), PEOPLE.carol.email)?.role).toBe("member");
+    expect(byId(rowsOf(body), PEOPLE.bob.email)?.role).toBe("member");
+  });
+
+  it("an out-of-scope caller gets the route's 404 and no role or joinedAt (scope is checked before the read; T-TMV1)", async () => {
+    await seedAdminScope(PEOPLE.alice.oid, "team", "team-a");
+    listRows([PEOPLE.alice.email]);
+
+    const { res, body } = await read("memberB");
+
+    await expectError(res, 404, "NOT_FOUND");
+    expect(JSON.stringify(body)).not.toMatch(/joinedAt|"role"|lead/);
+  });
+
+  it("role is read per request and never cached: a grant between two reads changes the second answer (Rule 60.10; T-TMV1)", async () => {
+    listRows([PEOPLE.bob.email]);
+    const first = await read();
+    expect(byId(rowsOf(first.body), PEOPLE.bob.email)?.role).toBe("member");
+
+    await seedAdminScope(PEOPLE.bob.oid, "team", "team-a");
+
+    const second = await read();
+    expect(byId(rowsOf(second.body), PEOPLE.bob.email)?.role).toBe("lead");
   });
 });

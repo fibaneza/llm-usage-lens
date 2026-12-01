@@ -19,15 +19,18 @@ import { decideWrite } from "@/lib/auth/write-policy";
 import {
   getIdentityRecord,
   listAllTeamMemberOids,
+  listTeamMemberJoined,
 } from "@/lib/data/access/team-member-lookup";
 import { placeableIdentity, readSsoIds } from "@/lib/api/member-placement";
 import type { SsoIds } from "@/lib/api/member-placement";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
 import { listIdentitiesBounded } from "@/lib/data/access/identities";
 import { listPendingFor } from "@/lib/data/access/pending";
+import { cursorSecret } from "@/lib/api/access-route";
+import { leadOidsOfTeam } from "@/lib/data/access/team-lead";
 import { getAllAccounts } from "@/lib/data/account-meta";
 import { listAppTeams } from "@/lib/data/access/app-teams";
-import { mapTeamMembers } from "@/lib/data/litellm/team-members";
+import { mapOidMembers, mapTeamMembers } from "@/lib/data/litellm/team-members";
 import {
   NON_PRIVILEGED_ROLES,
   PrivilegedTargetError,
@@ -71,7 +74,12 @@ export const GET = withRoute(async (_request, { params }, session) => {
         m.user_id && m.user_email ? [[m.user_id, m.user_email] as const] : [],
       ),
     );
+    const [joined, leads] = await Promise.all([
+      listTeamMemberJoined(teamId),
+      leadOidsOfTeam(teamId, cursorSecret()),
+    ]);
     const dashboardMembers = await mapTeamMembers(teamId);
+    const leadMembers = await mapOidMembers(leads);
     const writer = await mayWriteMembers(session, teamId);
     const signedIn = writer ? await signedInPeople() : null;
     let ssoRead: Promise<SsoIds | null> | undefined;
@@ -83,6 +91,10 @@ export const GET = withRoute(async (_request, { params }, session) => {
           dashboardMembers.get(m.userId.toLowerCase()) ??
           dashboardMembers.get(m.email.toLowerCase());
         const email = m.email.toLowerCase();
+        const leadPerson =
+          leadMembers.get(m.userId.toLowerCase()) ?? leadMembers.get(email);
+        const isLead =
+          leads.has(person?.oid ?? "") || leads.has(leadPerson?.oid ?? "");
         const placeable =
           signedIn && !person
             ? await placeableIdentity(
@@ -101,8 +113,18 @@ export const GET = withRoute(async (_request, { params }, session) => {
                 oid: person.oid,
                 name: person.name,
                 signedIn: person.signedIn,
+                ...(isLead
+                  ? { role: "lead" as const }
+                  : joined.has(person.oid)
+                    ? { role: "member" as const }
+                    : {}),
+                ...(joined.has(person.oid)
+                  ? { joinedAt: joined.get(person.oid) }
+                  : {}),
               }
-            : {}),
+            : isLead
+              ? { role: "lead" as const }
+              : {}),
           ...(signedIn
             ? {
                 state:
