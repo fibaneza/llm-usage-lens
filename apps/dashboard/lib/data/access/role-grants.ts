@@ -115,9 +115,13 @@ export async function revokeRole(
                         PK: localUserPk(input.otherAdminEmail),
                         SK: META_SK,
                       },
-                      ConditionExpression: "#s <> :disabled",
+                      ConditionExpression:
+                        "#s <> :disabled AND #s <> :noSignIn",
                       ExpressionAttributeNames: { "#s": "status" },
-                      ExpressionAttributeValues: { ":disabled": "disabled" },
+                      ExpressionAttributeValues: {
+                        ":disabled": "disabled",
+                        ":noSignIn": "no-sign-in",
+                      },
                     },
                   },
                 ]
@@ -194,7 +198,9 @@ export async function findOtherActiveAdmin(
     if (grant.role !== "internal-admin" || grant.oid === oid) continue;
     const holderOid = String(grant.oid);
     const local = localByOid.get(holderOid);
-    if (local?.status === "disabled") continue;
+    // A person approved without a sign-in is never an enabled admin (AP1, D-AP-7).
+    if (local?.status === "disabled" || local?.status === "no-sign-in")
+      continue;
     if (best === null || holderOid < best.oid) {
       best = {
         oid: holderOid,

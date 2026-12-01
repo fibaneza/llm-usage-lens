@@ -754,3 +754,135 @@ describe("PasswordUsersSection - re-authentication (D33)", () => {
     expect(window.location.href).toBe(before);
   });
 });
+
+// Unit AP1 (Access Control - Approve without a sign-in, D-AP-1, D-AP-7, T-AP9;
+// Design System - Team page, round 4): a record created by Approve has the
+// status "no-sign-in" (no credential). Settings -> Password users lists it as
+// "No sign-in" with Send setup link (admin, only while password sign-in is on)
+// and Delete; enable and disable are not offered. Send setup link is the
+// existing reset route.
+describe("PasswordUsersSection - No sign-in record (T-AP9)", () => {
+  const GINA = passwordUserItem({
+    email: "gina@example.com",
+    displayName: "Gina Gray",
+    status: "no-sign-in",
+    totpEnrolled: false,
+    version: 1,
+  });
+  const withGina = (extra: Record<string, unknown> = {}) =>
+    routes({
+      "GET /api/password-users": page([CAROL, GINA]),
+      ...extra,
+    });
+
+  it("lists the record as 'No sign-in' (T-AP9)", async () => {
+    stubAccessApi(withGina());
+    renderSection();
+    const row = await screen.findByRole("row", { name: /gina@example.com/ });
+    expect(within(row).getByText("No sign-in")).toBeInTheDocument();
+  });
+
+  it("offers Send setup link and Delete only: no Disable, Enable or Reset password (T-AP9)", async () => {
+    stubAccessApi(withGina());
+    renderSection();
+    const row = await screen.findByRole("row", { name: /gina@example.com/ });
+    expect(
+      within(row).getByRole("button", {
+        name: "Send setup link to gina@example.com",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByRole("button", { name: "Delete gina@example.com" }),
+    ).toBeInTheDocument();
+    expect(within(row).getAllByRole("button")).toHaveLength(2);
+    expect(
+      within(row).queryByRole("button", { name: /^(Disable|Enable) / }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: /^Reset password/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("Send setup link confirms, posts the existing reset route and shows the link once (T-AP9)", async () => {
+    const user = userEvent.setup();
+    const api = stubAccessApi(
+      withGina({
+        "POST /api/password-users/gina@example.com/reset": () =>
+          ok({ user: { ...GINA, status: "pending-setup" }, setupLink: LINK }),
+      }),
+    );
+    renderSection();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Send setup link to gina@example.com",
+      }),
+    );
+    const confirm = await screen.findByRole("dialog");
+    expect(api.writes()).toEqual([]);
+    await user.click(
+      within(confirm).getByRole("button", { name: /send setup link/i }),
+    );
+    const linkDialog = await screen.findByRole("dialog", {
+      name: /setup link/i,
+    });
+    expect(within(linkDialog).getByLabelText("Setup link")).toHaveValue(LINK);
+    expect(api.writes()).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        path: "/api/password-users/gina@example.com/reset",
+      }),
+    ]);
+  });
+
+  it("Send setup link is not offered while password sign-in is off; Delete stays (T-AP9)", async () => {
+    stubAccessApi(
+      withGina({
+        "GET /api/governance/password-sign-in": { enabled: false, version: 2 },
+      }),
+    );
+    renderSection();
+    const row = await screen.findByRole("row", { name: /gina@example.com/ });
+    await screen.findByRole("switch", { name: "Password sign-in" });
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("switch", { name: "Password sign-in" }),
+      ).not.toBeChecked(),
+    );
+    expect(
+      within(row).queryByRole("button", { name: /^Send setup link/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(row).getByRole("button", { name: "Delete gina@example.com" }),
+    ).toBeInTheDocument();
+  });
+
+  it("an auditor sees the row and no action (T-AP9)", async () => {
+    stubAccessApi(withGina());
+    renderSection({ canEdit: false });
+    const row = await screen.findByRole("row", { name: /gina@example.com/ });
+    expect(within(row).getByText("No sign-in")).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("Delete confirms, then sends the existing delete (D-AP-7)", async () => {
+    const user = userEvent.setup();
+    const api = stubAccessApi(
+      withGina({
+        "DELETE /api/password-users/gina@example.com": () =>
+          ok({ deleted: true }),
+      }),
+    );
+    renderSection();
+    await user.click(
+      await screen.findByRole("button", { name: "Delete gina@example.com" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(api.writes()).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() =>
+      expect(api.writes().map((c) => `${c.method} ${c.path}`)).toEqual([
+        "DELETE /api/password-users/gina@example.com",
+      ]),
+    );
+  });
+});

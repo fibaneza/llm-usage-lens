@@ -11,8 +11,8 @@ import { AcceptInviteDialog } from "./AcceptInviteDialog";
 // candidates, never typed; the key shown against UPN and email with the
 // mismatch marked; refusals) as amended by unit TM2, 2026-11-27 ("Approve, a
 // confirmation": one candidate -> "Approve <name> (<email>)? They join <team>
-// now."; none -> "This person has not signed in yet. They join at their first
-// SSO sign-in." and no Approve button; several -> a choice among the
+// now."; none -> a Close-only text with no Approve button (superseded
+// 2026-12-01 by unit AP1, T-AP10, see the last describe); several -> a choice among the
 // candidates; `reason` optional and not asked; no directory search), the API
 // routes row .../candidates (no `q`), "Placing a person by hand" (INV2:
 // preselect only when exactly one candidate is exact, T-IV2); tests T-TM2,
@@ -101,22 +101,34 @@ describe("AcceptInviteDialog states (T-TM3)", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
-  it("no candidate: says the person has not signed in yet, offers Close only and no Approve", async () => {
+  // REWRITTEN (unit AP1, 2026-12-01; Design System - Team page, round 4,
+  // "Approve without a sign-in", T-AP10; Access Control - Approve without a
+  // sign-in, D-AP-4). It asserted the TM2 text "This person has not signed in
+  // yet. They join at their first SSO sign-in." with Close only and no Approve
+  // (T-TM3, superseded by T-AP10).
+  it("no candidate: explains, offers an optional Name and Approve, no radio (T-TM3 rewritten, T-AP10)", async () => {
     setup({ [CANDIDATES]: list() });
     const dialog = await screen.findByRole("dialog");
     expect(
       await within(dialog).findByText(
-        "This person has not signed in yet. They join at their first SSO sign-in.",
+        `${KEY} has not signed in yet. Approve to add them to Payments now. Nothing more is needed from them; they can sign in later.`,
       ),
     ).toBeVisible();
+    expect(dialog).not.toHaveTextContent("They join at their first SSO");
     expect(
-      within(dialog).queryByRole("button", { name: /approve/i }),
+      within(dialog).getByRole("textbox", { name: /^name/i }),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("textbox", { name: /^name/i }),
+    ).not.toBeRequired();
+    expect(approveButton(dialog)).toBeEnabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByRole("button", { name: /^close$/i }),
     ).not.toBeInTheDocument();
-    const buttons = within(dialog).getAllByRole("button");
-    expect(buttons.length).toBeGreaterThan(0);
-    for (const b of buttons) expect(b).toHaveAccessibleName(/^close$/i);
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("several candidates: a radio choice listing name, UPN and email; Approve is off until one is chosen", async () => {
@@ -156,16 +168,21 @@ describe("AcceptInviteDialog states (T-TM3)", () => {
   });
 
   // T-TM3, spec "Accept a pending invite": no directory search, no reason.
+  // Rewritten for AP1 (T-AP10): the none case now has exactly one textbox, the
+  // optional Name; the other two states have none.
   it.each([
-    ["one candidate", [guest], /They join Payments now/],
-    ["several candidates", [guest, exact], /Jane Other/],
-    ["no candidate", [], /has not signed in yet/],
+    ["one candidate", [guest], /They join Payments now/, 0],
+    ["several candidates", [guest, exact], /Jane Other/, 0],
+    ["no candidate", [], /has not signed in yet/, 1],
   ])(
     "%s: no search box, no reason field, and the candidates read carries no query",
-    async (_name, candidates, settled) => {
+    async (_name, candidates, settled, textboxes) => {
       const { api } = setup({ [CANDIDATES]: list(...candidates) });
       await screen.findByText(settled);
-      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryAllByRole("textbox")).toHaveLength(textboxes);
+      if (textboxes === 1) {
+        expect(screen.getByRole("textbox")).toHaveAccessibleName(/^name/i);
+      }
       expect(screen.queryByLabelText(/reason/i)).not.toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: /search/i }),
@@ -351,5 +368,189 @@ describe("AcceptInviteDialog preselection among several (INV2, T-IV2)", () => {
     await user.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0]?.body).toEqual({ oid: "oid-other" });
+  });
+});
+
+// Unit AP1 (Design System - Team page, round 4, "Approve without a sign-in",
+// T-AP10; Access Control - Approve without a sign-in, D-AP-4, threat T-AP-T1):
+// with no candidate the dialog still ends in a decision. The body is
+// { withoutSignIn: true, displayName? } and never an oid; the server decides
+// (a 409 CONFLICT sends the dialog back to the candidates it now finds).
+describe("AcceptInviteDialog approve without a sign-in (T-AP10)", () => {
+  const nameField = (dialog: HTMLElement) =>
+    within(dialog).getByRole("textbox", { name: /^name/i });
+  const settled = async () => {
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/has not signed in yet/);
+    return dialog;
+  };
+
+  it("Approve with the Name left empty posts { withoutSignIn: true } only: no oid, no displayName, no reason (D-AP-4)", async () => {
+    const user = userEvent.setup();
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: list(),
+      [ACCEPT]: () => ok({ oid: "local:jane", teamId: "team-pay" }),
+    });
+    const dialog = await settled();
+    await user.click(approveButton(dialog));
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(1));
+    expect(api.writes()).toHaveLength(1);
+    const body = api.writes()[0]?.body as Record<string, unknown>;
+    expect(body).toEqual({ withoutSignIn: true });
+    expect(body).not.toHaveProperty("oid");
+    expect(body).not.toHaveProperty("displayName");
+    expect(body).not.toHaveProperty("reason");
+  });
+
+  it("a typed Name is sent trimmed as displayName, still with no oid", async () => {
+    const user = userEvent.setup();
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: list(),
+      [ACCEPT]: () => ok({ oid: "local:jane", teamId: "team-pay" }),
+    });
+    const dialog = await settled();
+    await user.type(nameField(dialog), "  Jane Doe  ");
+    await user.click(approveButton(dialog));
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(1));
+    expect(api.writes()[0]?.body).toEqual({
+      withoutSignIn: true,
+      displayName: "Jane Doe",
+    });
+  });
+
+  it("a Name of only spaces counts as empty: displayName is not sent (empty means the email)", async () => {
+    const user = userEvent.setup();
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: list(),
+      [ACCEPT]: () => ok({ oid: "local:jane", teamId: "team-pay" }),
+    });
+    const dialog = await settled();
+    await user.type(nameField(dialog), "   ");
+    await user.click(approveButton(dialog));
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(1));
+    expect(api.writes()[0]?.body).toEqual({ withoutSignIn: true });
+  });
+
+  it("nothing is sent before Approve is clicked", async () => {
+    const { api } = setup({ [CANDIDATES]: list() });
+    await settled();
+    expect(api.writes()).toEqual([]);
+  });
+
+  // D-AP-4, T-AP3: the server decides. A 409 CONFLICT reads the candidates
+  // again and the dialog shows the person it now finds, with the existing
+  // confirmation; Approve then sends { oid }, never withoutSignIn.
+  it("a 409 CONFLICT reads the candidates again and shows the candidates state, then Approve sends { oid }", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: () => ok(list(...(reads++ === 0 ? [] : [guest]))),
+      [ACCEPT]: (call: { body: unknown }) =>
+        (call.body as { withoutSignIn?: boolean }).withoutSignIn
+          ? fail(
+              409,
+              "CONFLICT",
+              "This person now has a record. Open Approve again.",
+            )
+          : ok({ oid: "oid-jane", teamId: "team-pay" }),
+    });
+    const dialog = await settled();
+    await user.click(approveButton(dialog));
+    await within(dialog).findByText(
+      "Approve Jane Doe (jane@example.com)? They join Payments now.",
+    );
+    expect(api.to(CANDIDATES).length).toBeGreaterThanOrEqual(2);
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(
+      within(dialog).queryByRole("textbox", { name: /^name/i }),
+    ).not.toBeInTheDocument();
+    await user.click(approveButton(dialog));
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledWith("oid-jane"));
+    expect(api.writes()).toHaveLength(2);
+    expect(api.writes()[1]?.body).toEqual({ oid: "oid-jane" });
+  });
+
+  it("a 409 CONFLICT with several candidates found now shows the choice, Approve off until one is chosen", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    setup({
+      [CANDIDATES]: () =>
+        ok(list(...(reads++ === 0 ? [] : [guest, emailOnly]))),
+      [ACCEPT]: () => fail(409, "CONFLICT", "server text"),
+    });
+    const dialog = await settled();
+    await user.click(approveButton(dialog));
+    expect(
+      await within(dialog).findByRole("radio", { name: /Jane Doe/ }),
+    ).toBeVisible();
+    expect(approveButton(dialog)).toBeDisabled();
+  });
+
+  // T-AP3: a matching affiliated identity -> ALREADY_AFFILIATED, the server's
+  // sentence shown as is; nothing changes.
+  it("a 409 ALREADY_AFFILIATED shows the server's sentence inline and keeps the dialog", async () => {
+    const user = userEvent.setup();
+    const { onAccepted } = setup({
+      [CANDIDATES]: list(),
+      [ACCEPT]: () =>
+        fail(
+          409,
+          "ALREADY_AFFILIATED",
+          "jane@example.com is already a member of Platform. Move them instead.",
+        ),
+    });
+    const dialog = await settled();
+    await user.click(approveButton(dialog));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "jane@example.com is already a member of Platform. Move them instead.",
+    );
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  it("a 404 NOT_FOUND shows the no-longer-exists message inline and reports nothing", async () => {
+    const user = userEvent.setup();
+    const { onAccepted } = setup({
+      [CANDIDATES]: list(),
+      [ACCEPT]: () => fail(404, "NOT_FOUND"),
+    });
+    const dialog = await settled();
+    await user.click(approveButton(dialog));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /no longer exists/i,
+    );
+    expect(onAccepted).not.toHaveBeenCalled();
+  });
+
+  // T-AP-T1: the client never decides that nobody matches.
+  it("while the candidates are loading there is no Approve and no Name field", async () => {
+    setup({ [CANDIDATES]: () => new Promise<Response>(() => undefined) });
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).queryByRole("button", { name: "Approve" }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("a failed candidates read offers no Approve and no Name field, so a failure is never read as nobody (T-AP-T1)", async () => {
+    const { api } = setup({ [CANDIDATES]: () => fail(500, "INTERNAL_ERROR") });
+    await screen.findByRole("alert");
+    expect(
+      screen.queryByRole("button", { name: "Approve" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("with candidates the Name field is absent and the body stays { oid } (existing flow unchanged)", async () => {
+    const user = userEvent.setup();
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: list(guest),
+      [ACCEPT]: () => ok({ oid: "oid-jane", teamId: "team-pay" }),
+    });
+    await approveOne(user);
+    await waitFor(() => expect(onAccepted).toHaveBeenCalled());
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(api.writes()[0]?.body).toEqual({ oid: "oid-jane" });
   });
 });

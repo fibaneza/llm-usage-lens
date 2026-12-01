@@ -132,6 +132,8 @@ const MemberSchema = z.object({
   tpmLimit: z.number().nullable(),
   oid: z.string().optional(),
   name: z.string().optional(),
+  // Unit AP1 (D-AP-7): a flag, never the sign-in time.
+  signedIn: z.boolean().optional(),
   // Unit INV2 (Access Control - Placing a person by hand): for callers who may
   // write members only; `identityOid` is a signed-in person who is not a member.
   state: MemberStateSchema.optional(),

@@ -524,10 +524,17 @@ test.describe("dialogs open at 375px (INV2, TM2): no serious or critical axe vio
 const HIRE_KEY = "new.hire@example.test";
 const EDIT_URL = `${TEAM_URL}/edit`;
 
-async function mockMemberList(page: Page) {
+// nobodySignedIn (unit AP1, T-AP11): the candidates read finds nobody, the
+// accept route takes { withoutSignIn: true }, and the member read then lists
+// the person with no last sign-in.
+async function mockMemberList(
+  page: Page,
+  { nobodySignedIn = false }: { nobodySignedIn?: boolean } = {},
+) {
   const written: Written[] = [];
   let invited = false;
   let approved = false;
+  let approvedName = "New Hire";
   await page.route(/\/api\/sync-status(\?|$)/, (route) =>
     route.fulfill({ json: { data: { state: "never-synced" } } }),
   );
@@ -592,8 +599,9 @@ async function mockMemberList(page: Page) {
               ? [
                   {
                     oid: "oid-hire",
-                    displayName: "New Hire",
+                    displayName: approvedName,
                     email: HIRE_KEY,
+                    ...(nobodySignedIn ? { signedIn: false } : {}),
                     teamId: TEAM_ID,
                     source: "ui",
                     version: 1,
@@ -612,11 +620,18 @@ async function mockMemberList(page: Page) {
     /\/members\/pending\/new\.hire(%40|@)example\.test\//,
     (route) => {
       if (route.request().method() === "POST") {
-        written.push({ path: "accept", body: route.request().postDataJSON() });
+        const body = route.request().postDataJSON() as {
+          displayName?: string;
+        };
+        written.push({ path: "accept", body });
+        if (body.displayName) approvedName = body.displayName;
         approved = true;
         return route.fulfill({
           json: { data: { oid: "oid-hire", teamId: TEAM_ID } },
         });
+      }
+      if (nobodySignedIn) {
+        return route.fulfill({ json: { data: { items: [] } } });
       }
       return route.fulfill({
         json: {
@@ -723,6 +738,87 @@ for (const width of [375, 1440]) {
 
     await invite.getByRole("button", { name: /^Approve/ }).click();
     await expect(page.getByRole("dialog", { name: /approve/i })).toBeVisible();
+    await waitForAnimations(page);
+    await expectClean(page);
+  });
+}
+
+// T-AP11 (Design System - Team page, round 4, "Approve without a sign-in";
+// Access Control - Approve without a sign-in, D-AP-4, T-AP8): nobody has signed
+// in under the invited email, so Approve explains, offers an optional Name and
+// adds the person now; the invite row becomes a member row labelled "Not signed
+// in yet", with no reload. Why mocked: the harness has no invite to approve and
+// the accept route's server decision is tested with the route (Rule 60.24). The
+// lead in scope needs the role-probe project's stored admin scope; the lead's
+// journey belongs with role-landing.spec.ts, so this covers the two roles that
+// reach the page without it.
+for (const role of ["internal-admin", "internal-org-admin"] as const) {
+  test(`${role}: add an email, approve it with nobody signed in, the row is a member 'Not signed in yet' (T-AP11)`, async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: [role] });
+    const written = await mockMemberList(page, { nobodySignedIn: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.goto(EDIT_URL);
+    await waitForHydration(page);
+    const add = page.getByRole("region", { name: "Add member" });
+    await add
+      .getByRole("textbox", { name: /work email or upn/i })
+      .fill(HIRE_KEY);
+    await add.getByRole("button", { name: "Add member" }).click();
+    await expect.poll(() => written.length).toBe(1);
+
+    await page.goto(TEAM_URL);
+    await waitForHydration(page);
+    const list = page.getByRole("region", { name: "Members" });
+    const invite = list.getByRole("row", { name: new RegExp(HIRE_KEY) });
+    await invite.getByRole("button", { name: /^Approve/ }).click();
+    const dialog = page.getByRole("dialog", { name: /approve/i });
+    await expect(dialog).toContainText(`${HIRE_KEY} has not signed in yet.`);
+    await expect(dialog).toContainText("Payments");
+    await expect(dialog.getByRole("radio")).toHaveCount(0);
+    await dialog.getByRole("textbox", { name: /^name/i }).fill("New Hire");
+    await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+
+    const member = list.getByRole("row", { name: /New Hire/ });
+    await expect(member).toBeVisible();
+    await expect(member).toContainText("Not signed in yet");
+    await expect(member).not.toContainText("Invited");
+    expect(written[1]).toEqual({
+      path: "accept",
+      body: { withoutSignIn: true, displayName: "New Hire" },
+    });
+  });
+}
+
+for (const width of [375, 1440]) {
+  test(`the Approve dialog with nobody signed in at ${width}px: no serious or critical axe violation, no overflow (T-AP11)`, async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    const written = await mockMemberList(page, { nobodySignedIn: true });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(EDIT_URL);
+    await waitForHydration(page);
+    const add = page.getByRole("region", { name: "Add member" });
+    await add
+      .getByRole("textbox", { name: /work email or upn/i })
+      .fill(HIRE_KEY);
+    await add.getByRole("button", { name: "Add member" }).click();
+    await expect.poll(() => written.length).toBe(1);
+
+    await page.goto(TEAM_URL);
+    await waitForHydration(page);
+    await page
+      .getByRole("region", { name: "Members" })
+      .getByRole("row", { name: new RegExp(HIRE_KEY) })
+      .getByRole("button", { name: /^Approve/ })
+      .click();
+    const dialog = page.getByRole("dialog", { name: /approve/i });
+    await expect(dialog.getByRole("textbox", { name: /^name/i })).toBeVisible();
     await waitForAnimations(page);
     await expectClean(page);
   });

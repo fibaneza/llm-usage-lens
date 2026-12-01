@@ -30,9 +30,17 @@ export function isReauthRequired(error: unknown): boolean {
 // Delete a created team, settle window: the server's sentence says to try again.
 const SETTLE_CONFLICT = "The team changed a moment ago. Try again.";
 
+// Approve without a sign-in (D-AP-4): somebody now matches; the server's sentence is shown.
+const APPROVE_AGAIN_CONFLICT =
+  "This person now has a record. Open Approve again.";
+
 export function accessErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
-    if (error.code === "CONFLICT" && error.message === SETTLE_CONFLICT) {
+    if (
+      error.code === "CONFLICT" &&
+      (error.message === SETTLE_CONFLICT ||
+        error.message === APPROVE_AGAIN_CONFLICT)
+    ) {
       return error.message;
     }
     if (SERVER_MESSAGE_CODES.has(error.code)) return error.message;

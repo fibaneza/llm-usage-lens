@@ -81,8 +81,8 @@ const DEBOUNCE_MS = 500;
 const EMPTY = "—";
 
 // An instant as a Sydney date with its zone label (Rule 20.15).
-const day = (iso: string | null | undefined) =>
-  formatSydneyDate(iso ?? null, EMPTY);
+const day = (iso: string | null | undefined, empty = EMPTY) =>
+  formatSydneyDate(iso ?? null, empty);
 
 const METHOD_LABELS: Record<DirectoryRow["authMethod"], string> = {
   entra: "Microsoft Entra",
@@ -305,7 +305,9 @@ function People({
                 </TableCell>
                 <TableCell>{METHOD_LABELS[row.authMethod]}</TableCell>
                 <TableCell>{day(row.createdAt)}</TableCell>
-                <TableCell>{day(row.lastSignInAt)}</TableCell>
+                <TableCell>
+                  {day(row.lastSignInAt, "Not signed in yet")}
+                </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-2">
                     <span>

@@ -91,7 +91,14 @@ export type DeniedAuditInput = {
   actor: string;
   action: AuditAction;
   requestId: string;
-  code: "FORBIDDEN" | "NOT_FOUND" | "PRIVILEGED_TARGET" | "CONFIG_FILE_LOCKED";
+  code:
+    | "FORBIDDEN"
+    | "NOT_FOUND"
+    | "PRIVILEGED_TARGET"
+    | "CONFIG_FILE_LOCKED"
+    | "CONFLICT"
+    | "ALREADY_AFFILIATED"
+    | "BAD_REQUEST";
   route?: { method: string; pattern: string };
   target?: { type: string; id: string };
   teamId?: string;

@@ -20,7 +20,7 @@ export type PasswordCredential = {
   email: string;
   oid: string;
   displayName: string;
-  status: "enabled" | "disabled" | "sso-bound";
+  status: "enabled" | "disabled" | "sso-bound" | "no-sign-in";
   passwordHash?: string;
   // Spec - Password users, Credential version (D29): absent reads as 0.
   credentialVersion: number;

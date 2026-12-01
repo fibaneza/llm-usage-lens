@@ -1049,7 +1049,7 @@ Joiner rule; pending items still grant nothing.
   answers `409 ALREADY_AFFILIATED` with the add-by-email message (the other
   team named only when the caller may read it). The client never decides
   that nobody matches.
-- **Refusals (D-AP-5; reason: the accept route's refusal order, as T-INV2 and T-INV3).** In order: the permission `403` before the body is
+- **Refusals (D-AP-5; reason: the accept route's refusal order, as T-INV2 and T-INV3; amended 2026-12-01, AP1 review round 1: each `denied` record's `code` equals the response's error code — `FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`, `CONFLICT` or `ALREADY_AFFILIATED`, *Audit log*, D17).** In order: the permission `403` before the body is
   parsed; id, key and body `400`; the caller's own key `403` (the key equals
   the caller's sign-in email or UPN, lower-cased; T-INV2); a missing invite
   `404`, a replay `409 CONFLICT`; the server's decision above; a key that is
@@ -1058,6 +1058,12 @@ Joiner rule; pending items still grant nothing.
   permission check, as for the accept route today. The privileged refusal
   (T-INV3) applies where a role can be known: to a candidate. A person
   without a sign-in holds no role by construction.
+  On the `oid` flow a missing invite or a replay keeps its earlier answer
+  and leaves **no** `denied` record (INV1, unchanged); on the
+  `withoutSignIn` flow each of them leaves one (agent decision 2026-12-01,
+  AP1 review round 1, W2; reason: the new branch follows D-AP-5's "one
+  `denied` record per refusal", while changing the `oid` flow is outside
+  this unit).
 - **Write (D-AP-6; reason: one transaction, as T-INV4, so a replay or a race writes one person, T-AP-T4).** One `TransactWriteItems`: delete the pending item
   (on its `version` and team), put the user record, the UPN reservation and
   the identity record (each `attribute_not_exists`), check that the email's
@@ -1081,6 +1087,14 @@ Joiner rule; pending items still grant nothing.
   and **Delete** (the existing delete). Enable and disable are refused for
   such a record (`409 CONFLICT`): there is no sign-in to switch. Removing
   the person from the team is the existing remove; the record stays.
+- **The member reads carry a flag, not a time (agent decision, 2026-12-01,
+  unit AP1).** The team members read (`GET /api/teams/[id]/members`) and the
+  LiteLLM team members read add `signedIn: boolean` to each member row
+  (`false` when the identity has no `lastSignInAt`), from which the row shows
+  **Not signed in yet**. They never carry the sign-in time. Reason: a lead
+  reads these routes, and the last sign-in time of each member is not
+  something the lead needs or could read before (data minimisation; People
+  and the user page, read by admins, already show the time).
 - **Not a password user until a setup link is sent.** *Password users* —
   *Accounts* ("Only an `internal-admin` creates … a password user") concerns
   records that can sign in. Approve creates no credential, so it needs no
@@ -2021,7 +2035,11 @@ password).
   `action` (the operation; a route refused before parsing records the
   operation it serves, plus `route: { method, pattern }` with the route's
   fixed pattern, never the raw path), the error code (`code`:
-  `FORBIDDEN` | `NOT_FOUND` | `PRIVILEGED_TARGET`; amended 2026-11-13, R2a), and `target`/`teamId` only when they are already
+  `FORBIDDEN` | `NOT_FOUND` | `PRIVILEGED_TARGET`; amended 2026-11-13, R2a; from 2026-12-01, unit AP1, also `CONFLICT` |
+  `ALREADY_AFFILIATED` | `BAD_REQUEST` for the accept route's refusals of
+  *Approve without a sign-in*, where the record's `code` equals the
+  response's error code — coordinator ruling, AP1 review round 1: a `409` or
+  `400` is never recorded as `FORBIDDEN`), and `target`/`teamId` only when they are already
   validated ids (otherwise omitted — raw path or body values are never
   recorded). `denied` records are **security events**: they feed the
   Platform security alarm. The record is a separate `PutItem` before the
@@ -2363,7 +2381,7 @@ operation on Enterprise, or an SSO-off-only operation with SSO enabled (LW1),
 or any LiteLLM route in `open` mode), `LITELLM_UNAVAILABLE` (503, not configured,
 unreachable or rejected upstream), `PRIVILEGED_TARGET` (409, target LiteLLM
 user holds a proxy role), `TOO_MANY_MEMBERS` (422, an app team above 200 members
-on the member-sum view; LiteLLM spec, L4b, LD34), and from the [System Architecture spec](2026-05-15-system-architecture.md) — *Configuration file*: `CONFIG_FILE_LOCKED` (409, the setting is set in `config.yaml`; added 2026-11-17, unit CFG). A new code is added here first. A bad or foreign list cursor returns `400` `BAD_REQUEST`; `BAD_CURSOR` is internal to `lib/data/access` and never reaches a response (decided 2026-11-14).
+on the member-sum view; LiteLLM spec, L4b, LD34), and from the [System Architecture spec](2026-05-15-system-architecture.md) — *Configuration file*: `CONFIG_FILE_LOCKED` (409, the setting is set in `config.yaml`; added 2026-11-17, unit CFG). The audit `code` of a `denied` record also takes `CONFLICT`, `ALREADY_AFFILIATED` and `BAD_REQUEST`, equal to the response's code (accept route, unit AP1, 2026-12-01; *Audit log*, D17). A new code is added here first. A bad or foreign list cursor returns `400` `BAD_REQUEST`; `BAD_CURSOR` is internal to `lib/data/access` and never reaches a response (decided 2026-11-14).
 
 ## Decisions
 
@@ -2385,7 +2403,7 @@ on the member-sum view; LiteLLM spec, L4b, LD34), and from the [System Architect
 | D14 | Org-wide team administration | only `internal-admin` / separate role | **`internal-org-admin`** (user) — keeps `internal-admin` small |
 | D15 | Who grants `internal-admin` | Entra only / also in-app | **Entra or in-app by `internal-admin` only**, with re-auth, reason, audit, alarm (user) |
 | D16 | Password login | none / master user | **One master user = `internal-admin`**, Argon2id, ~~TOTP in `prod`~~ (superseded 2026-11-27, D38: no code), lockout, 1 h (user); amends *Sign-in providers* |
-| D17 | Refused write attempts | none / every rejection / authorization refusals only | **Authorization refusals only** (`403 FORBIDDEN`, out-of-scope `404`, `409 PRIVILEGED_TARGET`), recorded as `denied` security events, one per actor and action per minute per task (user, 2026-11-14) — validation errors and conflicts are noise |
+| D17 | Refused write attempts | none / every rejection / authorization refusals only | **Authorization refusals only** (`403 FORBIDDEN`, out-of-scope `404`, `409 PRIVILEGED_TARGET`), recorded as `denied` security events, one per actor and action per minute per task (user, 2026-11-14) — validation errors and conflicts are noise. *Exception (2026-12-01, unit AP1, coordinator ruling): the accept route (`POST /api/teams/[id]/members/pending/[key]/accept`) records every refusal, its `denied` code equal to the response's code (`BAD_REQUEST`, `CONFLICT`, `ALREADY_AFFILIATED`, `FORBIDDEN`, `NOT_FOUND`); see* Audit log *and D-AP-5.* |
 | D18 | Ordinary sign-ins | master only / all | **All sign-ins and sign-outs**, not security events (user, 2026-11-14) — who used the dashboard and when |
 | D19 | Production before SSO is approved | Entra required / master only / Pre-SSO mode | **Pre-SSO mode**: `prod` without Entra when the master user (~~with TOTP~~; superseded 2026-11-27, D38: no code) is configured; everyone else uses password users; SSO later by configuration only (user, 2026-11-14) |
 | D20 | Managing users without SSO | dev-only local users / password users | **Password users in every environment**, admin-created, with the SSO reference stored for later binding (user, 2026-11-14) |

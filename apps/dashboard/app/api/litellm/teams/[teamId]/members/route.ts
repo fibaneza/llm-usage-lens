@@ -96,7 +96,13 @@ export const GET = withRoute(async (_request, { params }, session) => {
           ...(team.perUserCostHidden
             ? {}
             : { spend, maxBudget, budgetDuration }),
-          ...(person ? { oid: person.oid, name: person.name } : {}),
+          ...(person
+            ? {
+                oid: person.oid,
+                name: person.name,
+                signedIn: person.signedIn,
+              }
+            : {}),
           ...(signedIn
             ? {
                 state:

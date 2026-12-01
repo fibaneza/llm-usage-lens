@@ -29,9 +29,14 @@ import {
   disablePasswordUser,
   getPasswordUser,
   listPasswordUsers,
+  setPasswordSignIn,
   sha256Hex,
   userKey,
 } from "@/lib/data/access/password-users";
+import {
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
 import { grantRole, listRoleGrants } from "@/lib/data/access/role-grants";
 import {
   auditToday,
@@ -1192,6 +1197,45 @@ describe("POST /api/password-users/[email]/reset", () => {
     expect(
       (await auditToday()).filter((r) => r.action === "localuser.update"),
     ).toEqual([]);
+  });
+
+  // D-AP-7, T-AP9: "Send setup link" on a person without a sign-in is only
+  // offered while password sign-in is on; T39: the UI is not the control, so
+  // the route refuses it itself.
+  it("a no-sign-in record while password sign-in is OFF: 409 CONFLICT, nothing written, no setup token, no audit record (D-AP-7, T-AP9, T39)", async () => {
+    await seedNoSignInPerson("noone@example.com");
+    ok(
+      await setPasswordSignIn(
+        { enabled: false, entraConfigured: true },
+        seedCtx(),
+      ),
+    );
+    const record = await readUserRecord("noone@example.com");
+    const items = await nonAuditItems();
+    const audits = (await auditToday()).filter(
+      (r) => r.action === "localuser.update",
+    );
+    await expectError(await reset("noone@example.com"), 409, "CONFLICT");
+    expect(await readUserRecord("noone@example.com")).toEqual(record);
+    expect(await readUserRecord("noone@example.com")).toMatchObject({
+      status: "no-sign-in",
+    });
+    expect(await nonAuditItems()).toEqual(items);
+    expect(
+      (await auditToday()).filter((r) => r.action === "localuser.update"),
+    ).toEqual(audits);
+  });
+
+  it("a no-sign-in record while password sign-in is ON: issues the link and the status becomes enabled (D-AP-7, T-AP9)", async () => {
+    await seedNoSignInPerson("noone@example.com");
+    const { data } = await readData<Issued>(await reset("noone@example.com"));
+    expect(data.setupLink).toMatch(LINK);
+    expect(await readUserRecord("noone@example.com")).toMatchObject({
+      status: "enabled",
+    });
+    expect(
+      await findSetupLink(sha256Hex(tokenOf(data.setupLink))),
+    ).toMatchObject({ email: "noone@example.com" });
   });
 
   it("404 NOT_FOUND for an unknown email, identical bodies, no audit record", async () => {

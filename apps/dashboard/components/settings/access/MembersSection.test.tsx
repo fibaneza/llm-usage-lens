@@ -1020,3 +1020,90 @@ describe("MembersSection re-reads after Remove (T-TM6)", () => {
     expect(refresh).toHaveBeenCalled();
   });
 });
+
+// Unit AP1 (Access Control - Approve without a sign-in, D-AP-7, T-AP8;
+// Design System - Team page, round 4, "Approve without a sign-in", T-AP10).
+// Contract for the team members read: a member row may carry
+// `signedIn: boolean` (false = the identity never signed in; never the time); the row
+// then shows the text "Not signed in yet" (text, never colour alone).
+describe("MembersSection approve without a sign-in (T-AP8, T-AP10)", () => {
+  const CAND =
+    "GET /api/teams/team-pay/members/pending/new.hire@example.com/candidates";
+  const ACCEPT =
+    "POST /api/teams/team-pay/members/pending/new.hire@example.com/accept";
+
+  it("a member whose identity never signed in shows 'Not signed in yet'; a member who did, and an SSO member, do not (T-AP8)", async () => {
+    stubAccessApi(
+      routes({
+        [MEMBERS_URL]: page([
+          memberItem({
+            oid: "local:pat",
+            displayName: "Pat Quinn",
+            email: "pat@example.com",
+            signedIn: false,
+          }),
+          memberItem({ signedIn: true }),
+        ]),
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const pat = await screen.findByRole("row", { name: /Pat Quinn/ });
+    expect(pat).toHaveTextContent("Not signed in yet");
+    expect(
+      screen.getByRole("row", { name: /Alice Adams/ }),
+    ).not.toHaveTextContent("Not signed in yet");
+  });
+
+  it("with nobody signed in, Approve explains, takes an optional Name, posts { withoutSignIn: true, displayName } and the row becomes a member 'Not signed in yet' without a reload (T-AP8, T-AP10)", async () => {
+    const user = userEvent.setup();
+    let accepted = false;
+    const api = stubAccessApi(
+      routes({
+        [MEMBERS_URL]: () =>
+          ok(
+            page([
+              memberItem(),
+              ...(accepted
+                ? [
+                    memberItem({
+                      oid: "local:new-hire",
+                      displayName: "New Hire",
+                      email: "new.hire@example.com",
+                      signedIn: false,
+                    }),
+                  ]
+                : []),
+            ]),
+          ),
+        "GET /api/access/pending": () => ok(page(accepted ? [] : [invite()])),
+        [CAND]: { items: [] },
+        [ACCEPT]: () => {
+          accepted = true;
+          return ok({ oid: "local:new-hire", teamId: "team-pay" });
+        },
+      }),
+    );
+    renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
+    const row = await screen.findByRole("row", { name: NEW_HIRE });
+    await user.click(within(row).getByRole("button", { name: /^approve/i }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(
+      /has not signed in yet\. Approve to add them/,
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /^name/i }),
+      "New Hire",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    const member = await screen.findByRole("row", { name: /New Hire/ });
+    expect(member).toHaveTextContent("Not signed in yet");
+    expect(member).not.toHaveTextContent(/Invited/);
+    expect(api.writes()).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        body: { withoutSignIn: true, displayName: "New Hire" },
+      }),
+    ]);
+    expect(refresh).toHaveBeenCalled();
+  });
+});

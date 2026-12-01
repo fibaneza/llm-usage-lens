@@ -77,3 +77,16 @@ export async function getIdentityRecord(
   const item = await getItem(identPk(oid), META_SK);
   return item ? IdentityRecordSchema.parse(item) : null;
 }
+
+// Unit AP1 (D-AP-7): the identity record and whether the person has signed in
+// (a `lastSignInAt` is stored), from one read. The time is never returned.
+export async function getIdentityWithSignIn(
+  oid: string,
+): Promise<{ identity: IdentityRecord; signedIn: boolean } | null> {
+  const item = await getItem(identPk(oid), META_SK);
+  if (!item) return null;
+  return {
+    identity: IdentityRecordSchema.parse(item),
+    signedIn: typeof item.lastSignInAt === "string",
+  };
+}

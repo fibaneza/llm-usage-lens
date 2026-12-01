@@ -83,6 +83,14 @@ describe("accessErrorMessage", () => {
     ).toMatch(/reload/i);
   });
 
+  // Access Control - Approve without a sign-in (D-AP-4, unit AP1, T-AP3): the
+  // accept route's 409 CONFLICT for "somebody now matches" carries its own
+  // sentence, which is shown as is; any other CONFLICT keeps the reload copy.
+  it("CONFLICT with the approve-again sentence shows the server's sentence (D-AP-4)", () => {
+    const sentence = "This person now has a record. Open Approve again.";
+    expect(accessErrorMessage(err(409, "CONFLICT", sentence))).toBe(sentence);
+  });
+
   it("falls back to the server message for an unmapped code", () => {
     expect(accessErrorMessage(err(400, "BAD_REQUEST", "Invalid email"))).toBe(
       "Invalid email",

@@ -19,7 +19,16 @@ import {
   ok,
   resetFaults,
 } from "@/test/support/access-test-support";
-import { grantRole, listRoleGrants, revokeRole } from "./role-grants";
+import {
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
+import {
+  findOtherActiveAdmin,
+  grantRole,
+  listRoleGrants,
+  revokeRole,
+} from "./role-grants";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Audit log" (role.grant and
 // role.revoke are security events), role grants in "Data model additions";
@@ -227,5 +236,91 @@ describe("listRoleGrants (Rule 20.6)", () => {
       ok: false,
       code: "BAD_CURSOR",
     });
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-7 and T-AP6: "the record is never an enabled admin for the last-admin
+// guard" (a person without a sign-in cannot sign in, so an internal-admin grant
+// held by that record is not another admin who can still sign in), T-AP-T3;
+// "Roles" (last-admin rule), T33 (a password-user holder counts only while its
+// record can sign in).
+describe("a person without a sign-in never counts as another admin (T-AP6; D-AP-7, T-AP-T3)", () => {
+  const GONE = "gone@example.com";
+  const LIVE = "live@example.com";
+  const grantRoleResult = (oid: string) =>
+    grantRole({ oid, role: "internal-admin", reason: "cover" }, ctx);
+
+  it("findOtherActiveAdmin skips a no-sign-in holder: with nobody else the answer is null", async () => {
+    const gone = await seedNoSignInPerson(GONE);
+    ok(await grantRoleResult(gone));
+    ok(await grantRoleResult(OID_A));
+    expect(await findOtherActiveAdmin(OID_A)).toBeNull();
+  });
+
+  it("findOtherActiveAdmin picks the next holder that can sign in, past a no-sign-in holder with the lower oid", async () => {
+    const gone = await seedNoSignInPerson(GONE);
+    const live = await seedNoSignInPerson(LIVE, { status: "enabled" });
+    expect(gone < live).toBe(true);
+    ok(await grantRoleResult(gone));
+    ok(await grantRoleResult(live));
+    expect(await findOtherActiveAdmin(OID_A)).toEqual({
+      oid: live,
+      localUserEmail: LIVE,
+    });
+  });
+
+  it("findOtherActiveAdmin still counts an Entra holder (no record) and still skips a disabled one", async () => {
+    const gone = await seedNoSignInPerson(GONE);
+    ok(await grantRoleResult(gone));
+    ok(await grantRoleResult(OID_B));
+    expect(await findOtherActiveAdmin(OID_A)).toEqual({ oid: OID_B });
+    const off = await seedNoSignInPerson("off@example.com", {
+      status: "disabled",
+    });
+    ok(await grantRoleResult(off));
+    expect(await findOtherActiveAdmin(OID_B)).toBeNull();
+  });
+
+  it("T33 ConditionCheck: revoking the last real admin with a no-sign-in person named as the other admin is CONFLICT; the grant stays and no record is written", async () => {
+    const gone = await seedNoSignInPerson(GONE);
+    ok(await grantRoleResult(gone));
+    const mine = ok(await grantRoleResult(OID_A));
+    const before = await auditRecords();
+    expect(
+      await revokeRole(
+        {
+          oid: OID_A,
+          role: "internal-admin",
+          version: mine.version,
+          otherAdminOid: gone,
+          otherAdminEmail: GONE,
+        },
+        ctxAt(NOW, "req-revoke"),
+      ),
+    ).toEqual({ ok: false, code: "CONFLICT" });
+    expect(await auditRecords()).toEqual(before);
+    expect(ok(await listRoleGrants(opts)).items.map((g) => g.oid)).toContain(
+      OID_A,
+    );
+    expect(await readUserRecord(GONE)).toMatchObject({ status: "no-sign-in" });
+  });
+
+  it("T33 ConditionCheck control: the same revoke with another admin whose record is enabled succeeds", async () => {
+    const live = await seedNoSignInPerson(LIVE, { status: "enabled" });
+    ok(await grantRoleResult(live));
+    const mine = ok(await grantRoleResult(OID_A));
+    expect(
+      await revokeRole(
+        {
+          oid: OID_A,
+          role: "internal-admin",
+          version: mine.version,
+          otherAdminOid: live,
+          otherAdminEmail: LIVE,
+        },
+        ctxAt(NOW, "req-revoke"),
+      ),
+    ).toEqual({ ok: true, value: undefined });
   });
 });

@@ -1,3 +1,4 @@
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const verifySpy = vi.hoisted(() => vi.fn());
@@ -29,7 +30,16 @@ import {
   getPasswordCredential,
 } from "@/lib/data/access/password-credentials-store";
 import { grantRole } from "@/lib/data/access/role-grants";
-import { clearTable, ensureTestTable } from "@/test/support/test-support";
+import {
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
+import {
+  TEST_TABLE_NAME,
+  clearTable,
+  ensureTestTable,
+  testDoc,
+} from "@/test/support/test-support";
 
 import { authorizePasswordUser } from "@/lib/auth/password-credentials";
 import { completePasswordSetup } from "@/lib/auth/password-setup";
@@ -378,6 +388,79 @@ describe(
           at(MIN),
         ),
       ).not.toBeNull();
+    });
+  },
+);
+
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-7 (a password sign-in with that email answers as an unknown email does:
+// the one generic error, no session), T-AP6, T-AP-T3 (no credential is
+// written and the status is not `enabled`, so the record cannot sign in).
+describe(
+  "a person without a sign-in cannot sign in with a password (T-AP6; D-AP-7, T-AP-T3)",
+  { timeout: 60_000 },
+  () => {
+    const EMAIL = "noone@example.com";
+
+    it("is the generic null of an unknown email: one dummy verify, no identity, the record untouched and no lockout state written", async () => {
+      await seedNoSignInPerson(EMAIL);
+      const before = await readUserRecord(EMAIL);
+      verifySpy.mockClear();
+      expect(
+        await authorizePasswordUser(
+          { email: EMAIL, password: GOOD_PASSWORD },
+          at(MIN),
+        ),
+      ).toBeNull();
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      const unknown = await authorizePasswordUser(
+        { email: "ghost@example.com", password: GOOD_PASSWORD },
+        at(2 * MIN),
+      );
+      expect(unknown).toBeNull();
+      expect(verifySpy).toHaveBeenCalledTimes(2);
+      expect(await readUserRecord(EMAIL)).toEqual(before);
+    });
+
+    it("stays refused after any number of attempts, in any case of the email, and never reads as locked or enabled", async () => {
+      await seedNoSignInPerson(EMAIL);
+      for (let i = 0; i < 6; i += 1) {
+        expect(
+          await authorizePasswordUser(
+            {
+              email: i % 2 ? EMAIL.toUpperCase() : EMAIL,
+              password: GOOD_PASSWORD,
+            },
+            at(MIN + i),
+          ),
+        ).toBeNull();
+      }
+      expect(await readLocalUserItem(EMAIL)).toMatchObject({
+        status: "no-sign-in",
+      });
+      expect(await readLocalUserItem(EMAIL)).not.toHaveProperty("lockedUntil");
+    });
+
+    it("T-AP-T3: even a record that holds a valid password hash is refused while its status is not enabled", async () => {
+      const { email } = await activeUser();
+      await testDoc().send(
+        new UpdateCommand({
+          TableName: TEST_TABLE_NAME,
+          Key: { PK: `LOCALUSER#${email}`, SK: "META" },
+          UpdateExpression: "SET #s = :s",
+          ExpressionAttributeNames: { "#s": "status" },
+          ExpressionAttributeValues: { ":s": "no-sign-in" },
+        }),
+      );
+      verifySpy.mockClear();
+      expect(
+        await authorizePasswordUser(
+          { email, password: GOOD_PASSWORD },
+          at(MIN),
+        ),
+      ).toBeNull();
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect((await getPasswordCredential(email))?.status).toBe("no-sign-in");
     });
   },
 );

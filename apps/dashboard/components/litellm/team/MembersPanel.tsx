@@ -773,6 +773,11 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                 <div className="text-muted-foreground text-xs break-words">
                   {member.email}
                 </div>
+                {member.signedIn === false ? (
+                  <div className="text-muted-foreground text-xs">
+                    Not signed in yet
+                  </div>
+                ) : null}
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   <div className="min-w-0">
                     <dt className="text-muted-foreground text-xs">Spend</dt>
@@ -824,6 +829,11 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                       <span className="text-muted-foreground text-xs">
                         {member.email}
                       </span>
+                      {member.signedIn === false ? (
+                        <span className="text-muted-foreground text-xs">
+                          Not signed in yet
+                        </span>
+                      ) : null}
                     </span>
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">

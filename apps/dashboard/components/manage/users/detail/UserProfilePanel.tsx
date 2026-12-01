@@ -162,7 +162,7 @@ export function UserProfilePanel({
           <Row label="UPN">{detail.upn ?? "-"}</Row>
           <Row label="Created">{date(detail.createdAt, "unknown")}</Row>
           <Row label="Last sign-in">
-            {date(detail.lastSignInAt, "Never signed in")}
+            {date(detail.lastSignInAt, "Not signed in yet")}
           </Row>
         </dl>
         {detail.authMethod === "entra" ? (

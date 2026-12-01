@@ -355,6 +355,11 @@ export function MembersSection({
                     ) : (
                       <Badge variant="outline">Added here</Badge>
                     )}
+                    {member.signedIn ? null : (
+                      <span className="text-muted-foreground ml-2 text-xs">
+                        Not signed in yet
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {member.source === "ui" ? (

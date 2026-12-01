@@ -17,6 +17,10 @@ import {
   InviteCandidateSchema,
   LocalUserSchema,
   MemberAffiliationSchema,
+  PasswordUserListItemSchema,
+  PasswordUserListStatusSchema,
+  PasswordUserSchema,
+  PasswordUserStatusSchema,
   PendingItemSchema,
   RoleGrantSchema,
   ScopeTypeSchema,
@@ -168,6 +172,90 @@ describe("AcceptInviteBodySchema", () => {
     ["an empty oid", { ...valid, oid: "" }],
     ["a non-string oid", { ...valid, oid: 7 }],
   ])("rejects %s", (_name, value) => rejects(AcceptInviteBodySchema)(value));
+});
+
+// Access Control - "Approve without a sign-in (unit AP1)" D-AP-4 (the body is
+// `{ oid, reason? }` or `{ withoutSignIn: true, displayName?, reason? }`, never
+// both; `displayName` has the Add user dialog's bounds, 1-200), T-AP2 (oid with
+// withoutSignIn is 400).
+describe("AcceptInviteBodySchema - withoutSignIn (D-AP-4, T-AP2)", () => {
+  const without = { withoutSignIn: true as const };
+  it("accepts { withoutSignIn: true } with an optional displayName (1-200) and reason (0-280)", () => {
+    accepts(AcceptInviteBodySchema)(without);
+    accepts(AcceptInviteBodySchema)({ ...without, displayName: "Jane Doe" });
+    accepts(AcceptInviteBodySchema)({
+      ...without,
+      displayName: "d".repeat(200),
+    });
+    accepts(AcceptInviteBodySchema)({ ...without, reason: "" });
+    accepts(AcceptInviteBodySchema)({
+      ...without,
+      displayName: "Jane Doe",
+      reason: "r".repeat(280),
+    });
+  });
+  it.each([
+    [
+      "oid together with withoutSignIn (D-AP-4: never both)",
+      { ...without, oid: OID },
+    ],
+    ["withoutSignIn false (not the literal true)", { withoutSignIn: false }],
+    ["withoutSignIn as the string true", { withoutSignIn: "true" }],
+    ["an empty displayName", { ...without, displayName: "" }],
+    [
+      "a displayName over 200 characters",
+      { ...without, displayName: "d".repeat(201) },
+    ],
+    ["a non-string displayName", { ...without, displayName: 7 }],
+    ["a displayName with an oid", { oid: OID, displayName: "Jane" }],
+    ["a reason over 280 characters", { ...without, reason: "r".repeat(281) }],
+    ["an extra key", { ...without, teamId: "t1" }],
+    ["an empty body (neither kind)", {}],
+  ])("rejects %s", (_name, value) => rejects(AcceptInviteBodySchema)(value));
+  it("keeps the oid body unchanged (T-TM2, T-INV1)", () => {
+    accepts(AcceptInviteBodySchema)({ oid: OID });
+    accepts(AcceptInviteBodySchema)({ oid: OID, reason: "x" });
+  });
+});
+
+// Access Control - "Approve without a sign-in" D-AP-1 (stored status
+// `no-sign-in`), D-AP-7 and T-AP9 (the Password users list shows "No sign-in").
+describe("password user statuses - no-sign-in (D-AP-1, D-AP-7, T-AP9)", () => {
+  const user = {
+    email: "jane@example.com",
+    oid: "local:00000000-0000-4000-8000-000000000009",
+    tid: "local",
+    displayName: "Jane",
+    status: "no-sign-in",
+    version: 1,
+    sso: { expectedUpn: "jane@example.com" },
+  };
+  it("the stored status and the list status accept no-sign-in and keep the old values", () => {
+    expect([...PasswordUserStatusSchema.options].sort()).toEqual(
+      ["enabled", "disabled", "sso-bound", "no-sign-in"].sort(),
+    );
+    expect([...PasswordUserListStatusSchema.options].sort()).toEqual(
+      [
+        "enabled",
+        "disabled",
+        "pending-setup",
+        "sso-bound",
+        "no-sign-in",
+      ].sort(),
+    );
+  });
+  it("a user record and a list row read with status no-sign-in; an unknown status is still refused", () => {
+    accepts(PasswordUserSchema)(user);
+    rejects(PasswordUserSchema)({ ...user, status: "pending" });
+    accepts(PasswordUserListItemSchema)({
+      email: "jane@example.com",
+      displayName: "Jane",
+      status: "no-sign-in",
+      totpEnrolled: false,
+      createdAt: AT,
+      version: 1,
+    });
+  });
 });
 
 describe("InviteCandidateSchema", () => {
@@ -444,7 +532,16 @@ describe("audit schemas", () => {
     accepts(AuditRecordSchema)({ ...auditRecord, ...denied });
     accepts(AuditRecordSchema)({ ...noTarget, ...denied });
   });
-  it.each(["FORBIDDEN", "NOT_FOUND", "PRIVILEGED_TARGET"])(
+  // Audit log D17 (amended), D-AP-5: on the approve route a denied record's
+  // code equals the response's error code.
+  it.each([
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "PRIVILEGED_TARGET",
+    "CONFLICT",
+    "ALREADY_AFFILIATED",
+    "BAD_REQUEST",
+  ])(
     "AuditRecordSchema accepts a denied record with code %s and a route",
     (code) =>
       accepts(AuditRecordSchema)({
@@ -532,6 +629,22 @@ describe("auditCategory", () => {
 });
 
 describe("sanitizeAuditSnapshot (T17)", () => {
+  // T-AP1: the accept record's `after` carries `personCreated` (D-AP-6).
+  it("keeps personCreated, with the key and the reason, on an accept snapshot (T-AP1, D-AP-6)", () => {
+    expect(
+      sanitizeAuditSnapshot({
+        emailOrUpn: "jane@example.com",
+        teamId: "t1",
+        personCreated: true,
+        reason: "confirmed",
+      }),
+    ).toMatchObject({
+      emailOrUpn: "jane@example.com",
+      teamId: "t1",
+      personCreated: true,
+      reason: "confirmed",
+    });
+  });
   it("keeps allowlisted scalars", () => {
     expect(
       sanitizeAuditSnapshot({ teamId: "t1", source: "ui", version: 2 }),

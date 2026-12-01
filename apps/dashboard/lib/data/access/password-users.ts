@@ -21,13 +21,11 @@ import type { TransactItem } from "./audit";
 import {
   AFFILIATION_SK,
   GOVERNANCE_PK,
-  IDENTS_GSI1PK,
   LINK_SK,
   LOCALUSERS_GSI1PK,
   META_SK,
   OWNER_SK,
   PASSWORD_SIGNIN_SK,
-  localUserPk,
   setupLinkPk,
   ssoExpectPk,
   identPk,
@@ -38,6 +36,7 @@ import {
 } from "./keys";
 import { getAffiliation } from "./affiliations";
 import { getIdentityLink } from "./identity-links";
+import { identityPut, reservationPut, userKey } from "./password-user-items";
 import { queryPage } from "./paging";
 import { applyPasswordSignInLink } from "./sign-in-sync";
 import type { AccessResult, AuditContext, ListOptions, Page } from "./result";
@@ -69,10 +68,7 @@ export function toPasswordUser(item: Record<string, unknown>): PasswordUser {
   });
 }
 
-export const userKey = (email: string) => ({
-  PK: localUserPk(email),
-  SK: META_SK,
-});
+export { userKey };
 
 export async function getPasswordUser(
   email: string,
@@ -89,7 +85,7 @@ const ListRowSchema = z
   .object({
     email: z.string(),
     displayName: z.string(),
-    status: z.enum(["enabled", "disabled", "sso-bound"]),
+    status: z.enum(["enabled", "disabled", "sso-bound", "no-sign-in"]),
     version: z.number(),
     createdAt: z.string(),
     passwordHash: z.string().optional(),
@@ -241,48 +237,6 @@ const setupLinkPut = (setup: NewSetup, email: string): TransactItem => ({
   },
 });
 
-const reservationPut = (
-  kind: "OID" | "UPN",
-  value: string,
-  email: string,
-): TransactItem => ({
-  Put: {
-    TableName: getTableName(),
-    Item: { PK: ssoExpectPk(kind, value), SK: OWNER_SK, email },
-    ConditionExpression: "attribute_not_exists(PK)",
-  },
-});
-
-// Access Control - Password users, Identity at creation (T-UP10): the
-// directory record, shaped as the first password sign-in writes it
-// (lib/data/identity.ts upsertIdentity), with no `lastSignInAt`. It grants
-// nothing: roles, team and scopes are read from their own items.
-const identityPut = (
-  oid: string,
-  email: string,
-  displayName: string,
-  now: string,
-): TransactItem => ({
-  Put: {
-    TableName: getTableName(),
-    Item: {
-      PK: identPk(oid),
-      SK: META_SK,
-      gsi1pk: IDENTS_GSI1PK,
-      gsi1sk: identPk(oid),
-      oid,
-      tid: "local",
-      email,
-      displayName,
-      authMethod: "password",
-      lastSeenRoles: [],
-      version: 1,
-      createdAt: now,
-    },
-    ConditionExpression: "attribute_not_exists(PK)",
-  },
-});
-
 export async function createPasswordUser(
   input: {
     email: string;
@@ -359,6 +313,9 @@ export async function createPasswordUser(
 
 async function loadMutable(
   email: string,
+  // Enable and disable have nothing to switch for a person approved without a
+  // sign-in (Access Control - Approve without a sign-in, D-AP-7, T-AP9).
+  refuseNoSignIn = false,
 ): Promise<
   | { ok: true; item: Record<string, unknown> }
   | { ok: false; code: "NOT_FOUND" | "CONFLICT" }
@@ -367,6 +324,9 @@ async function loadMutable(
   const item = await getItem(key.PK, key.SK);
   if (!item) return { ok: false, code: "NOT_FOUND" };
   if (item.status === "sso-bound") return { ok: false, code: "CONFLICT" };
+  if (refuseNoSignIn && item.status === "no-sign-in") {
+    return { ok: false, code: "CONFLICT" };
+  }
   return { ok: true, item };
 }
 
@@ -378,7 +338,7 @@ async function setStatus(
   otherAdmin?: OtherPasswordAdmin,
 ): Promise<AccessResult<void>> {
   const email = emailInput.toLowerCase();
-  const loaded = await loadMutable(email);
+  const loaded = await loadMutable(email, true);
   if (!loaded.ok) return loaded;
   const version = Number(loaded.item.version);
   if (expectedVersion !== undefined && expectedVersion !== version) {
@@ -487,16 +447,29 @@ export async function issueSetupLink(
   const version = Number(loaded.item.version);
   const previous = loaded.item.setupTokenHash;
   const setup = newSetup(ctx.now);
+  // Send setup link on a person approved without a sign-in makes the record a
+  // password user with setup pending (AP1, D-AP-7, T-AP9).
+  const fromNoSignIn = loaded.item.status === "no-sign-in";
+  // With password sign-in off no setup link may turn the record into a
+  // password user: refused with nothing written (D-AP-7, T-AP9). Read fresh.
+  if (fromNoSignIn && !(await getPasswordSignIn()).enabled) {
+    return { ok: false, code: "CONFLICT" };
+  }
   const result = await commitAudited({
     items: [
       {
         Update: {
           TableName: getTableName(),
           Key: userKey(email),
-          UpdateExpression:
-            "SET setupTokenHash = :h, setupExpiresAt = :e, version = :next, updatedAt = :now ADD credentialVersion :one REMOVE selfChangeSignedInAt",
+          UpdateExpression: fromNoSignIn
+            ? "SET #s = :enabled, setupTokenHash = :h, setupExpiresAt = :e, version = :next, updatedAt = :now ADD credentialVersion :one REMOVE selfChangeSignedInAt"
+            : "SET setupTokenHash = :h, setupExpiresAt = :e, version = :next, updatedAt = :now ADD credentialVersion :one REMOVE selfChangeSignedInAt",
           ConditionExpression: "version = :v",
+          ...(fromNoSignIn
+            ? { ExpressionAttributeNames: { "#s": "status" } }
+            : {}),
           ExpressionAttributeValues: {
+            ...(fromNoSignIn ? { ":enabled": "enabled" } : {}),
             ":h": setup.hash,
             ":e": setup.expiresAt,
             ":v": version,

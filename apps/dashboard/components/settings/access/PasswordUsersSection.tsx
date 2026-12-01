@@ -71,6 +71,7 @@ const STATUS_LABELS: Record<PasswordUserListItem["status"], string> = {
   "pending-setup": "Pending setup",
   disabled: "Disabled",
   "sso-bound": "SSO bound",
+  "no-sign-in": "No sign-in",
 };
 
 const NOT_RECENT =
@@ -80,6 +81,7 @@ const EmailSchema = z.email("Enter a valid email address");
 
 type Dialogs =
   | { kind: "reset-password"; user: PasswordUserListItem }
+  | { kind: "send-setup-link"; user: PasswordUserListItem }
   | { kind: "delete"; user: PasswordUserListItem }
   | null;
 
@@ -423,6 +425,16 @@ export function PasswordUsersSection({
       void refresh();
     },
   });
+  // Same cache entry as the switch: Send setup link is offered only while
+  // password sign-in is on (Access Control - D-AP-7, T-AP9).
+  const passwordSignInOn =
+    sectionData(
+      useQuery({
+        queryKey: ["access", "password-sign-in"],
+        queryFn: () =>
+          fetchApi("/api/governance/password-sign-in", PasswordSignInSchema),
+      }),
+    )?.enabled === true;
   const setEnabled = useMutation({
     mutationFn: (input: { user: PasswordUserListItem; enabled: boolean }) =>
       mutateApi(
@@ -526,7 +538,21 @@ export function PasswordUsersSection({
                 {canEdit ? (
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {user.status !== "sso-bound" ? (
+                      {user.status === "no-sign-in" && passwordSignInOn ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Send setup link to ${user.email}`}
+                          onClick={() =>
+                            open({ kind: "send-setup-link", user })
+                          }
+                        >
+                          <KeyRound aria-hidden />
+                        </Button>
+                      ) : null}
+                      {user.status !== "sso-bound" &&
+                      user.status !== "no-sign-in" ? (
                         <Button
                           type="button"
                           variant="ghost"
@@ -608,6 +634,25 @@ export function PasswordUsersSection({
           title="Reset password"
           description={`Reset the password for ${dialog.user.email}? The old setup link and password stop working, and you get a new one-time setup link.`}
           confirmLabel="Reset password"
+          destructive={false}
+          pending={resetPassword.isPending}
+          error={
+            resetPassword.isError
+              ? errorText(resetPassword.error, notRecent)
+              : null
+          }
+          onConfirm={() => {
+            setNotRecent(false);
+            resetPassword.mutate(dialog.user);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === "send-setup-link" ? (
+        <ConfirmDialog
+          title="Send setup link"
+          description={`Create a one-time setup link for ${dialog.user.email}? You get the link once, and send it to them yourself.`}
+          confirmLabel="Send setup link"
           destructive={false}
           pending={resetPassword.isPending}
           error={

@@ -1340,3 +1340,35 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
     expect(api.writes()).toHaveLength(1);
   });
 });
+
+// Unit AP1 (Access Control - Approve without a sign-in, D-AP-7, T-AP8; Design
+// System - Team page, round 4): a member whose identity has no last sign-in
+// reads "Not signed in yet" in the row. Contract: a members response row may
+// carry `signedIn: boolean` (false = never signed in; never the sign-in time).
+describe("MembersPanel Not signed in yet (T-AP8)", () => {
+  it("a member with signedIn false shows 'Not signed in yet'; one who signed in does not", async () => {
+    stub(ALL_OPS, {
+      "GET /api/litellm/teams/t1/members": () =>
+        apiResponse({
+          data: {
+            connected: true,
+            candidates: [],
+            items: [
+              {
+                ...member("pat", "Pat Quinn", 3, 10),
+                signedIn: false,
+              },
+              {
+                ...member("ada", "Ada Lovelace", 77.1, 150),
+                signedIn: true,
+              },
+            ],
+          },
+        }),
+    });
+    renderPanel();
+    await screen.findByText("Pat Quinn");
+    expect(rowOf("Pat Quinn")).toHaveTextContent("Not signed in yet");
+    expect(rowOf("Ada Lovelace")).not.toHaveTextContent("Not signed in yet");
+  });
+});

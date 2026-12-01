@@ -37,6 +37,7 @@ import {
   signInAs,
   type CallerName,
 } from "@/test/support/matrix-route-support";
+import { seedNoSignInPerson } from "@/test/support/no-sign-in-support";
 import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { GET } from "./route";
@@ -419,5 +420,83 @@ describe("candidate signal and exact (Placing a person by hand; T-IV2)", () => {
       expect.objectContaining({ oid: JANE_OID, exact: false, signal: "email" }),
     ]);
     expect(fake.calls).toEqual([]);
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-3 (a local: identity whose user record's sign-in email equals the key is
+// a candidate, with a tenant configured and without one; never an sso-bound
+// user, the master user or a dev login; a lead still sees only unaffiliated
+// ones), T-AP7. The full predicate table is the data-layer suite's
+// (pending.accept.integration.test.ts); here: the route's rows and callers.
+describe("local: candidates (T-AP7; D-AP-3)", () => {
+  const LK = "local.person@example.com";
+  beforeEach(async () => {
+    await seedInvite(LK, "team-a");
+  });
+
+  it.each(
+    (["admin", "orgAdmin", "teamAdminA", "deptAdminEng"] as const).flatMap(
+      (caller) =>
+        (["configured", "none"] as const).map(
+          (state) => [caller, state] as const,
+        ),
+    ),
+  )(
+    "%s reads a person without a sign-in whose sign-in email is the key as a candidate, Entra tenant %s: oid, displayName, upn null, email (T-AP7)",
+    async (caller, state) => {
+      const oid = await seedNoSignInPerson(LK, { displayName: "Local Person" });
+      if (state === "none") tenant.issuer = undefined;
+      signInAs(caller);
+      const rows = await items(await read("team-a", LK));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        oid,
+        displayName: "Local Person",
+        upn: null,
+        email: LK,
+      });
+    },
+  );
+
+  it.each(["admin", "teamAdminA"] as const)(
+    "%s does not read another email, an sso-bound user, the master user, a dev login or an affiliated local: person (T-AP7)",
+    async (caller) => {
+      await seedNoSignInPerson("someone.else@example.com");
+      await seedNoSignInPerson(LK, { status: "sso-bound" });
+      await seedNoSignInPerson(LK, {
+        authMethod: "master",
+        withoutUserRecord: true,
+      });
+      await seedNoSignInPerson(LK, {
+        authMethod: "local",
+        withoutUserRecord: true,
+      });
+      const affiliated = await seedNoSignInPerson("member.local@example.com");
+      await seedMember(affiliated, "team-c");
+      await seedInvite("member.local@example.com", "team-a");
+      signInAs(caller);
+      expect(await items(await read("team-a", LK))).toEqual([]);
+      expect(
+        await items(await read("team-a", "member.local@example.com")),
+      ).toEqual([]);
+    },
+  );
+
+  it("a read writes nothing and never reveals the record's status or credentials (T-AP7)", async () => {
+    await seedNoSignInPerson(LK);
+    signInAs("teamAdminA");
+    const before = await nonAuditItems();
+    const res = await read("team-a", LK);
+    const text = JSON.stringify(await res.json());
+    expect(await nonAuditItems()).toEqual(before);
+    for (const leak of [
+      "no-sign-in",
+      "status",
+      "passwordHash",
+      "expectedUpn",
+    ]) {
+      expect(text).not.toContain(leak);
+    }
   });
 });

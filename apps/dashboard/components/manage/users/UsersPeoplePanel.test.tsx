@@ -467,8 +467,12 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
 
   // T-UP10, Access Control - Password users, "Identity at creation": a person
   // added by hand has no last sign-in; People uses its dash for an empty value
-  // (D-US2a), the user page says "Never signed in".
-  it("a person with no last sign-in shows a dash in Last sign-in (T-UP10)", async () => {
+  // (D-US2a), the user page says "Never signed in" (both now "Not signed in yet", AP1).
+  // REWRITTEN (unit AP1, 2026-12-01; Access Control - Approve without a
+  // sign-in, D-AP-7, T-AP8; Design System - Team page, round 4): it asserted
+  // the dash "—" in Last sign-in (UP2, T-UP10). The cell now reads "Not signed
+  // in yet" as text; the other empty cells keep the dash.
+  it("a person with no last sign-in shows 'Not signed in yet' in Last sign-in (T-UP10, T-AP8)", async () => {
     const FRESH = row({
       oid: "local:fresh",
       displayName: "Fresh Hire",
@@ -484,7 +488,19 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
       "tr",
     ) as HTMLElement;
     expect(cell(tr, "Created")).toHaveTextContent("1 Dec 2026 AEDT");
-    expect(cell(tr, "Last sign-in")).toHaveTextContent("—");
+    expect(cell(tr, "Last sign-in")).toHaveTextContent("Not signed in yet");
+    expect(cell(tr, "Last sign-in")).not.toHaveTextContent("—");
+  });
+
+  it("a person who signed in shows the date, not 'Not signed in yet' (T-AP8)", async () => {
+    stubDirectory({ items: [ADA] });
+    showAt();
+    const ada = (await screen.findByText("Ada Lovelace")).closest(
+      "tr",
+    ) as HTMLElement;
+    expect(cell(ada, "Last sign-in")).not.toHaveTextContent(
+      "Not signed in yet",
+    );
   });
 
   it("each row's name links to the user page (D-US5)", async () => {

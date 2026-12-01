@@ -18,7 +18,10 @@ import {
   notFoundResponse,
 } from "@/lib/api/matrix-route";
 import { findTeam } from "@/lib/api/org-lookup";
-import { findTeamEntry } from "@/lib/api/team-directory";
+import {
+  alreadyAffiliatedMessage,
+  otherTeamName,
+} from "@/lib/api/invite-accept";
 import {
   jsonData,
   jsonError,
@@ -28,7 +31,7 @@ import {
 } from "@/lib/api/respond";
 import { canManageRead } from "@/lib/auth/write-policy";
 import { addMember, listTeamMembers } from "@/lib/data/access/affiliations";
-import { identityExists, withPersonNames } from "@/lib/data/access/identities";
+import { identityExists, withMemberNames } from "@/lib/data/access/identities";
 import {
   createPendingItem,
   findMemberTeamOfKey,
@@ -42,20 +45,6 @@ import {
 // item by email/UPN).
 type TeamContext = { params: Promise<{ id: string }> };
 
-// Access Control - "Invites in the member list" (T-TM4): the other team is named
-// only when the caller may read it; otherwise "another team".
-async function otherTeamName(
-  actor: NonNullable<Awaited<ReturnType<typeof loadManager>>>,
-  otherTeamId: string,
-): Promise<string> {
-  const entry = await findTeamEntry(otherTeamId);
-  if (!entry) return "another team";
-  const visible = canManageRead(actor, {
-    team: { teamId: otherTeamId, departmentId: entry.departmentId },
-  });
-  return visible ? entry.teamName : "another team";
-}
-
 const getHandler = withRoute(async (request, ctx, session) => {
   const teamId = parseInput((await ctx.params).id, IdParamSchema);
   const actor = await loadManager(session);
@@ -66,7 +55,7 @@ const getHandler = withRoute(async (request, ctx, session) => {
   return jsonData({
     items: z
       .array(MemberRowSchema)
-      .parse(await withPersonNames(result.value.items)),
+      .parse(await withMemberNames(result.value.items)),
     ...(result.value.cursor ? { cursor: result.value.cursor } : {}),
   });
 });
@@ -90,13 +79,10 @@ const postHandler = matrixWrite(
     if ("emailOrUpn" in person) {
       const memberTeamId = await findMemberTeamOfKey(person.emailOrUpn);
       if (memberTeamId !== null) {
-        const name = await otherTeamName(actor, memberTeamId);
         return jsonError(
           409,
           "ALREADY_AFFILIATED",
-          memberTeamId === teamId
-            ? `This person is already a member of ${name}`
-            : `This person already belongs to ${name}. Use Move to change their team.`,
+          await alreadyAffiliatedMessage(actor, memberTeamId, teamId),
         );
       }
       const result = await createPendingItem(

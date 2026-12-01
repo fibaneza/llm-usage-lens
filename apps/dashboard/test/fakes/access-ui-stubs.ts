@@ -123,6 +123,10 @@ export function memberItem(
     version: number;
     displayName: string | null;
     email: string | null;
+    // AP1 (T-AP8, Access Control - Approve without a sign-in, agent decision
+    // 2026-12-01): false = the identity never signed in ("Not signed in yet").
+    // A member read carries this flag, never the sign-in time.
+    signedIn: boolean;
   }> = {},
 ) {
   return {
@@ -203,7 +207,12 @@ export function passwordUserItem(
   overrides: Partial<{
     email: string;
     displayName: string;
-    status: "enabled" | "disabled" | "pending-setup" | "sso-bound";
+    status:
+      | "enabled"
+      | "disabled"
+      | "pending-setup"
+      | "sso-bound"
+      | "no-sign-in";
     totpEnrolled: boolean;
     version: number;
   }> = {},

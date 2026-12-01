@@ -37,7 +37,12 @@ const PersonNameShape = {
   displayName: z.string().nullable(),
   email: z.string().nullable(),
 };
-export const MemberRowSchema = MemberAffiliationSchema.extend(PersonNameShape);
+// Unit AP1 (D-AP-7): `signedIn` is false while the identity has no
+// `lastSignInAt`; the time itself never leaves the route (data minimisation).
+export const MemberRowSchema = MemberAffiliationSchema.extend({
+  ...PersonNameShape,
+  signedIn: z.boolean().default(true),
+});
 export const AdminScopeRowSchema = AdminScopeSchema.extend(PersonNameShape);
 
 // F10: GET /api/access/org-units, the account registry scoped to the caller.
@@ -71,10 +76,23 @@ export const PendingItemSchema = z.discriminatedUnion("kind", [
 // POST .../pending/[key]/accept (Access Control spec - Accept a pending invite,
 // unit INV1): the target is an oid from the server-computed candidates, never
 // free text.
-export const AcceptInviteBodySchema = z.strictObject({
-  oid: IdSchema.max(128),
-  reason: z.string().trim().max(280).optional(),
-});
+//
+// Unit AP1 (Access Control - Approve without a sign-in, D-AP-4): the body is
+// either `{ oid, reason? }` or `{ withoutSignIn: true, displayName?, reason? }`,
+// never both. The server decides whether anybody matches the key; the client
+// only asks. `displayName` has the bounds of the Add user dialog.
+const AcceptReasonSchema = z.string().trim().max(280).optional();
+export const AcceptInviteBodySchema = z.union([
+  z.strictObject({
+    oid: IdSchema.max(128),
+    reason: AcceptReasonSchema,
+  }),
+  z.strictObject({
+    withoutSignIn: z.literal(true),
+    displayName: z.string().trim().min(1).max(200).optional(),
+    reason: AcceptReasonSchema,
+  }),
+]);
 
 // One candidate identity for an invite: the fields the dialog needs to compare
 // the key with the person, nothing else. Unit INV2 (Access Control - Placing a
@@ -190,10 +208,13 @@ export const LocalUserSchema = z.object({
   updatedAt: Iso8601Schema,
 });
 
+// "no-sign-in" (unit AP1, D-AP-1): a person approved without a sign-in; the
+// record holds no credential.
 export const PasswordUserStatusSchema = z.enum([
   "enabled",
   "disabled",
   "sso-bound",
+  "no-sign-in",
 ]);
 
 // Read model of a password user (Access Control spec — Password users): never
@@ -221,6 +242,7 @@ export const PasswordUserListStatusSchema = z.enum([
   "disabled",
   "pending-setup",
   "sso-bound",
+  "no-sign-in",
 ]);
 
 // One row of GET /api/password-users (Access Control spec - API routes
@@ -373,7 +395,15 @@ const AuditRecordBaseSchema = z.object({
   after: AuditSnapshotSchema.optional(),
   result: z.enum(["success", "failed", "denied"]),
   code: z
-    .enum(["FORBIDDEN", "NOT_FOUND", "PRIVILEGED_TARGET", "CONFIG_FILE_LOCKED"])
+    .enum([
+      "FORBIDDEN",
+      "NOT_FOUND",
+      "PRIVILEGED_TARGET",
+      "CONFIG_FILE_LOCKED",
+      "CONFLICT",
+      "ALREADY_AFFILIATED",
+      "BAD_REQUEST",
+    ])
     .optional(),
   route: z.object({ method: z.string(), pattern: z.string() }).optional(),
   timestamp: Iso8601Schema,
@@ -424,6 +454,7 @@ export function auditCategory(
 
 // T17: only these keys may reach a stored before/after snapshot.
 const SNAPSHOT_KEYS: ReadonlySet<string> = new Set([
+  "personCreated",
   "displayName",
   "oid",
   "teamId",

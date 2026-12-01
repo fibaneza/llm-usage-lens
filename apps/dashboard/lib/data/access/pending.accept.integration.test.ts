@@ -1,3 +1,4 @@
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import {
   afterEach,
   beforeAll,
@@ -19,9 +20,17 @@ import {
   seedSignedIn,
 } from "@/test/support/invite-accept-support";
 import {
+  localIdentitiesWithEmail,
+  readUpnReservation,
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
+import {
+  TEST_TABLE_NAME,
   clearTable,
   ensureTestTable,
   putRaw,
+  testDoc,
 } from "@/test/support/test-support";
 
 vi.mock("@/lib/dynamodb", () =>
@@ -56,8 +65,13 @@ import {
   seedSsoAffiliation,
 } from "@/test/support/access-test-support";
 import { addMember, getAffiliation } from "./affiliations";
+import { createAppTeam } from "./app-teams";
+import { putIdentityLink } from "./identity-links";
+import { appTeamPk } from "./keys";
+import { createPasswordUser } from "./password-users";
 import {
   acceptPendingInvite,
+  findMemberTeamOfKey,
   listInviteCandidates,
   listPendingFor,
 } from "./pending";
@@ -374,3 +388,303 @@ async function putScope(oid: string): Promise<void> {
   const { grantAdminScope } = await import("./admin-scopes");
   ok(await grantAdminScope({ oid, scopeType: "team", scopeId: "t1" }, ctxAt()));
 }
+// ---------------------------------------------------------------------------
+// Approve without a sign-in (unit AP1). Source: docs/specs/2026-11-10-access-
+// control.md - "Approve without a sign-in" D-AP-3 (local: candidates, the shared
+// bindable predicate), D-AP-6 (one transaction: the pending delete on its
+// version and team, the user record, the UPN reservation and the identity each
+// `attribute_not_exists`, the usage-key check, the affiliation, the live-team
+// guard, one audit record), T-AP4, T-AP7 (candidates). The role tables and the
+// refusal order are the route suite's; here: the data function alone.
+// Assumed API (contract for the developer): `acceptPendingInvite` takes, in
+// place of `oid`, `{ withoutSignIn: true, displayName?: string }` and returns
+// AccessResult<MemberAffiliation> whose `oid` is the new `local:` id.
+// ---------------------------------------------------------------------------
+const NEW = "newhire@example.com";
+const approveNew = (
+  over: { version?: number; teamId?: string; displayName?: string } = {},
+  requestId = "req-new",
+) =>
+  acceptPendingInvite(
+    {
+      emailOrUpn: NEW,
+      teamId: over.teamId ?? "t1",
+      version: over.version ?? 1,
+      withoutSignIn: true,
+      displayName: over.displayName ?? "New Hire",
+      reason: REASON,
+    },
+    ctxAt(undefined, requestId),
+  );
+const personWritten = async () => ({
+  user: await readUserRecord(NEW),
+  identities: await localIdentitiesWithEmail(NEW),
+  reservation: await readUpnReservation(NEW),
+});
+const NOTHING = { user: undefined, identities: [], reservation: undefined };
+
+describe("acceptPendingInvite - withoutSignIn (T-AP1, T-AP4; D-AP-6)", () => {
+  it("writes the user record, the identity, the reservation, the affiliation and one accept record in one call, and deletes the pending item (T-AP1)", async () => {
+    await seedInvite(NEW, "t1");
+    const value = ok(await approveNew());
+    expect(value).toMatchObject({ teamId: "t1", source: "ui", version: 1 });
+    expect(value.oid).toMatch(/^local:/);
+    expect(await getAffiliation(value.oid)).toEqual(value);
+    expect(await listPendingFor([NEW])).toEqual([]);
+    const written = await personWritten();
+    expect(written.user).toMatchObject({
+      oid: value.oid,
+      status: "no-sign-in",
+      sso: { expectedUpn: NEW },
+    });
+    expect(written.identities).toHaveLength(1);
+    expect(written.reservation).toMatchObject({ email: NEW });
+    const records = (await auditRecords()).filter(
+      (r) => r.requestId === "req-new",
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      action: "affiliation.invite.accept",
+      result: "success",
+      teamId: "t1",
+      target: { type: "identity", id: value.oid },
+      after: { emailOrUpn: NEW, personCreated: true, reason: REASON },
+    });
+  });
+
+  it("T-AP-T4: a stale version is CONFLICT and writes no person", async () => {
+    await seedInvite(NEW, "t1");
+    const before = (await auditRecords()).length;
+    expect(await approveNew({ version: 2 })).toEqual({
+      ok: false,
+      code: "CONFLICT",
+    });
+    expect(await personWritten()).toEqual(NOTHING);
+    expect(await listPendingFor([NEW])).toHaveLength(1);
+    expect((await auditRecords()).length).toBe(before);
+  });
+
+  it("T-AP-T4: an invite pending for another team is CONFLICT and writes no person", async () => {
+    await seedInvite(NEW, "t2");
+    expect(await approveNew({ teamId: "t1" })).toEqual({
+      ok: false,
+      code: "CONFLICT",
+    });
+    expect(await personWritten()).toEqual(NOTHING);
+  });
+
+  it("T-AP-T4: a second approve of the same invite is CONFLICT; one person, one accept record", async () => {
+    await seedInvite(NEW, "t1");
+    ok(await approveNew());
+    expect(await approveNew({}, "req-new-2")).toEqual({
+      ok: false,
+      code: "CONFLICT",
+    });
+    expect(await localIdentitiesWithEmail(NEW)).toHaveLength(1);
+    expect(
+      (await auditRecords()).filter(
+        (r) => r.action === "affiliation.invite.accept",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("T-AP4: a key that is another identity's usage identity is CONFLICT; the pending item stays and nothing is written", async () => {
+    await seedInvite(NEW, "t1");
+    ok(
+      await putIdentityLink(
+        { oid: OTHER_OID, usageIdentities: [NEW], aliases: [], version: null },
+        ctxAt(undefined, "req-link"),
+      ),
+    );
+    expect(await approveNew()).toEqual({ ok: false, code: "CONFLICT" });
+    expect(await personWritten()).toEqual(NOTHING);
+    expect(await listPendingFor([NEW])).toHaveLength(1);
+  });
+
+  it("T-AP4: a key that is a reserved expected UPN of another user is CONFLICT; nothing is written", async () => {
+    await seedInvite(NEW, "t1");
+    ok(
+      await createPasswordUser(
+        {
+          email: "other.person@example.com",
+          displayName: "Other",
+          sso: { expectedUpn: NEW },
+        },
+        ctxAt(undefined, "req-pw"),
+      ),
+    );
+    expect(await approveNew()).toEqual({ ok: false, code: "CONFLICT" });
+    expect(await readUserRecord(NEW)).toBeUndefined();
+    expect(await localIdentitiesWithEmail(NEW)).toEqual([]);
+    expect(await listPendingFor([NEW])).toHaveLength(1);
+  });
+
+  it("T-AP4: a user record that already exists under the key is CONFLICT; the record is left as it was", async () => {
+    await seedInvite(NEW, "t1");
+    await seedNoSignInPerson(NEW, { displayName: "Already Here" });
+    expect(await approveNew()).toEqual({ ok: false, code: "CONFLICT" });
+    expect(await readUserRecord(NEW)).toMatchObject({
+      displayName: "Already Here",
+    });
+    expect(await localIdentitiesWithEmail(NEW)).toHaveLength(1);
+    expect(await listPendingFor([NEW])).toHaveLength(1);
+  });
+
+  it("T-AP4, T-AP-T4: two approves in flight create one person - one ok, one CONFLICT; one accept record", async () => {
+    await seedInvite(NEW, "t1");
+    const results = await Promise.all([
+      approveNew({}, "req-a"),
+      approveNew({}, "req-b"),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([
+      { ok: false, code: "CONFLICT" },
+    ]);
+    expect(await localIdentitiesWithEmail(NEW)).toHaveLength(1);
+    expect(
+      (await auditRecords()).filter(
+        (r) => r.action === "affiliation.invite.accept",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("D-AP-6: a downstream failure writes one failed record, rethrows, and leaves no person and the invite", async () => {
+    await seedInvite(NEW, "t1");
+    faults.transact = true;
+    await expect(approveNew()).rejects.toThrow();
+    faults.transact = false;
+    expect(await personWritten()).toEqual(NOTHING);
+    expect(await listPendingFor([NEW])).toHaveLength(1);
+    const failed = (await auditRecords()).filter((r) => r.result === "failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ action: "affiliation.invite.accept" });
+  });
+
+  it("D-AP-6 (live-team guard, Delete a created team - No orphan): a team marked deleting takes no person; the invite stays and nothing is written", async () => {
+    const team = ok(
+      await createAppTeam(
+        { name: "Doomed", departmentId: "dept-eng", departmentName: "Eng" },
+        ctxAt(undefined, "req-team"),
+      ),
+    );
+    await seedInvite(NEW, team.teamId);
+    await testDoc().send(
+      new UpdateCommand({
+        TableName: TEST_TABLE_NAME,
+        Key: { PK: appTeamPk(team.teamId), SK: "META" },
+        UpdateExpression: "SET deleting = :t",
+        ExpressionAttributeValues: { ":t": true },
+      }),
+    );
+    expect(await approveNew({ teamId: team.teamId })).toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+    });
+    expect(await personWritten()).toEqual(NOTHING);
+    expect(await listPendingFor([NEW])).toHaveLength(1);
+  });
+});
+
+// D-AP-3, T-AP7: the candidates, with and without a configured tenant. One
+// predicate (isBindableIdentity) judges the Entra and the local: kinds.
+describe("listInviteCandidates - local: candidates (T-AP7; D-AP-3, D-TM2d)", () => {
+  const ROW_KEYS = ["displayName", "email", "oid", "upn"];
+  const LK = "local.person@example.com";
+  const PASSWORD_USER = async () =>
+    ok(
+      await createPasswordUser(
+        { email: LK, displayName: "Pw" },
+        ctxAt(undefined, "req-pw"),
+      ),
+    ).user.oid;
+  const NO_SIGN_IN = async () => seedNoSignInPerson(LK);
+  const TENANT_STATES = ["configured", "none"] as const;
+
+  it.each(
+    TENANT_STATES.flatMap((state) =>
+      (
+        [
+          ["a password user", state, PASSWORD_USER],
+          ["a person without a sign-in", state, NO_SIGN_IN],
+        ] as const
+      ).map((row) => row),
+    ),
+  )(
+    "%s whose sign-in email is the key is a candidate with the Entra tenant %s: oid, displayName, upn and email only (T-AP7)",
+    async (_name, state, seed) => {
+      const oid = await seed();
+      if (state === "none") tenant.issuer = undefined;
+      const rows = await listInviteCandidates(LK);
+      expect(rows.map((r) => r.oid)).toEqual([oid]);
+      expect(Object.keys(rows[0] ?? {}).sort()).toEqual(ROW_KEYS);
+      expect(rows[0]).toMatchObject({ email: LK, upn: null });
+    },
+  );
+
+  it("with no tenant configured only the local: candidates come back, never an Entra identity (T-AP7; INV1 no-tenant decision unchanged)", async () => {
+    await seedSignedIn(JANE_OID, { upn: LK });
+    const oid = await NO_SIGN_IN();
+    expect((await listInviteCandidates(LK)).map((r) => r.oid).sort()).toEqual(
+      [JANE_OID, oid].sort(),
+    );
+    tenant.issuer = undefined;
+    expect((await listInviteCandidates(LK)).map((r) => r.oid)).toEqual([oid]);
+  });
+
+  it.each([
+    [
+      "another sign-in email",
+      () => seedNoSignInPerson("someone.else@example.com"),
+    ],
+    [
+      "an sso-bound user record",
+      () => seedNoSignInPerson(LK, { status: "sso-bound" }),
+    ],
+    [
+      "the master user",
+      () =>
+        seedNoSignInPerson(LK, {
+          authMethod: "master",
+          withoutUserRecord: true,
+        }),
+    ],
+    [
+      "a dev login",
+      () =>
+        seedNoSignInPerson(LK, {
+          authMethod: "local",
+          withoutUserRecord: true,
+        }),
+    ],
+  ] as const)(
+    "a local: identity with %s is not a candidate, with or without a tenant (T-AP7)",
+    async (_name, seed) => {
+      await seed();
+      expect(await listInviteCandidates(LK)).toEqual([]);
+      tenant.issuer = undefined;
+      expect(await listInviteCandidates(LK)).toEqual([]);
+    },
+  );
+
+  it("a local: candidate that already has a member team is not listed (a lead gets only unaffiliated; D-AP-3)", async () => {
+    const oid = await NO_SIGN_IN();
+    expect(await listInviteCandidates(LK)).toHaveLength(1);
+    ok(await addMember({ oid, teamId: "t9" }, ctxAt()));
+    expect(await listInviteCandidates(LK)).toEqual([]);
+  });
+
+  it("a local: candidate is found by the lower-cased key whatever the case of the call (D-AP-3: lower-cased, exactly)", async () => {
+    const oid = await NO_SIGN_IN();
+    expect(
+      (await listInviteCandidates(LK.toUpperCase())).map((r) => r.oid),
+    ).toEqual([oid]);
+  });
+
+  it("findMemberTeamOfKey sees the team of a local: person whose sign-in email is the key, with and without a tenant (T-AP3: the add-by-email message)", async () => {
+    const oid = await NO_SIGN_IN();
+    ok(await addMember({ oid, teamId: "t9" }, ctxAt()));
+    expect(await findMemberTeamOfKey(LK)).toBe("t9");
+    tenant.issuer = undefined;
+    expect(await findMemberTeamOfKey(LK)).toBe("t9");
+  });
+});

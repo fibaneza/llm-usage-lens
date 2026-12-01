@@ -1,3 +1,4 @@
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -22,13 +23,25 @@ import {
 } from "@/lib/data/access/password-users";
 import { getPasswordCredential } from "@/lib/data/access/password-credentials-store";
 import { grantRole } from "@/lib/data/access/role-grants";
-import { clearTable, ensureTestTable } from "@/test/support/test-support";
+import {
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
+import {
+  TEST_TABLE_NAME,
+  clearTable,
+  ensureTestTable,
+  testDoc,
+} from "@/test/support/test-support";
 
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
 
-import { completePasswordSetup } from "@/lib/auth/password-setup";
+import {
+  completePasswordSetup,
+  previewPasswordSetup,
+} from "@/lib/auth/password-setup";
 import { authorizePasswordUser } from "@/lib/auth/password-credentials";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Password users" (Setup
@@ -323,3 +336,77 @@ async function newUser2(): Promise<string> {
   );
   return setupToken;
 }
+
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-7 (a setup attempt with that email answers as an unknown email does),
+// T-AP6, T-AP-T3, T-AP9 (a setup link from Settings -> Password users uses the
+// existing reset: the status becomes `enabled`, setup pending).
+describe(
+  "a person without a sign-in and the setup link (T-AP6, T-AP9; D-AP-7, T-AP-T3)",
+  { timeout: 60_000 },
+  () => {
+    const PERSON = "noone@example.com";
+
+    it("a live link whose record is not enabled is INVALID_LINK and the preview is null: nothing is written (T-AP6, T-AP-T3)", async () => {
+      const { setupToken } = await newUser();
+      await testDoc().send(
+        new UpdateCommand({
+          TableName: TEST_TABLE_NAME,
+          Key: { PK: `LOCALUSER#${EMAIL}`, SK: "META" },
+          UpdateExpression: "SET #s = :s",
+          ExpressionAttributeNames: { "#s": "status" },
+          ExpressionAttributeValues: { ":s": "no-sign-in" },
+        }),
+      );
+      const before = await readUserRecord(EMAIL);
+      expect(await previewPasswordSetup(setupToken, deps)).toBeNull();
+      expect(
+        await completePasswordSetup(
+          { token: setupToken, password: GOOD_PASSWORD },
+          deps,
+        ),
+      ).toEqual({ ok: false, code: "INVALID_LINK" });
+      expect(await readUserRecord(EMAIL)).toEqual(before);
+      expect(await readUserRecord(EMAIL)).not.toHaveProperty("passwordHash");
+    });
+
+    it("a well-formed token for a person who never had a link is INVALID_LINK, the same answer as an unknown token, and the record is untouched (T-AP6)", async () => {
+      await seedNoSignInPerson(PERSON);
+      const before = await readUserRecord(PERSON);
+      const token = "A".repeat(43);
+      expect(await previewPasswordSetup(token, deps)).toBeNull();
+      expect(
+        await completePasswordSetup({ token, password: GOOD_PASSWORD }, deps),
+      ).toEqual({ ok: false, code: "INVALID_LINK" });
+      expect(await readUserRecord(PERSON)).toEqual(before);
+    });
+
+    it("T-AP9: after Send setup link the record is enabled with a setup pending, no password; the link completes and the person signs in with the password", async () => {
+      const oid = await seedNoSignInPerson(PERSON);
+      const { setupToken } = ok(await issueSetupLink(PERSON, ctx));
+      expect(await readUserRecord(PERSON)).toMatchObject({
+        status: "enabled",
+        setupTokenHash: expect.any(String),
+        setupExpiresAt: expect.any(String),
+      });
+      expect(await readUserRecord(PERSON)).not.toHaveProperty("passwordHash");
+      expect(await previewPasswordSetup(setupToken, deps)).toMatchObject({
+        email: PERSON,
+      });
+      const done = await completePasswordSetup(
+        { token: setupToken, password: GOOD_PASSWORD },
+        deps,
+      );
+      expect(done).toMatchObject({
+        ok: true,
+        identity: { oid, email: PERSON },
+      });
+      expect(
+        await authorizePasswordUser(
+          { email: PERSON, password: GOOD_PASSWORD },
+          deps,
+        ),
+      ).toMatchObject({ oid, email: PERSON, authMethod: "password" });
+    });
+  },
+);

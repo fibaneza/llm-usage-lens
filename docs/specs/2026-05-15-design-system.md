@@ -765,7 +765,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
     | Test | Proves |
     |---|---|
     | T-AP10 | The dialog: no candidate shows the explanation, the optional Name and **Approve**, and posts `withoutSignIn`; `409 CONFLICT` reads the candidates again; one and several candidates are unchanged |
-    | T-AP11 | E2E: a lead adds an email, approves it with nobody signed in, and the row is a member with "Not signed in yet"; axe on the dialog at 375px and desktop |
+    | T-AP11 | E2E: an `internal-admin` and an `internal-org-admin` add an email, approve it with nobody signed in, and the row is a member with "Not signed in yet"; axe on the dialog at 375px and desktop. The lead in scope is covered at the integration layer (T-AP1, T-AP2; amended 2026-12-01, AP1 review round 1, W4) |
 - **Delete team (unit TD1, 2026-11-27; Access Control — *Delete a created
   team*).** The Edit page ends with a **Delete team** panel for
   `internal-admin` and `internal-org-admin` on a created team: one

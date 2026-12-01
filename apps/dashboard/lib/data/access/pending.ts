@@ -15,6 +15,8 @@ import type {
 
 import { getDocumentClient, getTableName } from "@/lib/dynamodb";
 
+import type { TransactItem } from "./audit";
+
 import { affiliationItem, affiliationSnapshot } from "./affiliations";
 import {
   AFFILIATION_SK,
@@ -24,9 +26,11 @@ import {
   adminScopeSk,
   adminsGsi1pk,
   identPk,
+  localUserPk,
   membersGsi1pk,
   pendingPk,
 } from "./keys";
+import { noSignInPersonItems } from "./password-user-items";
 import type { AccessResult, AuditContext } from "./result";
 import { configuredTenant } from "./sso-binding";
 import { commitAudited, getItem } from "./store";
@@ -188,22 +192,45 @@ export async function listPendingFor(
 // and team), the UI-sourced affiliation is written only if the target has
 // none, and the audit record commits with them. An SSO-sourced affiliation is
 // read first so it answers MANAGED_BY_SSO rather than ALREADY_AFFILIATED.
+//
+// Unit AP1 ("Approve without a sign-in", D-AP-6): with `withoutSignIn` the
+// same transaction also writes the person (user record, UPN reservation,
+// identity, usage-key check) under a new `local:` id, with one accept record
+// carrying `personCreated: true`. Then the link step of "Identity at creation"
+// runs; it never fails the approve.
+type AcceptInput = {
+  emailOrUpn: string;
+  teamId: string;
+  version: number;
+  reason?: string | undefined;
+} & (
+  | { oid: string }
+  | { withoutSignIn: true; displayName?: string | undefined }
+);
+
 export async function acceptPendingInvite(
-  input: {
-    emailOrUpn: string;
-    teamId: string;
-    version: number;
-    oid: string;
-    reason?: string | undefined;
-  },
+  input: AcceptInput,
   ctx: AuditContext,
 ): Promise<AccessResult<MemberAffiliation>> {
   const key = input.emailOrUpn.toLowerCase();
-  const existing = await getItem(identPk(input.oid), AFFILIATION_SK);
-  if (existing?.source === "sso") return { ok: false, code: "MANAGED_BY_SSO" };
+  const person = "withoutSignIn" in input;
+  const target =
+    "withoutSignIn" in input
+      ? noSignInPersonItems(
+          { email: key, displayName: input.displayName ?? key },
+          ctx.now,
+        )
+      : { oid: input.oid, items: [] as TransactItem[] };
+  const oid = target.oid;
+  if (!person) {
+    const existing = await getItem(identPk(oid), AFFILIATION_SK);
+    if (existing?.source === "sso") {
+      return { ok: false, code: "MANAGED_BY_SSO" };
+    }
+  }
   const now = ctx.now.toISOString();
   const value: MemberAffiliation = {
-    oid: input.oid,
+    oid,
     teamId: input.teamId,
     source: "ui",
     version: 1,
@@ -224,6 +251,7 @@ export async function acceptPendingInvite(
           },
         },
       },
+      ...target.items,
       {
         Put: {
           TableName: getTableName(),
@@ -234,25 +262,27 @@ export async function acceptPendingInvite(
     ],
     input.teamId,
     ctx.now,
-    { 1: "ALREADY_AFFILIATED" },
+    person ? {} : { 1: "ALREADY_AFFILIATED" },
   );
   const result = await commitAudited({
     items: guarded.items,
     retryOnConflict: true,
     audit: {
       action: "affiliation.invite.accept",
-      target: { type: "identity", id: input.oid },
+      target: { type: "identity", id: oid },
       teamId: input.teamId,
       after: {
         ...affiliationSnapshot(value),
         emailOrUpn: key,
+        ...(person ? { personCreated: true } : {}),
         ...(input.reason ? { reason: input.reason } : {}),
       },
     },
     ctx,
     conflictCodes: guarded.conflictCodes,
   });
-  return result.ok ? { ok: true, value } : result;
+  if (!result.ok) return result;
+  return { ok: true, value };
 }
 
 const MAX_CANDIDATES = 10;
@@ -272,21 +302,49 @@ export function guestUpnPrefix(key: string): string | null {
   return `${key.slice(0, at)}_${key.slice(at + 1)}#ext#@`;
 }
 
-// Access Control - "Accept a pending invite", D-TM2d: the one predicate for
-// "may this identity be bound to the invite" - named by the key, in the
-// invite's tenant, and a person (the master user is not). Candidates and the
-// accept route share it.
+// The user record under the key that a `local:` identity is judged by.
+export type LocalUserRef = { oid: string; status: string };
+
+const isLocalIdentity = (identity: IdentityRecord): boolean =>
+  identity.tid === "local" && identity.oid.startsWith("local:");
+
+// The user record keyed by the sign-in email (the invite key), read per
+// request; null when there is none.
+export async function findLocalUserRef(
+  key: string,
+): Promise<LocalUserRef | null> {
+  const item = await getItem(localUserPk(key), META_SK);
+  if (!item || typeof item.oid !== "string") return null;
+  return { oid: item.oid, status: String(item.status) };
+}
+
+// Access Control - "Accept a pending invite", D-TM2d, and "Approve without a
+// sign-in" D-AP-3: the one predicate for "may this identity be bound to the
+// invite" - a person (never the master user) who is either an Entra identity
+// of the invite's tenant named by the key, or a `local:` password identity
+// (never a dev login) whose user record, keyed by the sign-in email equal to
+// the key, is not `sso-bound`. With no tenant only the second kind qualifies.
+// No token claim takes part for a `local:` identity. Candidates and the accept
+// route share it.
 export function isBindableIdentity(
   identity: IdentityRecord,
-  inviteKey: string | ((identity: IdentityRecord) => boolean),
-  tenant: string,
+  inviteKey: string,
+  tenant: string | null,
+  localUser: LocalUserRef | null = null,
 ): boolean {
-  const matches =
-    typeof inviteKey === "string" ? keyMatcher(inviteKey) : inviteKey;
+  if (identity.authMethod === "master") return false;
+  if (isLocalIdentity(identity)) {
+    return (
+      identity.authMethod === "password" &&
+      localUser !== null &&
+      localUser.oid === identity.oid &&
+      localUser.status !== "sso-bound"
+    );
+  }
   return (
+    tenant !== null &&
     identity.tid.toLowerCase() === tenant.toLowerCase() &&
-    identity.authMethod !== "master" &&
-    matches(identity)
+    keyMatcher(inviteKey)(identity)
   );
 }
 
@@ -294,15 +352,15 @@ export async function hasMemberTeam(oid: string): Promise<boolean> {
   return (await getItem(identPk(oid), AFFILIATION_SK)) !== null;
 }
 
-// Walks the identity directory page by page and keeps the first
-// MAX_CANDIDATES identities of the configured tenant that match and have no
-// member team. Read per request, never cached (Rule 60.10).
-async function collectCandidates(
-  matches: (identity: IdentityRecord) => boolean,
-): Promise<InviteCandidateIdentity[]> {
-  const tenant = configuredTenant();
-  if (!tenant) return [];
-  const found: InviteCandidateIdentity[] = [];
+// Reads the identity directory page by page (every page; Rule 20.6) and hands
+// each identity the bindable predicate accepts to `visit`, which returns true
+// to stop. Read per request, never cached (Rule 60.10).
+async function visitBindable(
+  key: string,
+  visit: (identity: IdentityRecord) => Promise<boolean>,
+): Promise<void> {
+  const tenant = configuredTenant() ?? null;
+  const localUser = await findLocalUserRef(key);
   let startKey: Record<string, unknown> | undefined;
   do {
     const page = await getDocumentClient().send(
@@ -316,17 +374,48 @@ async function collectCandidates(
     );
     for (const item of page.Items ?? []) {
       const identity = IdentityRecordSchema.parse(item);
-      if (!isBindableIdentity(identity, matches, tenant)) continue;
-      if (await hasMemberTeam(identity.oid)) continue;
-      found.push(toCandidate(identity));
-      if (found.length === MAX_CANDIDATES) return found;
+      if (!isBindableIdentity(identity, key, tenant, localUser)) continue;
+      if (await visit(identity)) return;
     }
     startKey = page.LastEvaluatedKey;
   } while (startKey);
+}
+
+// The first MAX_CANDIDATES bindable identities that have no member team.
+async function collectCandidates(
+  key: string,
+): Promise<InviteCandidateIdentity[]> {
+  const found: InviteCandidateIdentity[] = [];
+  await visitBindable(key, async (identity) => {
+    if (await hasMemberTeam(identity.oid)) return false;
+    found.push(toCandidate(identity));
+    return found.length === MAX_CANDIDATES;
+  });
   return found;
 }
 
-const keyMatcher = (emailOrUpn: string) => {
+// Unit AP1 (D-AP-4, T-AP-T1): every identity the key names under the bindable
+// predicate, with its member team (null when none). The accept route reads this
+// again per request: the client never decides that nobody matches.
+export async function findKeyMatches(
+  emailOrUpn: string,
+): Promise<{ oid: string; teamId: string | null }[]> {
+  const matches: { oid: string; teamId: string | null }[] = [];
+  await visitBindable(emailOrUpn.toLowerCase(), async (identity) => {
+    const affiliation = await getItem(identPk(identity.oid), AFFILIATION_SK);
+    matches.push({
+      oid: identity.oid,
+      teamId:
+        affiliation && typeof affiliation.teamId === "string"
+          ? affiliation.teamId
+          : null,
+    });
+    return false;
+  });
+  return matches;
+}
+
+function keyMatcher(emailOrUpn: string) {
   const key = emailOrUpn.toLowerCase();
   const guest = guestUpnPrefix(key);
   return (identity: IdentityRecord): boolean => {
@@ -337,12 +426,12 @@ const keyMatcher = (emailOrUpn: string) => {
       identity.email?.toLowerCase() === key
     );
   };
-};
+}
 
 export function listInviteCandidates(
   emailOrUpn: string,
 ): Promise<InviteCandidateIdentity[]> {
-  return collectCandidates(keyMatcher(emailOrUpn));
+  return collectCandidates(emailOrUpn.toLowerCase());
 }
 
 // Source: Access Control - "Invites in the member list" (T-TM4): the member
@@ -351,8 +440,10 @@ export function listInviteCandidates(
 export async function findMemberTeamOfKey(
   emailOrUpn: string,
 ): Promise<string | null> {
-  const tenant = configuredTenant();
-  const matches = keyMatcher(emailOrUpn);
+  const key = emailOrUpn.toLowerCase();
+  const tenant = configuredTenant() ?? null;
+  const matches = keyMatcher(key);
+  const localUser = await findLocalUserRef(key);
   let startKey: Record<string, unknown> | undefined;
   do {
     const page = await getDocumentClient().send(
@@ -368,8 +459,10 @@ export async function findMemberTeamOfKey(
       const identity = IdentityRecordSchema.parse(item);
       // D-TM2a: a blocking check fails toward blocking, so with no tenant only the master is skipped.
       const eligible = tenant
-        ? isBindableIdentity(identity, matches, tenant)
-        : identity.authMethod !== "master" && matches(identity);
+        ? isBindableIdentity(identity, key, tenant, localUser)
+        : identity.authMethod !== "master" &&
+          (matches(identity) ||
+            isBindableIdentity(identity, key, null, localUser));
       if (!eligible) continue;
       const affiliation = await getItem(identPk(identity.oid), AFFILIATION_SK);
       if (affiliation && typeof affiliation.teamId === "string") {
@@ -381,15 +474,11 @@ export async function findMemberTeamOfKey(
   return null;
 }
 
-// The identity of a signed-in person in the configured tenant; null when the
-// person never signed in, or belongs to another tenant or none is configured.
-export async function findTenantIdentity(
+// The identity record of an oid named by an accept request; null when there
+// is none. The bindable predicate then judges it (tenant, key, local user).
+export async function findInviteTarget(
   oid: string,
 ): Promise<IdentityRecord | null> {
-  const tenant = configuredTenant();
-  if (!tenant) return null;
   const item = await getItem(identPk(oid), META_SK);
-  if (!item) return null;
-  const identity = IdentityRecordSchema.parse(item);
-  return identity.tid.toLowerCase() === tenant ? identity : null;
+  return item ? IdentityRecordSchema.parse(item) : null;
 }

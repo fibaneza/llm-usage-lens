@@ -202,7 +202,10 @@ export async function recordDeniedWrite(
     | "FORBIDDEN"
     | "NOT_FOUND"
     | "PRIVILEGED_TARGET"
-    | "CONFIG_FILE_LOCKED" = "FORBIDDEN",
+    | "CONFIG_FILE_LOCKED"
+    | "CONFLICT"
+    | "ALREADY_AFFILIATED"
+    | "BAD_REQUEST" = "FORBIDDEN",
 ): Promise<void> {
   try {
     const record =

@@ -7,6 +7,10 @@ import {
   TENANT,
 } from "@/test/support/password-test-support";
 import {
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
+import {
   clearTable,
   ensureTestTable,
   putRaw,
@@ -480,5 +484,121 @@ describe("a password user added by hand, then bound to SSO (decision (a), SM4, S
     expect(await getItem(`IDENT#${user.oid}`, "META")).toBeNull();
     const { people } = await listSyncPeople();
     expect(people.map((p) => p.oid)).toEqual([ENTRA_OID]);
+  });
+});
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-2 (the first SSO sign-in binds by D25: the configured tenant and the
+// lower-cased preferred_username equal to the reserved expectedUpn; never the
+// email claim or a guest UPN), D-AP-7 (the LiteLLM sync matches the person by
+// email as a password user), T-AP5, T-AP-T2. The person is the one Approve
+// writes: a `local:` identity, a no-sign-in record with no credential, the
+// UPN reservation, a UI affiliation, a link and its claims.
+describe("a person approved without a sign-in, bound at the first SSO sign-in (T-AP5; D-AP-2, D25, T-AP-T2)", () => {
+  const KEY = "dana@example.com";
+
+  async function seedApproved() {
+    const oid = await seedNoSignInPerson(KEY, { displayName: "Dana" });
+    ok(await addMember({ oid, teamId: "t1" }, ctx));
+    ok(
+      await putIdentityLink(
+        { oid, usageIdentities: [KEY], aliases: ["dana-alias"], version: null },
+        ctx,
+      ),
+    );
+    return oid;
+  }
+
+  it("same tenant and the UPN equal to the key (any case): the membership, link and claims move under the Entra id, the local: identity is gone, the record is sso-bound, one identity.bind.sso (T-AP5)", async () => {
+    const oid = await seedApproved();
+    expect(
+      await bindPasswordUserOnEntraSignIn(
+        { oid: ENTRA_OID, tid: TENANT, preferredUsername: "Dana@Example.COM" },
+        ctxAt(NOW, "req-bind"),
+      ),
+    ).toEqual({ bound: true, fromIdentityId: oid });
+
+    expect(await getAffiliation(ENTRA_OID)).toMatchObject({
+      oid: ENTRA_OID,
+      teamId: "t1",
+      source: "ui",
+    });
+    expect(await getAffiliation(oid)).toBeNull();
+    expect(await getItem(`IDENT#${oid}`, "META")).toBeNull();
+    expect(await getIdentityLink(ENTRA_OID)).toMatchObject({
+      oid: ENTRA_OID,
+      usageIdentities: [KEY],
+      aliases: ["dana-alias"],
+    });
+    expect(await getIdentityLink(oid)).toBeNull();
+    expect(await getPasswordUser(KEY)).toMatchObject({
+      status: "sso-bound",
+      sso: { tid: TENANT, oid: ENTRA_OID },
+    });
+    expect(await getItem(`SSOEXPECT#UPN#${KEY}`, "OWNER")).toBeNull();
+    const added = (await auditRecords()).filter(
+      (r) => r.requestId === "req-bind",
+    );
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({
+      action: "identity.bind.sso",
+      actor: "system",
+      result: "success",
+    });
+    expect(JSON.stringify(added[0])).toContain(oid);
+    expect(JSON.stringify(added[0])).toContain(ENTRA_OID);
+  });
+
+  it.each([
+    [
+      "another tenant",
+      { oid: ENTRA_OID, tid: FOREIGN_TENANT, preferredUsername: KEY },
+    ],
+    [
+      "a guest UPN",
+      {
+        oid: ENTRA_OID,
+        tid: TENANT,
+        preferredUsername: "dana_example.com#EXT#@tenant.onmicrosoft.com",
+      },
+    ],
+    [
+      "a UPN other than the key (the email claim equal to the key is never a bind key)",
+      {
+        oid: ENTRA_OID,
+        tid: TENANT,
+        preferredUsername: "dana.other@corp.test",
+      },
+    ],
+    ["no UPN at all", { oid: ENTRA_OID, tid: TENANT }],
+  ])(
+    "%s: nothing binds - the Entra id gets no team, no link, and the person stays as written (T-AP5; T-AP-T2)",
+    async (_name, claims) => {
+      const oid = await seedApproved();
+      const before = (await auditRecords()).length;
+      expect(
+        await bindPasswordUserOnEntraSignIn(claims, ctxAt(NOW, "req-bind")),
+      ).toEqual({ bound: false });
+      expect(await getAffiliation(ENTRA_OID)).toBeNull();
+      expect(await getIdentityLink(ENTRA_OID)).toBeNull();
+      expect(await getAffiliation(oid)).toMatchObject({ teamId: "t1" });
+      expect(await readUserRecord(KEY)).toMatchObject({
+        status: "no-sign-in",
+      });
+      expect(await getItem(`SSOEXPECT#UPN#${KEY}`, "OWNER")).not.toBeNull();
+      expect((await auditRecords()).length).toBe(before);
+    },
+  );
+
+  it("D-AP-7: the LiteLLM sync lists the person by the email as a password user, with the team, and a bind leaves one person", async () => {
+    const oid = await seedApproved();
+    const { people } = await listSyncPeople();
+    expect(people).toEqual([
+      expect.objectContaining({
+        oid,
+        authMethod: "password",
+        email: KEY,
+        affiliation: { teamId: "t1", source: "ui" },
+      }),
+    ]);
   });
 });

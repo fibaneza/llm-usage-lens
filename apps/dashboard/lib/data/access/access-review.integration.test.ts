@@ -21,6 +21,7 @@ import {
   seedSsoAdminScope,
   seedSsoAffiliation,
 } from "@/test/support/access-test-support";
+import { seedNoSignInPerson } from "@/test/support/no-sign-in-support";
 import { grantAdminScope } from "./admin-scopes";
 import { addMember } from "./affiliations";
 import { putIdentityLink } from "./identity-links";
@@ -463,5 +464,29 @@ describe("pending LiteLLM links in the access review (T-SY6)", () => {
     });
     await seedPending("old@corp.example", "lu-old", daysAgo(2));
     expect((await exported()).map((p) => p.key)).toEqual(["old@corp.example"]);
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-7: "the access review lists them and never as stale or inactive"
+// (Identity at creation: a person who has never signed in is not stale), T-AP-T5
+// (the review is how a person approved without a sign-in is found again).
+describe("a person approved without a sign-in in the access review (D-AP-7, T-AP-T5)", () => {
+  it("is listed once with the member team, no last sign-in, and neither the stale nor the enabled-password-user flag, however old the record is", async () => {
+    const oid = await seedNoSignInPerson("noone@example.com", {
+      displayName: "No One",
+    });
+    ok(await addMember({ oid, teamId: "t1" }, ctxAt()));
+    const all = await rows();
+    expect(all.filter((r) => r.oid === oid)).toHaveLength(1);
+    expect(await rowFor(oid)).toMatchObject({
+      oid,
+      email: "noone@example.com",
+      displayName: "No One",
+      authMethod: "password",
+      lastSignInAt: null,
+      team: { teamId: "t1", source: "ui" },
+      flags: [],
+    });
   });
 });

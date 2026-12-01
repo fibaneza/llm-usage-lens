@@ -13,7 +13,7 @@ import { UserDetailContent } from "./UserDetailContent";
 // they may use), D-US8 (name and email), D-US9 (no LiteLLM user or member is
 // created or removed), D-US10 (sign-in modes), D-US11 and D-US12 (blocks by
 // role), and its 2026-11-24 rulings (version on the name edit, "unknown" /
-// "Never signed in", Make team lead by exact identity); Access Control -
+// "Never signed in" (now "Not signed in yet", AP1), Make team lead by exact identity); Access Control -
 // T-US1 and the API row /api/identities/[oid]. The role rules
 // that decide the `allowed` flags and the per-role blocks are proved once, in
 // app/api/identities/[oid]/route.integration.test.ts; here the flags and
@@ -452,11 +452,23 @@ describe("name and email (D-US8)", () => {
     expect(within(profile).queryByText("-")).toBeNull();
   });
 
-  it("a missing lastSignInAt shows 'Never signed in', not a dash", () => {
+  // REWRITTEN (unit AP1, 2026-12-01; Access Control - Approve without a
+  // sign-in, D-AP-7, T-AP8; Design System - Team page, round 4): the user page
+  // of a person with no last sign-in reads "Not signed in yet" (it read "Never
+  // signed in", UP2). Text, never a dash and never colour alone.
+  it("a missing lastSignInAt shows 'Not signed in yet', not a dash (T-AP8)", () => {
     show(detailOf({ lastSignInAt: null }));
     const profile = region("Profile");
-    expect(within(profile).getByText("Never signed in")).toBeVisible();
+    expect(within(profile).getByText("Not signed in yet")).toBeVisible();
+    expect(within(profile).queryByText("Never signed in")).toBeNull();
     expect(within(profile).queryByText("-")).toBeNull();
+  });
+
+  it("a person who signed in shows no 'Not signed in yet' (T-AP8)", () => {
+    show(detailOf());
+    expect(
+      within(region("Profile")).queryByText("Not signed in yet"),
+    ).toBeNull();
   });
 
   it("a refused name edit shows the error and keeps the old name", async () => {

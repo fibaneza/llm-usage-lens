@@ -2,7 +2,7 @@ import "server-only";
 
 import { getIdentityLink } from "../access/identity-links";
 import {
-  getIdentityRecord,
+  getIdentityWithSignIn,
   listAllTeamMemberOids,
 } from "../access/team-member-lookup";
 
@@ -11,7 +11,12 @@ import {
 // `IdentityLink.litellmUserId`, falling back to the usage identities) and
 // Rule 20.6 (GSI1 queries loop on LastEvaluatedKey).
 
-export type DashboardMember = { oid: string; name?: string };
+// `signedIn` (unit AP1, D-AP-7): false while the identity has no last sign-in.
+export type DashboardMember = {
+  oid: string;
+  name?: string;
+  signedIn: boolean;
+};
 
 // LiteLLM user id or email (lower-cased) -> the dashboard member it belongs to.
 export async function mapTeamMembers(
@@ -23,13 +28,15 @@ export async function mapTeamMembers(
   const userIdKeys: Array<[string, DashboardMember]> = [];
   await Promise.all(
     oids.map(async (oid) => {
-      const [link, identity] = await Promise.all([
+      const [link, read] = await Promise.all([
         getIdentityLink(oid),
-        getIdentityRecord(oid),
+        getIdentityWithSignIn(oid),
       ]);
+      const identity = read?.identity;
       const member: DashboardMember = {
         oid,
         ...(identity?.displayName ? { name: identity.displayName } : {}),
+        signedIn: read?.signedIn ?? false,
       };
       const keys = [identity?.email, ...(link?.usageIdentities ?? [])];
       for (const key of keys) {

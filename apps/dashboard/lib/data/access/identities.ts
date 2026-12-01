@@ -114,12 +114,14 @@ export async function identityExists(oid: string): Promise<boolean> {
 
 export type PersonNames = { displayName: string | null; email: string | null };
 
-// D37 (docs/specs/2026-11-10-access-control.md): the name and email of each person in an
-// in-scope list, null when there is no identity item. Nothing else of the
-// record is returned.
-export async function personNamesOf(
+type PersonRead = PersonNames & { signedIn: boolean };
+
+// One read of each identity record: the name and email (D37) and whether the
+// person has signed in (a `lastSignInAt` is stored). The time itself is never
+// returned (Access Control - Approve without a sign-in, D-AP-7).
+async function readPersons(
   oids: readonly string[],
-): Promise<Map<string, PersonNames>> {
+): Promise<Map<string, PersonRead>> {
   const unique = [...new Set(oids)];
   const found = await Promise.all(
     unique.map(async (oid) => {
@@ -134,11 +136,27 @@ export async function personNamesOf(
         {
           displayName: identity?.displayName ?? null,
           email: identity?.email ?? null,
+          signedIn: typeof item?.lastSignInAt === "string",
         },
       ] as const;
     }),
   );
   return new Map(found);
+}
+
+// D37 (docs/specs/2026-11-10-access-control.md): the name and email of each person in an
+// in-scope list, null when there is no identity item. Nothing else of the
+// record is returned.
+export async function personNamesOf(
+  oids: readonly string[],
+): Promise<Map<string, PersonNames>> {
+  const read = await readPersons(oids);
+  return new Map(
+    [...read].map(([oid, { displayName, email }]) => [
+      oid,
+      { displayName, email },
+    ]),
+  );
 }
 
 export async function withPersonNames<T extends { oid: string }>(
@@ -149,6 +167,20 @@ export async function withPersonNames<T extends { oid: string }>(
     ...row,
     displayName: names.get(row.oid)?.displayName ?? null,
     email: names.get(row.oid)?.email ?? null,
+  }));
+}
+
+// The team member rows: names plus `signedIn` (false while the identity has no
+// last sign-in), never the time (AP1, D-AP-7).
+export async function withMemberNames<T extends { oid: string }>(
+  rows: readonly T[],
+): Promise<(T & PersonRead)[]> {
+  const read = await readPersons(rows.map((r) => r.oid));
+  return rows.map((row) => ({
+    ...row,
+    displayName: read.get(row.oid)?.displayName ?? null,
+    email: read.get(row.oid)?.email ?? null,
+    signedIn: read.get(row.oid)?.signedIn ?? false,
   }));
 }
 

@@ -4,6 +4,12 @@ import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  readIdentityMeta,
+  readUpnReservation,
+  readUserRecord,
+  seedNoSignInPerson,
+} from "@/test/support/no-sign-in-support";
+import {
   TEST_TABLE_NAME,
   clearTable,
   ensureTestTable,
@@ -44,7 +50,9 @@ import {
   enablePasswordUser,
   getPasswordSignIn,
   getPasswordUser,
+  getPasswordUserListItem,
   issueSetupLink,
+  listPasswordUsers,
   setPasswordSignIn,
   sha256Hex,
   userKey,
@@ -770,5 +778,91 @@ describe("deletePasswordUser - the claims of its link (decision (b))", () => {
     expect(await getPasswordUser("ada@example.com")).not.toBeNull();
     expect(await getLiteLLMUserOwner("lu-ada")).toBe(user.oid);
     expect(await getItem(`IDENT#${user.oid}`, "META")).not.toBeNull();
+  });
+});
+
+// Source: docs/specs/2026-11-10-access-control.md - "Approve without a sign-in"
+// D-AP-1 (status `no-sign-in`, no credential), D-AP-7 (Settings -> Access ->
+// Password users lists the record as No sign-in with Send setup link and
+// Delete; enable and disable are refused `409 CONFLICT`: there is no sign-in to
+// switch; Delete releases the expected-UPN reservation), T-AP9.
+describe("a person without a sign-in in Password users (T-AP9; D-AP-1, D-AP-7)", () => {
+  const PERSON = "noone@example.com";
+  const seed = () => seedNoSignInPerson(PERSON, { displayName: "No One" });
+
+  it("the list row reads status no-sign-in, never pending-setup, with no secret field (T-AP9)", async () => {
+    await seed();
+    expect(await getPasswordUserListItem(PERSON)).toEqual({
+      email: PERSON,
+      displayName: "No One",
+      status: "no-sign-in",
+      totpEnrolled: false,
+      createdAt: expect.any(String),
+      version: 1,
+    });
+    const page = ok(
+      await listPasswordUsers({ cursorSecret: "cursor-secret", limit: 50 }),
+    );
+    expect(page.items.map((i) => [i.email, i.status])).toEqual([
+      [PERSON, "no-sign-in"],
+    ]);
+  });
+
+  it("the read model carries the status and the expected UPN, and no setup (D-AP-1)", async () => {
+    await seed();
+    const user = await getPasswordUser(PERSON);
+    expect(user).toMatchObject({
+      email: PERSON,
+      status: "no-sign-in",
+      sso: { expectedUpn: PERSON },
+    });
+    expect(user?.setup).toBeUndefined();
+  });
+
+  it.each([
+    ["enable", enablePasswordUser],
+    ["disable", disablePasswordUser],
+  ] as const)(
+    "%s is CONFLICT: the record, its version and the audit log are untouched (T-AP9)",
+    async (_name, write) => {
+      await seed();
+      const before = await readUserRecord(PERSON);
+      const records = (await auditRecords()).length;
+      expect(await write(PERSON, ctx)).toEqual({ ok: false, code: "CONFLICT" });
+      expect(await readUserRecord(PERSON)).toEqual(before);
+      expect((await auditRecords()).length).toBe(records);
+    },
+  );
+
+  it("Send setup link (the existing reset) makes the record enabled with a setup pending; the list row reads pending-setup; one localuser.update record (T-AP9)", async () => {
+    await seed();
+    const { setupToken } = ok(await issueSetupLink(PERSON, ctx));
+    expect(setupToken).toMatch(TOKEN);
+    expect(await getPasswordUser(PERSON)).toMatchObject({
+      status: "enabled",
+      version: 2,
+      setup: { expiresAt: expect.any(String) },
+    });
+    expect((await getPasswordUserListItem(PERSON))?.status).toBe(
+      "pending-setup",
+    );
+    expect(
+      (await auditRecords()).filter((r) => r.action === "localuser.update"),
+    ).toHaveLength(1);
+  });
+
+  it("Delete removes the record, the identity, the membership and the expected-UPN reservation, and audits localuser.delete (D-AP-7)", async () => {
+    const oid = await seed();
+    ok(await addMember({ oid, teamId: "t1" }, ctx));
+    ok(await deletePasswordUser(PERSON, ctx));
+    expect(await getPasswordUser(PERSON)).toBeNull();
+    expect(await readIdentityMeta(oid)).toBeUndefined();
+    expect(await getAffiliation(oid)).toBeNull();
+    expect(await readUpnReservation(PERSON)).toBeUndefined();
+    expect(
+      (await auditRecords()).some((r) => r.action === "localuser.delete"),
+    ).toBe(true);
+    // The UPN is free again for another record.
+    ok(await create("other@example.com", { expectedUpn: PERSON }));
   });
 });
