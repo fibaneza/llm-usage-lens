@@ -53,7 +53,7 @@ async function signInAsNewPasswordUser(browser: Browser) {
 async function openAccountFromMenu(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForHydration(page);
-  await page.getByRole("button", { name: "Open user menu" }).click();
+  await page.getByRole("button", { name: /open user menu/i }).click();
   await page.getByRole("menuitem", { name: "Account" }).click();
   await expect(page).toHaveURL(/\/dashboard\/account/);
   await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();

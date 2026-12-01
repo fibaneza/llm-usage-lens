@@ -752,7 +752,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
       const ivy = screen.getByText("Ivy Chen").closest("tr") as HTMLElement;
       const tea = screen.getByText("Tea Maker").closest("tr") as HTMLElement;
       expect(
-        within(sam).getByRole("button", { name: "Add Sam Rowe to team" }),
+        within(sam).getByRole("button", { name: "Add to team — Sam Rowe" }),
       ).toBeVisible();
       expect(
         within(sam).queryByRole("button", { name: /^approve/i }),
@@ -763,11 +763,11 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
         }),
       ).toBeVisible();
       expect(
-        within(ivy).queryByRole("button", { name: /add .* to team/i }),
+        within(ivy).queryByRole("button", { name: /add to team/i }),
       ).toBeNull();
       expect(
         within(tea).queryByRole("button", {
-          name: /add .* to team|approve|invite/i,
+          name: /add to team|approve|invite/i,
         }),
       ).toBeNull();
     },
@@ -779,9 +779,18 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     await screen.findByText("Ada Lovelace");
     expect(
       screen.queryByRole("button", {
-        name: /add .* to team|approve|invite/i,
+        name: /add to team|approve|invite/i,
       }),
     ).toBeNull();
+  });
+
+  // Design System — Accessible names on the shell (D-P-1, T-P5L1/T-P5L2).
+  it("the Add to team button's accessible name begins with its visible text and names the person (D-P-1)", async () => {
+    stub([SIGNED_IN]);
+    show();
+    const button = await screen.findByRole("button", { name: /add to team/i });
+    expect(button).toHaveTextContent("Add to team");
+    expect(button).toHaveAccessibleName("Add to team — Sam Rowe");
   });
 
   it("Add to team opens the team picker for that person, listing the teams the server returns", async () => {
@@ -790,7 +799,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     await userEvent
       .setup()
       .click(
-        await screen.findByRole("button", { name: "Add Sam Rowe to team" }),
+        await screen.findByRole("button", { name: "Add to team — Sam Rowe" }),
       );
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Sam Rowe");

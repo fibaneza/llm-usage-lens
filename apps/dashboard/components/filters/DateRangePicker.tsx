@@ -26,11 +26,12 @@ import { dateRangeSearchParams } from "@/lib/date-range-search-params";
 import { cn } from "@/lib/utils";
 
 // Short segmented-control labels (design reference — the top-bar toggle reads
-// "7D / 30D / 90D", not "Last 7 days"); the long form is the accessible name.
+// "7D / 30D / 90D", not "Last 7 days"); the accessible name begins with that
+// visible text, then states the purpose (Design System — Accessible names on the shell).
 const PRESET_PILLS = [
-  { preset: "7d", label: "7D", aria: "Last 7 days" },
-  { preset: "30d", label: "30D", aria: "Last 30 days" },
-  { preset: "90d", label: "90D", aria: "Last 90 days" },
+  { preset: "7d", label: "7D", aria: "7D — last 7 days" },
+  { preset: "30d", label: "30D", aria: "30D — last 30 days" },
+  { preset: "90d", label: "90D", aria: "90D — last 90 days" },
 ] as const;
 
 function formatRangeLabel(range: DateRange): string {
@@ -124,7 +125,7 @@ export function DateRangePicker() {
             type="button"
             aria-label={
               customActive
-                ? `Custom date range: ${formatRangeLabel(range)}`
+                ? `${formatRangeLabel(range)} — custom date range`
                 : "Custom date range"
             }
             aria-pressed={customActive}

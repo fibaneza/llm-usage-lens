@@ -409,7 +409,7 @@ test.describe("top bar layout", () => {
         .filter({ has: page.getByRole("heading", { level: 1 }) });
       await expect(header).toBeVisible();
       // The picker sits under Suspense; boundingBox() does not auto-wait.
-      const picker = header.getByRole("button", { name: "Last 30 days" });
+      const picker = header.getByRole("button", { name: /last 30 days/i });
       await expect(picker).toBeVisible();
 
       const sidebarHeader = page.locator('[data-slot="sidebar-header"]');
@@ -510,11 +510,11 @@ test.describe("top bar controls", () => {
       const h = header(page);
       await expect(h).toBeVisible();
       await expect(
-        h.getByRole("button", { name: "Last 30 days" }),
+        h.getByRole("button", { name: /last 30 days/i }),
       ).toBeVisible();
       await expect(h.getByRole("button", { name: /^Search/ })).toBeVisible();
       await expect(
-        h.getByRole("button", { name: "Open user menu" }),
+        h.getByRole("button", { name: /open user menu/i }),
       ).toBeVisible();
       await expect(h.getByLabel(/^Sync status/)).toBeVisible();
       await expect(h.getByLabel(/^Next sync/)).toBeVisible();
@@ -549,7 +549,7 @@ test.describe("top bar controls", () => {
       await page.goto("/dashboard");
       const h = header(page);
       await expect(
-        h.getByRole("button", { name: "Last 30 days" }),
+        h.getByRole("button", { name: /last 30 days/i }),
       ).toBeVisible();
       const sidebarHeader = page
         .locator('[data-slot="sidebar-header"]')
@@ -589,7 +589,7 @@ test.describe("top bar controls", () => {
       await page.goto("/dashboard");
       const h = header(page);
       await expect(
-        h.getByRole("button", { name: "Last 30 days" }),
+        h.getByRole("button", { name: /last 30 days/i }),
       ).toBeVisible();
       await expect(h.getByLabel(/^Next sync/)).toBeVisible();
       await expectNoDocumentOverflow(page);

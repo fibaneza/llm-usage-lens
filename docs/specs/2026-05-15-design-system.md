@@ -1404,11 +1404,19 @@ T-P5L2). The controls, as axe 4.14 reports them on the nav pages:
 | Sidebar brand link | `LLM Usage Lens` | `LLM Usage Lens — go to overview` |
 | User menu | the initials | `<initials> — open user menu` |
 | Date presets | `7D`, `30D`, `90D` | `7D — last 7 days`, `30D — last 30 days`, `90D — last 90 days` |
-| Search | `Search` and, where shown, the shortcut | begins with exactly the visible text |
+| Search | `Search…` and, where shown, the shortcut `⌘K` | `Search… ⌘K — search pages` |
+| Custom range, with a range chosen | the range, e.g. `Jan 10 – Jan 20` | `Jan 10 – Jan 20 — custom date range` (without a range: `Custom date range`, unchanged) |
+| Manage users → *Add to team* (not on the shell; axe 4.14 reports it) | `Add to team` | `Add to team — <person name>` |
 
 A control axe 4.14 reports that is not in this table gets the same rule
 and a row here (agent decision, 2026-12-01: the task's fix, applied
-uniformly). `@axe-core/playwright` is `~4.14`; the suite stays clean of
+uniformly). The last two rows were added in unit P5L: the custom-range
+trigger follows the same rule when it shows a range, and *Add to team*
+is fixed here rather than listed for P5S1, because turning the rule on
+for the whole suite would otherwise fail CI on Manage users (agent
+decision, 2026-12-01). axe 4.14 tags the rule `wcag21a` (no longer
+experimental), so the suite scans with `wcag2a`, `wcag2aa` and
+`wcag21a`. `@axe-core/playwright` is `~4.14`; the suite stays clean of
 serious and critical violations on every nav page, now including
 `label-content-name-mismatch` (T-P5L3). An icon-only control keeps its
 `aria-label` as before (Rule 60.30).

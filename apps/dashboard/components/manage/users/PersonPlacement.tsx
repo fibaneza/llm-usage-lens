@@ -44,7 +44,7 @@ export function PersonPlacement({
           type="button"
           variant="outline"
           size="sm"
-          aria-label={`Add ${name} to team`}
+          aria-label={`Add to team — ${name}`}
           onClick={() => setOpen(true)}
         >
           Add to team

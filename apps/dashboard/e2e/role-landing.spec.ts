@@ -301,7 +301,7 @@ test.describe("journey: lead (team admin)", () => {
     await expect(topBar(page).getByRole("timer")).toHaveCount(0);
     // The date range stays for every role (Design System - Layout).
     await expect(
-      topBar(page).getByRole("button", { name: "Last 30 days" }),
+      topBar(page).getByRole("button", { name: /last 30 days/i }),
     ).toBeVisible();
 
     await expectSidebarAndWalk(page, [USAGE_LEAD, MANAGEMENT_TEAM_ONLY]);
@@ -718,7 +718,7 @@ test.describe("journey: user (member)", () => {
     ).toHaveCount(0);
     await expect(topBar(page).getByRole("timer")).toHaveCount(0);
     await expect(
-      topBar(page).getByRole("button", { name: "Last 30 days" }),
+      topBar(page).getByRole("button", { name: /last 30 days/i }),
     ).toBeVisible();
 
     await expectSidebarAndWalk(page, [USAGE_MY_USAGE_ONLY]);

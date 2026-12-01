@@ -637,7 +637,7 @@ test.describe("DateRangePicker 'Custom' label by width (review m4-r1)", () => {
       );
       await page.setViewportSize({ width, height: 900 });
       await open(page, "/dashboard/me");
-      const trigger = page.getByRole("button", { name: "Custom date range" });
+      const trigger = page.getByRole("button", { name: /custom date range/i });
       await expect(trigger).toBeVisible();
       const box = await trigger
         .getByText("Custom", { exact: true })

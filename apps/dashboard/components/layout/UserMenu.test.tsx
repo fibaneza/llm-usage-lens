@@ -22,7 +22,7 @@ function makeUser(extra: Record<string, unknown> = {}): UserMenuUser {
 async function openMenu(user: UserMenuUser) {
   const events = userEvent.setup();
   render(<UserMenu user={user} signOutAction={vi.fn(async () => {})} />);
-  await events.click(screen.getByRole("button", { name: "Open user menu" }));
+  await events.click(screen.getByRole("button", { name: /open user menu/i }));
   return screen.getByRole("menu");
 }
 
@@ -31,6 +31,29 @@ const METHOD_LABELS = [
   "Master user (break-glass)",
   "Local login (dev)",
 ];
+
+// Design System — Accessible names on the shell (D-P-1, T-P5L1/T-P5L2): the
+// trigger's name begins with its visible initials, then states the purpose.
+describe("UserMenu trigger name", () => {
+  it.each([
+    ["initials of the name", { name: "Ada Lovelace", email: "a@x.test" }, "AL"],
+    ["the ? fallback with no name or email", {}, "?"],
+  ])(
+    "%s: the accessible name is '<visible text> — open user menu'",
+    (_n, u, text) => {
+      render(
+        <UserMenu
+          user={u as UserMenuUser}
+          signOutAction={vi.fn(async () => {})}
+        />,
+      );
+
+      expect(
+        screen.getByRole("button", { name: /open user menu/i }),
+      ).toHaveAccessibleName(`${text} — open user menu`);
+    },
+  );
+});
 
 describe("UserMenu roles", () => {
   it("shows the label of a single role", async () => {

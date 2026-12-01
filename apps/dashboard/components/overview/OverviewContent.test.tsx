@@ -487,7 +487,7 @@ describe("OverviewContent — errored sections recover (Rule 40.4)", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: /last 7 days/i }));
+      .click(screen.getByRole("button", { name: /7d — last 7 days/i }));
 
     await waitFor(async () =>
       expect(await card("Total Cost")).toHaveTextContent("$77.70"),
@@ -609,7 +609,7 @@ describe("OverviewContent — date filter drives every section", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: /last 7 days/i }));
+      .click(screen.getByRole("button", { name: /7d — last 7 days/i }));
 
     await waitFor(() => {
       const ranges = api.overviewRanges();

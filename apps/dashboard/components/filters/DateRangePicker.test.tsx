@@ -33,6 +33,33 @@ describe("DateRangePicker", () => {
     ).toHaveAttribute("aria-pressed", "false");
   });
 
+  // Design System — Accessible names on the shell (D-P-1, T-P5L1/T-P5L2).
+  it.each([
+    ["7D", "7D — last 7 days"],
+    ["30D", "30D — last 30 days"],
+    ["90D", "90D — last 90 days"],
+  ])(
+    "the %s preset's accessible name begins with its visible text and states the purpose (D-P-1)",
+    (text, name) => {
+      renderWithUrl({});
+      expect(screen.getByText(text).closest("button")).toHaveAccessibleName(
+        name,
+      );
+    },
+  );
+
+  it("the custom trigger is 'Custom date range' without a range and '<range> — custom date range' with one (D-P-1)", () => {
+    const { unmount } = renderWithUrl({});
+    expect(
+      screen.getByRole("button", { name: /custom date range/i }),
+    ).toHaveAccessibleName("Custom date range");
+    unmount();
+    renderWithUrl({ dateFrom: "2026-01-10", dateTo: "2026-01-20" });
+    expect(
+      screen.getByRole("button", { name: /custom date range/i }),
+    ).toHaveAccessibleName("Jan 10 – Jan 20 — custom date range");
+  });
+
   it("reflects a preset range carried in the URL", () => {
     const sevenDays = resolvePreset("7d");
     renderWithUrl({ dateFrom: sevenDays.dateFrom, dateTo: sevenDays.dateTo });
@@ -102,7 +129,7 @@ describe("DateRangePicker", () => {
       // 90 inclusive days ending 2026-01-01 start on 2025-10-04.
       expect(
         screen.getByRole("button", {
-          name: "Custom date range: Oct 4 – Jan 1",
+          name: "Oct 4 – Jan 1 — custom date range",
         }),
       ).toHaveAttribute("aria-pressed", "true");
     });
@@ -116,7 +143,7 @@ describe("DateRangePicker", () => {
         // Normalised rather than defaulted: endpoints shown in ascending order.
         expect(
           screen.getByRole("button", {
-            name: "Custom date range: Jan 5 – Jan 20",
+            name: "Jan 5 – Jan 20 — custom date range",
           }),
         ).toHaveAttribute("aria-pressed", "true");
       }
@@ -128,7 +155,7 @@ describe("DateRangePicker", () => {
     it("shows the full formatted range in a label that cannot clip or wrap", () => {
       renderWithUrl({ dateFrom: "2026-01-10", dateTo: "2026-01-20" });
       const trigger = screen.getByRole("button", {
-        name: "Custom date range: Jan 10 – Jan 20",
+        name: "Jan 10 – Jan 20 — custom date range",
       });
       const label = screen.getByText("Jan 10 – Jan 20");
       expect(trigger).toContainElement(label);

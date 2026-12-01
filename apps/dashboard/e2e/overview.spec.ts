@@ -422,7 +422,7 @@ test.describe("overview page", () => {
         url.searchParams.get("dateTo") === previous.dateTo
       );
     });
-    await page.getByRole("button", { name: "Last 7 days" }).click();
+    await page.getByRole("button", { name: /last 7 days/i }).click();
     await sevenDayRequest;
     await previousRequest;
 

@@ -36,6 +36,16 @@ describe("CommandMenu", () => {
     expect(screen.getByText("⌘K")).toBeInTheDocument();
   });
 
+  // Design System — Accessible names on the shell (D-P-1, T-P5L1/T-P5L2):
+  // the name begins with the visible text, then states the purpose.
+  it("the search button's accessible name begins with its visible text and states the purpose (D-P-1)", () => {
+    render(<CommandMenu scope={GLOBAL} />);
+
+    expect(
+      screen.getByRole("button", { name: /search/i }),
+    ).toHaveAccessibleName("Search… ⌘K — search pages");
+  });
+
   it("opens the dialog when the trigger is clicked", async () => {
     const user = userEvent.setup();
     render(<CommandMenu scope={GLOBAL} />);

@@ -850,7 +850,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     show(noTeam({ state: "signed-in" }));
     await user.click(
       await within(teamRegion()).findByRole("button", {
-        name: "Add Alice Anderson to team",
+        name: "Add to team — Alice Anderson",
       }),
     );
     const dialog = await screen.findByRole("dialog");
@@ -929,7 +929,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     await within(teamRegion()).findByText("No team.");
     expect(
       within(teamRegion()).queryByRole("button", {
-        name: /add .* to team|approve|invite/i,
+        name: /add to team|approve|invite/i,
       }),
     ).toBeNull();
     unmount();
@@ -937,7 +937,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     await within(teamRegion()).findByText("Payments");
     expect(
       within(teamRegion()).queryByRole("button", {
-        name: /add .* to team|approve|invite/i,
+        name: /add to team|approve|invite/i,
       }),
     ).toBeNull();
   });

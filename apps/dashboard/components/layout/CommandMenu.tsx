@@ -59,7 +59,7 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Search"
+        aria-label="Search… ⌘K — search pages"
         aria-keyshortcuts="Meta+K Control+K"
         title="Search (⌘K)"
         className="text-muted-foreground border-border bg-background hover:bg-accent focus:ring-ring inline-flex h-9 w-full max-w-56 items-center gap-2 rounded-md border px-3 text-sm transition-colors focus:ring-2 focus:outline-hidden md:max-[1440px]:w-9 md:max-[1440px]:justify-center md:max-[1440px]:px-0"

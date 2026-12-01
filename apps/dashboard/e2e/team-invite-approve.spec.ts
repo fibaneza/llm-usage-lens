@@ -304,7 +304,7 @@ async function expectClean(page: Page) {
   expect(overflow.dialogs).toEqual([]);
 }
 
-const ACTION = /^(invite|add .* to team|approve)/i;
+const ACTION = /^(invite|add to team|approve)/i;
 
 for (const role of ["internal-admin", "internal-org-admin"] as const) {
   test.describe(`${role}: placing a person by hand (INV2)`, () => {
@@ -386,7 +386,7 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
       const people = page.getByRole("region", { name: "People" });
 
       await people
-        .getByRole("button", { name: "Add Sam Rowe to team" })
+        .getByRole("button", { name: /add to team — sam rowe/i })
         .click();
       const picker = page.getByRole("dialog");
       await picker.getByRole("combobox", { name: "Team" }).selectOption({
@@ -398,7 +398,7 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
       await expect(confirm).toContainText("Ledger");
       await confirm.getByRole("button", { name: "Confirm" }).click();
       await expect(
-        people.getByRole("button", { name: "Add Sam Rowe to team" }),
+        people.getByRole("button", { name: /add to team — sam rowe/i }),
       ).toHaveCount(0);
       expect(written).toEqual([
         { path: "/api/teams/team-ledger/members", body: { oid: "oid-sam" } },
@@ -498,7 +498,7 @@ test.describe("dialogs open at 375px (INV2, TM2): no serious or critical axe vio
     await waitForHydration(page);
 
     await page
-      .getByRole("button", { name: "Add Sam Rowe to team" })
+      .getByRole("button", { name: /add to team — sam rowe/i })
       .first()
       .click();
     const picker = page.getByRole("dialog");

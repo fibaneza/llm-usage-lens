@@ -17,7 +17,7 @@ test.describe("custom date range", () => {
       await page.goto("/dashboard?dateFrom=2026-01-10&dateTo=2026-01-20");
 
       const trigger = page.getByRole("button", {
-        name: "Custom date range: Jan 10 – Jan 20",
+        name: "Jan 10 – Jan 20 — custom date range",
       });
       await expect(trigger).toBeVisible();
       const label = trigger.getByText("Jan 10 – Jan 20");
@@ -110,7 +110,7 @@ test.describe("custom date range", () => {
     await page.goto("/dashboard?dateFrom=2026-01-10&dateTo=2026-01-20");
 
     const trigger = page.getByRole("button", {
-      name: "Custom date range: Jan 10 – Jan 20",
+      name: "Jan 10 – Jan 20 — custom date range",
     });
     await expect(trigger).toBeVisible();
     const fits = await trigger.evaluate((el) => ({

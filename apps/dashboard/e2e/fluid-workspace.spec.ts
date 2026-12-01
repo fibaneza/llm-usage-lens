@@ -744,7 +744,7 @@ test.describe("user menu session details", () => {
     await mockApi(page);
     await open(page, "/dashboard");
 
-    await page.getByRole("button", { name: "Open user menu" }).click();
+    await page.getByRole("button", { name: /open user menu/i }).click();
     const menu = page.getByRole("menu");
     await expect(menu).toContainText("Admin, Viewer");
     await expect(menu).toContainText("Local login (dev)");

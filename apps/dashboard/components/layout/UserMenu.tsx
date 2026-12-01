@@ -72,7 +72,7 @@ export function UserMenu({ user, signOutAction }: UserMenuProps) {
         <Button
           variant="ghost"
           className="size-9 rounded-full p-0"
-          aria-label="Open user menu"
+          aria-label={`${initials(user)} — open user menu`}
         >
           <Avatar className="size-9">
             {user?.image ? <AvatarImage src={user.image} alt="" /> : null}

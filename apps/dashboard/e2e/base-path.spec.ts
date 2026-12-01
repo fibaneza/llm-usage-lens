@@ -152,7 +152,7 @@ test.describe("prefixed smoke (T11)", () => {
     expect(csv.status()).toBe(200);
 
     // Sign out lands on <prefix>/sign-in.
-    await page.getByRole("button", { name: "Open user menu" }).click();
+    await page.getByRole("button", { name: /open user menu/i }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL((url) => url.pathname === `${P}/sign-in`);
 

@@ -40,7 +40,7 @@ vi.mock("@/components/filters/DateRangePicker", () => ({
   DateRangePicker: () => <div data-testid="date-range-picker" />,
 }));
 vi.mock("@/components/layout/CommandMenu", () => ({
-  CommandMenu: () => <button type="button">Search</button>,
+  CommandMenu: () => <button type="button">Search… ⌘K — search pages</button>,
 }));
 vi.mock("@/components/layout/PageTitle", () => ({
   PageTitle: () => <h1>Page</h1>,
@@ -105,7 +105,9 @@ describe("AppHeader sync badges by role", () => {
       await renderHeader(s);
 
       expect(screen.getByTestId("date-range-picker")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Search" })).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Search… ⌘K — search pages" }),
+      ).toBeVisible();
       expect(screen.getByRole("heading", { level: 1 })).toBeVisible();
       expect(screen.getByTestId("user-menu")).toBeInTheDocument();
     },

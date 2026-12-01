@@ -6,6 +6,7 @@ import { waitForAnimations } from "./support/animations";
 import { waitForHydration } from "./support/hydration";
 import { signInAsTestUser } from "./support/session";
 
+// axe 4.14 tags label-content-name-mismatch wcag21a (Design System - Accessible names on the shell, T-P5L3).
 // Smoke-level accessibility gate: serious/critical axe violations fail the
 // suite on every nav page, so a11y debt surfaces with the component that
 // introduces it instead of piling up for the Phase 5 audit
@@ -27,7 +28,7 @@ test.describe("accessibility (axe)", () => {
 
       await waitForAnimations(page);
       const results = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa"])
+        .withTags(["wcag2a", "wcag2aa", "wcag21a"])
         .analyze();
 
       const blocking = results.violations.filter(
@@ -60,7 +61,7 @@ test.describe("accessibility (axe) - public pages", () => {
 
     await waitForAnimations(page);
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a"])
       .analyze();
 
     const blocking = results.violations.filter(
@@ -93,7 +94,7 @@ async function expectNoBlockingViolations(
 ) {
   await waitForAnimations(page);
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a"])
     .analyze();
   expect(
     results.violations

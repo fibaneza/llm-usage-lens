@@ -749,7 +749,7 @@ describe("DepartmentsContent -- the date range drives the table", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: /last 7 days/i }));
+      .click(screen.getByRole("button", { name: /7d — last 7 days/i }));
 
     const card = await rowFor("Marketing");
     expect(textOf(card)).toContain("$77.70");
@@ -787,7 +787,7 @@ describe("DepartmentsContent -- the date range drives the table", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: /last 7 days/i }));
+      .click(screen.getByRole("button", { name: /7d — last 7 days/i }));
 
     await waitFor(() => {
       const requests = requestParams(stub.departmentsRequests());
