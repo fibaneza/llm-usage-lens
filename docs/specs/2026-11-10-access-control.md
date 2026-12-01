@@ -338,7 +338,7 @@ v1's dev-only stored local users.
   - Deleting a password user removes what creation wrote: the identity, the
     membership and the LiteLLM link (the claim is released).
   - A password user created before this unit appears in the people list at
-    their first sign-in, as before; nothing is backfilled.
+    their first sign-in, as before; nothing is backfilled. *Except at an approve (unit AP2, D-AP2-2).*
 
   | Test | Proves |
   |---|---|
@@ -916,7 +916,7 @@ team" for a person who was in no list.
   list, marked "Invited — not a member yet", with **Approve** and **Cancel
   invite** for a caller who may accept or remove it. A pending **admin**
   invite is a row of the team admins list, marked "Invited — not an admin
-  yet", with Cancel only (INV1 accepts member invites only). An invite
+  yet", with Cancel only (INV1 accepts member invites only) (superseded 2026-12-01 by *Team leads from the member list*, unit TL1, D-TL-5: no new lead invitations from Team edit; existing pending ones stay listed with Cancel invite). An invite
   older than 30 days carries "Stale". No route, permission or stored item
   changes: the lists are joined in the page.
 - **`409 ALREADY_INVITED`** (agent decision D-R4-3, 2026-11-27; reason: one email
@@ -1048,7 +1048,7 @@ Joiner rule; pending items still grant nothing.
   again.") and writes nothing; when a matching identity has a team, it
   answers `409 ALREADY_AFFILIATED` with the add-by-email message (the other
   team named only when the caller may read it). The client never decides
-  that nobody matches.
+  that nobody matches. *Amended 2026-12-01 (unit AP2): a user record keyed by the invite key is a match (D-AP2-1), and the refusals have their own sentences (D-AP2-3).*
 - **Refusals (D-AP-5; reason: the accept route's refusal order, as T-INV2 and T-INV3; amended 2026-12-01, AP1 review round 1: each `denied` record's `code` equals the response's error code — `FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`, `CONFLICT` or `ALREADY_AFFILIATED`, *Audit log*, D17).** In order: the permission `403` before the body is
   parsed; id, key and body `400`; the caller's own key `403` (the key equals
   the caller's sign-in email or UPN, lower-cased; T-INV2); a missing invite
@@ -1115,6 +1115,135 @@ rows of *Threat model*, and one residual risk is in *Residual risks*.
 | T-AP8 | After the approve: the member row and People show "Not signed in yet"; the link from `PENDING#{email}` is made with no LiteLLM call, and a link failure does not fail the approve |
 | T-AP9 | Settings → Password users lists the record as "No sign-in" with Send setup link (admin, recent authentication, only while password sign-in is on) and Delete; enable and disable are not offered and the routes refuse them (`409`); after a setup link the status is `enabled`, setup pending |
 
+**Approve a person the app already holds (unit AP2, 2026-12-01).**
+
+**The report (user, 2026-12-01).** Approving a person "imported via sync
+from litellm" into a new, empty team showed the name field and then "This
+changed since you loaded it, or it clashes with an existing entry."
+
+**The cause, read from the code.** The dialog shows the name field when no
+identity matches the key. The server then creates a new person in one
+transaction, which refuses when a record keyed by that email already
+exists: a user record, a UPN reservation or a usage-key claim. The
+question "does an identity match" reads identity records; the create's
+conditions read other records. A person held only in those records can
+never be approved, and every such refusal answers with the catch-all
+sentence. One case is known by this spec: a password user created before
+unit UP2 has a user record and no identity record ("nothing is
+backfilled"), and the LiteLLM sync still lists and links such a person.
+[Not confirmed on the user's data, which the planner cannot read; the
+unit's first step reproduces it.]
+  AP2's first step reproduces case (a) (a user record with no identity
+  record, an empty created team) in `temp/run-<slug>/repro.md` before any
+  code changes. If the approve does not give the catch-all, the unit stops
+  and reports, and D-AP2-1 and D-AP2-2 are not built. The user's answer to
+  Q-F2-1 (2026-12-01, "Yes, that's it"): the person is listed in Settings
+  → Access → Password users and not in Users → People. That is an
+  observation, not a reproduction.
+
+- **D-AP2-1 — The user record is a match.** A user record keyed by the
+  invite key whose status is not `sso-bound` is a match whether or not its
+  identity record exists. Candidates and the accept route share this, as
+  they share D-AP-3. The candidate shows the record's display name and
+  "Never signed in". [The person exists; creating a second one would
+  split them in two.]
+- **D-AP2-2 — The identity record is restored in the approve.** When the
+  chosen match has no identity record, the accept transaction writes it
+  under the record's own `local:` id, exactly as *Identity at creation*
+  does, on the condition that it does not exist, with the membership under
+  that id and one `affiliation.invite.accept` record carrying
+  `identityRestored: true`. No credential, status, setup link or
+  reservation changes. Other older records are not backfilled (UP2 stands). [Reason: the person then appears in People and in the team through the one write that already holds the match, with no second backfill path.]
+- **D-AP2-3 — No catch-all for the approve.** Each refusal has its own
+  sentence, shown as sent; none names another person [reason: one sentence for six causes told the user nothing to act on]:
+
+  | Case | Code | Sentence |
+  |---|---|---|
+  | The invite changed or was removed since the dialog opened | `409 CONFLICT` | "This invite changed. Close and open Approve again." |
+  | Somebody now matches (D-AP-4) | `409 CONFLICT` | "This person now has a record. Open Approve again." |
+  | The address is the reserved sign-in name of a different user record | `409 CONFLICT` | "This address is reserved as another user's single sign-on name. Ask an administrator." |
+  | The address is claimed as a usage identity or alias of another person | `409 CONFLICT` | "This address is already linked to another person's usage. Ask an administrator." |
+  | The user record is `sso-bound` and its Entra identity does not match the key | `409 CONFLICT` | "This person signs in with single sign-on under another address. Add them with that address." |
+  | The person is already in this team (a replay) | `409 CONFLICT` | "This person is already a member of this team." |
+
+  The server finds the case by reading the records again after the
+  transaction is refused; it never guesses from the failed index alone.
+- **D-AP2-4 — The denied record says why.** The `denied` record of a
+  refused approve carries `reason`: `invite-changed`, `now-matches`,
+  `upn-reserved`, `usage-key-claimed`, `sso-bound-other-address`,
+  `replay`. It holds no address other than the invite key.
+- **D-AP2-5 — Unchanged.** Who may approve, the caller's own key, the
+  privileged-target rule, the lead's rule for an affiliated target, the
+  bind at the first SSO sign-in, and that Approve never writes a
+  credential.
+
+| # | Threat | Mitigation | Test |
+|---|---|---|---|
+| T-APH-T1 | Disclosure: a refusal tells a lead who holds an address | The sentences and the denied record name nobody | T-APH-6 |
+| T-APH-T2 | Elevation: the restore gives a sign-in to a record that had none, or changes one | The restore writes only the identity record; credential fields are untouched | T-APH-3 |
+| T-APH-T3 | Tampering: the client names a user record's id it was not offered | The server computes the matches again; an id outside them is the `404` of T-AP2 | T-APH-4 |
+
+| Test | Proves |
+|---|---|
+| T-APH-1 | The report, reproduced: a user record with no identity record, a pending LiteLLM link or a moved link, a created empty team. Before the unit the approve answers the catch-all; after it the candidate is listed |
+| T-APH-2 | Approving that candidate: one transaction writes the identity record and the membership, removes the invite, one audit record with `identityRestored: true`; the person appears in People and in the team |
+| T-APH-3 | The restore changes no credential field, status, setup link or reservation; the person's password sign-in works as before |
+| T-APH-4 | The server decides: an `oid` that is not among the matches is `404` with a denied record; two approvers, one wins |
+| T-APH-5 | Each row of the refusal table: its code, its sentence, nothing written, the `reason` on the denied record |
+| T-APH-6 | No sentence and no denied record names another person or address |
+| T-APH-7 | The dialog shows each sentence as sent, and "Never signed in" on a restored candidate |
+| T-APH-8 | E2E: add by email a user who has a record and no identity, approve, the member row shows |
+
+**Team leads from the member list (unit TL1, 2026-12-01).**
+
+The user, 2026-12-01: "upgrade an existing member from regular to admin
+or team lead … easy select a member … also it should allow me to
+downgrade to regular user"; "nothing about invitation, just straight
+forward change".
+
+- **D-TL-1 — Pick, do not type.** Team edit → **Team leads** lists every
+  member of the team and every current lead, each with a role: *Team
+  lead* or *Member*. **Make team lead** on a member grants the team scope
+  by the person's id at once (the existing `POST /api/teams/[id]/admins`
+  with `{ oid }`). No pending item is written and no text speaks of an
+  invitation. [Reason: the user asked for a straight change of role, and a grant by `oid` cannot match another identity.]
+- **D-TL-2 — Back to a regular member** (agent decision, the default of Q-F2-3; the user kept the defaults, 2026-12-01). **Make regular member** on a
+  lead added here revokes the scope (the existing `DELETE`, with the
+  version), after one confirmation that names the person [a person loses
+  the management of the team; the existing Revoke already confirms]. A
+  lead who is not a member reads **Remove as lead**.
+- **D-TL-3 — No action** on a lead managed in Entra ("Managed in Entra"),
+  and none on the caller's own row (the UI rule "never on one's own
+  scope" is stricter than the *Permission matrix*, which limits it to a
+  Lead).
+- **D-TL-4 — Someone outside the team.** `internal-admin` and
+  `internal-org-admin` also get a search of the people directory (from 2
+  characters, at most 8 results) with **Make team lead** on a result. A
+  lead does not get the search [a lead cannot read the directory].
+- **D-TL-5 — No new lead invitations for a team** (agent decision, the default of Q-F2-2; the user kept the defaults, 2026-12-01; reason: a pick from the members replaces typing an address, and a lead with no record is added as a member first). The email field is
+  removed from Team edit. A person with no record is first added to the
+  team (*Approve without a sign-in*), then made a lead. Pending lead
+  invitations that already exist stay listed with **Cancel invite** until
+  none is left. The route keeps its `{ emailOrUpn }` body. In Settings →
+  Access the same list and search lead, for the members of the team the
+  section shows (the `?team=` fallback of *Team page, round 4*); the email field stays there,
+  below them, as "Invite someone who has no record yet", for department
+  scopes.
+- **D-TL-6 — Unchanged.** Who may grant and revoke; the routes; the audit
+  records `adminscope.grant` and `adminscope.revoke`; the LiteLLM team's
+  own admins, which this never writes.
+
+| Test | Proves |
+|---|---|
+| T-TL1 | The list: every member and every lead, the role of each, SSO-managed and the caller's own row without an action |
+| T-TL2 | Make team lead sends `{ oid }`, the role changes at once, no pending item exists, no invitation text is shown |
+| T-TL3 | Make regular member: the confirmation, the `DELETE` with the version, the role changes; a stale version shows the conflict sentence and re-reads |
+| T-TL4 | The search: only for the two admin roles; a lead's page makes no directory request; a result outside the team can be made a lead |
+| T-TL5 | Team edit has no email field; an existing pending lead invitation is listed with Cancel invite; with none, nothing about invitations is rendered |
+| T-TL6 | The routes' permissions are as before: a lead on its own row `403`, a lead of another team `404` (the existing route tests, unedited) |
+| T-TL7 | A scope granted to a person without a sign-in moves to the Entra id at the first SSO sign-in, with the person's other items |
+| T-TL8 | E2E: make a member a lead and back, by mouse and by keyboard; axe |
+
 **Mover.** Moving a member to another team needs authority over **both**
 teams; it is **one atomic transaction** (`TransactWriteItems` with the
 `version` condition) with one `affiliation.move` audit record; it **removes
@@ -1137,7 +1266,7 @@ the user 2026-11-15; Design System — *Settings Page*).
 |---|---|---|---|---|---|
 | Add an unaffiliated user (or pending email/UPN) as member | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
 | Accept a pending invite (bind to a signed-in identity; unit INV1, user, 2026-11-18; including without a sign-in, unit AP1, user, 2026-12-01) — never one's own invite | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
-| Grant or remove a team-scope `internal-team-admin` | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope; never their own scope (grant or remove) | ✗ |
+| Grant or remove a team-scope `internal-team-admin` (chosen from the member list, unit TL1; the permission is unchanged) | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope; never their own scope (grant or remove) | ✗ |
 | Grant or remove a department-scope `internal-team-admin` | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Remove a member | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
 | Move a member to another team | ✓ | ✓ | ✓ both teams in scope | ✗ (remove; the destination admin adds) | ✗ |
@@ -2547,6 +2676,9 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | T-AP-T3 | Elevation: the record is used to sign in | No credential is written; the status is not `enabled`; a setup link needs an `internal-admin` and recent authentication | T-AP6, T-AP9 |
 | T-AP-T4 | Tampering: a replay or two approves at once create two people | Conditional delete on the pending `version`; `attribute_not_exists` on the record, the reservation and the identity | T-AP4 |
 | T-AP-T5 | Elevation or disclosure: a lead approves a person who is not theirs, and nobody has signed in to say otherwise; the person's LiteLLM spend then shows under the team and falls under its resets | **Accepted by the user (2026-12-01, direction and Q-AP-1).** One team per person; the first invite wins (`409 ALREADY_INVITED`, `409 ALREADY_AFFILIATED`); one audit record naming the approver and the key; Move and Remove by the administrators; the access review lists people without a sign-in | T-AP1 (audit), *Residual risks* |
+| T-APH-T1 | Disclosure: a refusal tells a lead who holds an address (unit AP2) | The sentences and the denied record name nobody | T-APH-6 |
+| T-APH-T2 | Elevation: the restore gives a sign-in to a record that had none, or changes one (unit AP2) | The restore writes only the identity record; credential fields are untouched | T-APH-3 |
+| T-APH-T3 | Tampering: the client names a user record's id it was not offered (unit AP2) | The server computes the matches again; an id outside them is the `404` of T-AP2 | T-APH-4 |
 
 ## Residual risks
 

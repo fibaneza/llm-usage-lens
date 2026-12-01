@@ -723,7 +723,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
     <name> › Edit, then one `Panel` each for **Details** (name and
     department; created teams; `internal-admin`, `internal-org-admin`),
     **Add member**, **Team admins** (the list with admin invites, Add
-    admin, Revoke) and **Visibility** (Save). A panel the caller may not
+    admin, Revoke) (superseded 2026-12-01 by *Team leads from the member list*, unit TL1: the panel is **Team leads**, a pick from the members with Make team lead and Make regular member, no email field) and **Visibility** (Save). A panel the caller may not
     use is absent. The Team page keeps Summary, the member list with its
     row actions (Approve, Cancel invite, Move, Remove), Budgets and Keys,
     and has one button: "Edit team" for a caller who may write something
@@ -738,7 +738,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
 
   | Test | Proves |
   |---|---|
-  | T-TM5 | The Edit page: the missing page for a caller with no access to the team; a Lead in scope sees Add member, Team admins and Visibility and not Details; `internal-auditor` sees it read-only; every write is still decided by its route |
+  | T-TM5 | The Edit page: the missing page for a caller with no access to the team; a Lead in scope sees Add member, Team admins (superseded 2026-12-01 by unit TL1: Team leads) and Visibility and not Details; `internal-auditor` sees it read-only; every write is still decided by its route |
   | T-TM6 | After each write of the Team page and the Edit page, the lists on screen re-read without a reload |
   | T-TM7 | E2E: invite, see the row, Approve, see the member; the Edit page as an admin and as a Lead; axe at 375px and desktop |
 
@@ -1234,7 +1234,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
     |---|---|
     | Members | The people in this team. A person is in one team at most. |
     | Work email or UPN (new member) | The address the person signs in with. If they have not signed in yet, they get an invitation that binds when they do. |
-    | Team admins | People who lead this team: they manage its members and what it shows. |
+    | Team admins (superseded 2026-12-01 by unit TL1: renamed Team leads) | People who lead this team: they manage its members and what it shows. |
     | Team totals | Whether members see this team's total cost and its breakdowns. |
     | User level | Which per-person rows members see: everyone's (All), only their own (Own), or none. |
     | Department totals | Whether members of this department's teams see the department's total. It reveals the other teams' combined spend. |
@@ -1390,7 +1390,7 @@ Legends are a custom swatch + foreground-text legend (series colour never used a
 | `ColumnToggle` | shadcn/ui DropdownMenu | Show/hide table columns |
 | `Pagination` | shadcn/ui | Page through table results (default 20 rows); also the sync dialog's groups (unit UP2) and the Gateway audit (unit AD1), 2026-11-27. Both units import `components/table/Pagination.tsx` and do not edit it |
 | `CursorPager` | Custom, `components/manage/audit/CursorPager.tsx` | Previous and Next with 'Rows a–b' for a list read by cursor, where no total exists (unit AD1, 2026-11-27; the App audit). It keeps the trail of cursors on the client |
-| `TeamEditPage` panels | Custom (`Panel`), `components/manage/team-edit/` | The Edit page of a team (unit TM2): Details, Add member, Team admins, Visibility; from unit TD1 also Delete team |
+| `TeamEditPage` panels | Custom (`Panel`), `components/manage/team-edit/` | The Edit page of a team (unit TM2): Details, Add member, Team admins (superseded 2026-12-01 by unit TL1: panel **Team leads**), Visibility; from unit TD1 also Delete team |
 | `ExportButton` | Custom | Export table data to CSV |
 
 | Test | Proves |
@@ -1528,6 +1528,56 @@ Overview KPI row keeps real-sum zeros for an empty range and "—" for a
 missing value [Rule 20.12 forbids 0 only for a missing value; an empty
 range really sums to 0]. A chart's empty state is decided at the call
 site, so the shared `ChartEmptyState` of the other charts is unchanged.
+
+### Team leads from the member list (unit TL1, 2026-12-01)
+
+Access Control — *Team leads from the member list* decides the behaviour.
+The panel's title is **Team leads**. One table: Person (name, email
+below), Role (a `Badge`: Team lead, Member; "Managed in Entra" beside an
+SSO lead), and one action per row as a small secondary button (**Make
+team lead**, **Make regular member**, **Remove as lead**). The change is
+announced in a status line ("Jane Doe is now a team lead of Platform").
+Below `md` the rows are cards with the same action. The search of D-TL-4
+is a labelled input with its results as a list; each result has the same
+button. No dual list and no drag: one button per person is the shortest
+path and works with a keyboard.
+
+### Team page member list (unit TMV1, 2026-12-01)
+
+The user, 2026-12-01: "in member section, I would like to see the role
+for each memeber, option to sort data, and the date on join, plus spents".
+
+- **TMV-D1 — Columns.** Member, **Role** (Team lead or Member), **Joined**,
+  Spend, Budget, Actions. Role and Joined come from the app's records: a
+  team scope on this team (added here or from Entra), and the creation
+  time of the membership. They are read per request and never cached
+  (Rule 60.10). A row with no app membership (a LiteLLM-only member)
+  shows "—" in both.
+- **TMV-D2 — Joined** is an instant shown as a Sydney date with its zone
+  label, through `lib/sydney-time.ts` (Rule 20.15).
+- **TMV-D3 — Spend** is the figure the row already has: the member's
+  LiteLLM-reported spend in this team, or for a team with no LiteLLM team
+  the member's share of the member sum (App Teams spec). No new figure
+  and no new LiteLLM call. An absent figure is "—", never `0`.
+- **TMV-D4 — Sorting.** Every column but Actions sorts, with the one
+  `SortableHeader` and its own URL keys `msort` and `mdir`; in the
+  browser, on the rows already sent. Missing values last, "No limit" as
+  the largest budget, ties by name (the rules of *Sorting the
+  Organisation tables*, OS-D3). With no parameter the order is today's.
+- **TMV-D5 — Below `md`** the cards follow the order, show Role and
+  Joined, and get no sort control (as OS-D5).
+- **TMV-D6 — The role is shown, not changed, here.** A caller who may
+  edit the team gets the existing link to Team edit [reason: the change of role is an access write with its own confirmation and version, which belongs on Team edit, not in a read table].
+
+| Test | Proves |
+|---|---|
+| T-TMV1 | The member rows carry `role` and `joinedAt` for the callers who may read the list; scope is checked before the read; the values are not cached (two reads after a grant differ) |
+| T-TMV2 | Role: a lead added here, a lead from Entra, a member; a LiteLLM-only row shows "—" |
+| T-TMV3 | Joined: the Sydney date with the zone label; "—" when absent |
+| T-TMV4 | Spend: linked and member-sum teams show the figure the page already had; absent is "—" |
+| T-TMV5 | The sort function: one row per class (text, date, money, missing, "No limit", ties) |
+| T-TMV6 | The headers are buttons with `aria-sort`; the URL keys are `msort` and `mdir`; no parameter keeps today's order; the cards follow |
+| T-TMV7 | E2E: sort by Joined and by Spend on the Team page; axe |
 
 ## UX Standards (from UI UX Pro Max)
 
