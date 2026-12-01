@@ -1201,6 +1201,29 @@ Not part of this round: the deploy, the *One-Time AWS Setup*, the
 production price entries, the *Refresh now* button, and every other
 Phase 5 task.
 
+## Fixes, 2026-12-01 (units FP0, AP1, OS1; user-directed 2026-12-01)
+
+The user, 2026-12-01: approve a team invite "without waiting to the user to
+sign-in … team lead should able to manager freendly the member of their
+team", and "In litellm organization, users should able to sort table data
+for any column". They run now, before the Phase 5 and Phase 6 units of
+*Round 5*, at the user's direction ("More fixes"). One branch and one squash
+commit per unit (Rule 30.4). Run plan:
+`docs/plans/20261201_fixes_approve_without_signin_org_sort.md`.
+
+- [ ] **FP0 — spec** (`docs/fixes-approve-sort-spec`): this section and the
+  spec text of AP1 and OS1.
+- [ ] **AP1 — Approve without a sign-in** (`feature/approve-without-sign-in`).
+  Approve on a member invite adds the person to the team when nobody has
+  signed in under that email. Its one review includes a security-scope
+  review (Rule 70.12).
+  Verify: T-AP1–T-AP11 (Access Control — *Approve without a sign-in*;
+  Design System — *Team page, round 4* → *Approve without a sign-in*).
+- [ ] **OS1 — Sort the Organisation tables**
+  (`feature/litellm-org-table-sort`). Every column of the three tables of
+  LiteLLM → Organisation sorts.
+  Verify: T-OS1–T-OS7 (Design System — *Sorting the Organisation tables*).
+
 ---
 
 ## Decision policy (decided 2026-11-15, user)

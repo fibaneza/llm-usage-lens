@@ -271,7 +271,7 @@ Amended 2026-11-14 (user, D9 superseded by D20; storage D21). They replace
 v1's dev-only stored local users.
 
 - **Accounts.** Only an `internal-admin` creates, disables, re-enables,
-  resets or deletes a password user (`/api/password-users`, audited). The
+  resets or deletes a password user (`/api/password-users`, audited). A person without a sign-in (*Approve without a sign-in*, unit AP1) is not a password user until an `internal-admin` sends a setup link. The
   admin enters the work email (lower-cased; it is also the person's
   canonical usage identity, *Canonical usage identity*), a display name and,
   optionally, the SSO reference below. The email must not be another
@@ -735,7 +735,7 @@ scope stays a grant). Rules:
   still hold that permission on the team (agent decision, 2026-11-18:
   "sent by them" never outlives the scope it was sent under, BR4
   precedent): the sender is a subset of those roles, never an extra role.
-- **Target:** an existing identity (signed in at least once) in the
+- **Target:** an existing identity (signed in at least once; from 2026-12-01, unit AP1, a candidate may also be a `local:` identity whose sign-in email equals the key, and the request may ask for a person without a sign-in, *Approve without a sign-in*) in the
   configured tenant, chosen from a server-computed candidate list, never
   typed. Candidates are identities with no member team whose UPN equals
   the pending key, whose guest UPN encodes it (`jane_example.com#EXT#@…`
@@ -820,13 +820,15 @@ done").**
   the invited email.
 - The dialog: one candidate → "Approve <name> (<email>)? They join <team>
   now."; no candidate → "This person has not signed in yet. They join at
-  their first SSO sign-in." and no Approve button; several → a choice among
+  their first SSO sign-in." and no Approve button (superseded 2026-12-01 by
+  *Approve without a sign-in*, unit AP1: the dialog confirms and Approve
+  adds the person now); several → a choice among
   the candidates. Refusals and their order are unchanged.
 
 | Test | Proves |
 |---|---|
 | T-TM2 | The target must be one of the server's candidates for every role (`404` otherwise); the candidates route takes no `q`; `reason` is optional and stored when sent; self-accept `403`, privileged `409` and the refusal order are unchanged; one `denied` record per refusal |
-| T-TM3 | The dialog: one candidate confirms, none explains, several offers the choice; no search box, no reason field; the label "Approve" on the Team page, the Users page and the LiteLLM members panel |
+| T-TM3 | The dialog: one candidate confirms, none explains (the *none* case: superseded 2026-12-01, T-AP10), several offers the choice; no search box, no reason field; the label "Approve" on the Team page, the Users page and the LiteLLM members panel |
 
 **Placing a person by hand (unit INV2; user, 2026-11-18: "with option to
 invite", and "also a button to approve the invitation and add user to team
@@ -860,7 +862,9 @@ T-IV1 wording collapsed INV1's two role paths into one, and the landed,
 reviewed behaviour wins; the accept route is not changed). A person who has never signed in cannot
 be a member yet, because a membership is stored under the identity; their
 invite needs no step from them (user, 2026-11-18, Q5: they join at first
-sign-in). There is no new write route, permission or audit action.
+sign-in) (superseded 2026-12-01 by *Approve without a sign-in*, unit AP1, at
+the user's direction: Approve gives the person a record without a sign-in
+and makes them a member now). There is no new write route, permission or audit action.
 
 For callers who may write members, a person's row carries a state:
 `signed-in`, `invited` or `unknown`. Readers get no state. On the Team page
@@ -982,6 +986,121 @@ team" for a person who was in no list.
 | T-TM1 | The member list shows members and invites; an invite row reads "Invited — not a member yet" with Approve and Cancel invite for a caller who may; stale invites are marked; no separate pending section; the admins list shows admin invites without Approve |
 | T-TM4 | A second invite for the same email is `409 ALREADY_INVITED`; `ALREADY_AFFILIATED` for a member of another team; both name the team only when the caller may see it |
 
+**Approve without a sign-in (unit AP1; user, 2026-12-01: "i should be able
+to approve without waiting to the user to sign-in. It shouls display a
+confrim buttom and add the member to the team. I dont expected every user
+to log on this app but team lead should able to manager freendly the member
+of their team").** This supersedes three earlier statements: the user's Q5
+of 2026-11-18 ("they join at first sign-in"), the "no candidate → no
+Approve button" rule of *Approve, a confirmation*, and "A person who has
+never signed in cannot be a member yet" in *Placing a person by hand*. An
+invite that nobody approves still binds at the first sign-in under the
+Joiner rule; pending items still grant nothing.
+
+- **A person without a sign-in (agent decision D-AP-1, 2026-12-01).** When
+  Approve finds nobody who has a record under the invite key, it writes the
+  person's record: what *Identity at creation* writes for a password user
+  (a `local:` id, the email, a display name, no last sign-in) and a user
+  record with `status: "no-sign-in"`, `sso.expectedUpn` set to the invite
+  key (reserved by an `SsoReservation`, as for a password user), and **no
+  password, no setup link and no credential of any kind**. The member
+  affiliation is stored under that id. Reason: every member feature is keyed
+  by an identity id; the app already stores a person before their first
+  sign-in this way (unit UP2), and *SSO reference and binding* already moves
+  such a person's team, links and claims to their Entra id. A second kind of
+  member with no identity would need every read changed. The record grants
+  nothing: no role, no scope.
+- **The first SSO sign-in is unchanged (D-AP-2).** The person is bound by
+  *SSO reference and binding* (D25): the tenant is the configured one and
+  the lower-cased `preferred_username` equals the reserved `expectedUpn`.
+  The `email` claim and a guest UPN never match. This is the Joiner's own
+  condition, so the person who receives the membership is the one an invite
+  would have bound. The bind deletes the `local:` identity and the user
+  record becomes `sso-bound` (*Identity at creation*, decision (a)). Known
+  limit: where the person's UPN is not the typed email, nothing binds; the
+  person signs in as a separate identity with no team, and an
+  `internal-admin` resolves it (as for a pending LiteLLM link).
+- **Who.** The callers of the accept row, unchanged: a lead in scope,
+  `internal-org-admin`, `internal-admin`; never on one's own key. The user
+  named the team lead and confirmed it (2026-12-01, Q-AP-1: "Lead too").
+  The invite and the confirm stay two steps (user, 2026-12-01, Q-AP-3).
+- **Candidates also include people with a record but no Entra sign-in
+  (D-AP-3).** A candidate is, in addition to the signed-in Entra identities
+  of *Accept a pending invite*, a `local:` identity (a password user or a
+  person without a sign-in; never an `sso-bound` user, the master user or a
+  dev login) whose user record's sign-in email equals the invite key,
+  lower-cased, exactly. With no tenant configured these are the only
+  candidates, so Approve works in password mode. The shared bindable
+  predicate (D-TM2d) judges both kinds; a lead still sees only unaffiliated
+  candidates. Reason: the same callers may already add that identity by id
+  (the add-member route with `oid`); an authorised person typed both the
+  email and the key, and no token claim takes part; without it a person
+  removed from a team could not be approved again. Confirmed by the user
+  (2026-12-01, Q-AP-2: "Yes"). SM8 is unchanged: nothing binds at a
+  password sign-in.
+- **The request and the server's decision (D-AP-4; reason: the client never decides that nobody matches, T-AP-T1).** `POST
+  /api/teams/[id]/members/pending/[key]/accept` takes `{ oid, reason? }`
+  (unchanged) or `{ withoutSignIn: true, displayName?, reason? }`, never
+  both (`400`). `displayName` is optional, with the bounds of the Add user
+  dialog's display name, and defaults to the key. With `withoutSignIn` the server reads again, per request: when an
+  identity matches the key under the bindable predicate and has no team, it
+  answers `409 CONFLICT` ("This person now has a record. Open Approve
+  again.") and writes nothing; when a matching identity has a team, it
+  answers `409 ALREADY_AFFILIATED` with the add-by-email message (the other
+  team named only when the caller may read it). The client never decides
+  that nobody matches.
+- **Refusals (D-AP-5; reason: the accept route's refusal order, as T-INV2 and T-INV3).** In order: the permission `403` before the body is
+  parsed; id, key and body `400`; the caller's own key `403` (the key equals
+  the caller's sign-in email or UPN, lower-cased; T-INV2); a missing invite
+  `404`, a replay `409 CONFLICT`; the server's decision above; a key that is
+  another identity's usage identity or alias, or a reserved expected UPN,
+  `409 CONFLICT`. One `denied` record per refusal that follows the
+  permission check, as for the accept route today. The privileged refusal
+  (T-INV3) applies where a role can be known: to a candidate. A person
+  without a sign-in holds no role by construction.
+- **Write (D-AP-6; reason: one transaction, as T-INV4, so a replay or a race writes one person, T-AP-T4).** One `TransactWriteItems`: delete the pending item
+  (on its `version` and team), put the user record, the UPN reservation and
+  the identity record (each `attribute_not_exists`), check that the email's
+  usage key is unowned, put the UI-sourced affiliation under the new id,
+  the live-team guard (*Delete a created team*, No orphan), and one
+  `affiliation.invite.accept` audit record whose `after` carries the key,
+  the team, `personCreated: true` and the reason when sent. Then the link
+  step of *Identity at creation* runs (from `PENDING#{email}`; no LiteLLM
+  call; a failure never fails the approve). `201` with the affiliation.
+- **What such a person is elsewhere (D-AP-7; reason: the record holds no credential, so it must read as an unknown email to sign-in and never count as an admin, T-AP-T3).** A password sign-in or a
+  setup attempt with that email answers as an unknown email does (the one
+  generic error; no session). The record is never an enabled admin for the
+  last-admin guard. The member list, People and the user page show the
+  person as any other, with "Not signed in yet" (the identity has no
+  `lastSignInAt`); the access review lists them and never as stale or
+  inactive (*Identity at creation*). The LiteLLM sync matches them by the
+  email, as a password user (SM3). Settings → Access → Password users lists
+  the record as **No sign-in** with two actions for an `internal-admin`:
+  **Send setup link** (the existing reset, with recent authentication, only
+  while password sign-in is on; the status becomes `enabled`, setup pending)
+  and **Delete** (the existing delete). Enable and disable are refused for
+  such a record (`409 CONFLICT`): there is no sign-in to switch. Removing
+  the person from the team is the existing remove; the record stays.
+- **Not a password user until a setup link is sent.** *Password users* —
+  *Accounts* ("Only an `internal-admin` creates … a password user") concerns
+  records that can sign in. Approve creates no credential, so it needs no
+  recent authentication.
+
+Threats T-AP-T1 to T-AP-T5 (the *Test* column of each names the test row below) are
+rows of *Threat model*, and one residual risk is in *Residual risks*.
+
+| Test | Proves |
+|---|---|
+| T-AP1 | Approve without a sign-in by a lead in scope, `internal-org-admin` and `internal-admin`: `201`; the pending item is gone; the user record (`no-sign-in`, no credential field), the identity (no `lastSignInAt`), the UPN reservation and the UI-sourced affiliation exist; one `affiliation.invite.accept` record with `personCreated` |
+| T-AP2 | Refusals, the complete table: no permission `403` before parsing for every other role; a lead of another team the missing-team `404`; the caller's own key `403`; `oid` with `withoutSignIn` `400`; an unknown key `404`; a replay `409`; one `denied` record each |
+| T-AP3 | The server decides: with a matching unaffiliated identity (an Entra identity by UPN; a `local:` one by email) `withoutSignIn` answers `409 CONFLICT` and writes nothing; with a matching affiliated identity `409 ALREADY_AFFILIATED`, the team named only when readable |
+| T-AP4 | Collisions: the key is another identity's usage identity or alias, or a reserved expected UPN → `409`, nothing written; two approves at once create one person, the other `409` |
+| T-AP5 | The first SSO sign-in: same tenant and UPN → the membership, links and claims are under the Entra id, the `local:` identity is gone, one `identity.bind.sso`; another tenant, a guest UPN, or an `email` claim equal to the key with another UPN → no bind and no team |
+| T-AP6 | No sign-in: a password sign-in and a setup attempt with that email fail with the generic error, as an unknown email; no session; the record is not counted as an enabled admin |
+| T-AP7 | Candidates: a `local:` identity whose sign-in email equals the key is a candidate with a tenant configured and without one; another email, an `sso-bound` user and the master user are not; a lead gets only unaffiliated ones; accept with that `oid` keeps every refusal (a privileged grant `409`) |
+| T-AP8 | After the approve: the member row and People show "Not signed in yet"; the link from `PENDING#{email}` is made with no LiteLLM call, and a link failure does not fail the approve |
+| T-AP9 | Settings → Password users lists the record as "No sign-in" with Send setup link (admin, recent authentication, only while password sign-in is on) and Delete; enable and disable are not offered and the routes refuse them (`409`); after a setup link the status is `enabled`, setup pending |
+
 **Mover.** Moving a member to another team needs authority over **both**
 teams; it is **one atomic transaction** (`TransactWriteItems` with the
 `version` condition) with one `affiliation.move` audit record; it **removes
@@ -1003,7 +1122,7 @@ the user 2026-11-15; Design System — *Settings Page*).
 | Action | `internal-admin` | `internal-org-admin` | `internal-team-admin` (department scope) | `internal-team-admin` (team scope) | Others |
 |---|---|---|---|---|---|
 | Add an unaffiliated user (or pending email/UPN) as member | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
-| Accept a pending invite (bind to a signed-in identity; unit INV1, user, 2026-11-18) — never one's own invite | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
+| Accept a pending invite (bind to a signed-in identity; unit INV1, user, 2026-11-18; including without a sign-in, unit AP1, user, 2026-12-01) — never one's own invite | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
 | Grant or remove a team-scope `internal-team-admin` | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope; never their own scope (grant or remove) | ✗ |
 | Grant or remove a department-scope `internal-team-admin` | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Remove a member | ✓ | ✓ any team | ✓ teams in scope | ✓ teams in scope | ✗ |
@@ -1281,7 +1400,10 @@ below tighten the match; they open nothing (agent decisions SM1–SM9,
   sync run places the person when exactly one team fits. **Invite** stays
   available with the hint "Joins at first SSO sign-in". Binding an invite on
   a password user's email would change the Joiner rule; the user decided
-  against it (2026-11-18: "No, keep as today").
+  against it (2026-11-18: "No, keep as today"). From 2026-12-01 (unit AP1)
+  **Approve** works in password mode: by a password user's sign-in email, or
+  without a sign-in (*Approve without a sign-in*). Nothing binds at a
+  password sign-in.
 - **SM9 — Controls per mode in the other units.** The Add user steps already
   follow the mode (`addUserStepsFor`: the password step only without SSO,
   `internal-admin` only; unit US1 keeps them). The user page shows how the
@@ -2156,7 +2278,7 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/teams/[id]/visibility`, `/api/departments/[id]/visibility` | GET, PUT | Read in scope; write per matrix |
 | `/api/teams/[id]/members` | GET, POST | Per matrix; POST: `409 ALREADY_INVITED` (unit TM2, 2026-11-27) |
 | `/api/teams/[id]/members/[oid]` | DELETE | Per matrix |
-| `/api/teams/[id]/members/pending/[key]/accept` | POST `{ oid, reason }` (strict; `reason` optional (unit TM2, 2026-11-27)) | Per matrix (accept a pending invite); `403` before parsing without the permission; rules in *Accept a pending invite* (unit INV1) |
+| `/api/teams/[id]/members/pending/[key]/accept` | POST `{ oid, reason? }` or `{ withoutSignIn: true, displayName?, reason? }` (strict; `reason` optional (unit TM2, 2026-11-27); from 2026-12-01, unit AP1, one of the two shapes) | Per matrix (accept a pending invite); `403` before parsing without the permission; rules in *Accept a pending invite* (unit INV1) |
 | `/api/teams/[id]/members/pending/[key]/candidates` | GET (`?q=` for `internal-admin` and `internal-org-admin` only; superseded 2026-11-27, unit TM2: no `q`) | Per matrix (accept a pending invite); the candidate identities of *Accept a pending invite*, at most 10, `oid`, display name, UPN and email only (unit INV1); each row also carries `exact` and `signal` (`upn`, `guest-upn`, `email`, `litellm-link`, or `null` for a `?q=` search row (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: no `?q=` search row)) (unit INV2, *Placing a person by hand*) |
 | `/api/teams/[id]/admins`, `/api/departments/[id]/admins` | GET, POST | Per matrix |
 | `/api/teams/[id]/admins/[oid]`, `/api/departments/[id]/admins/[oid]` | DELETE | Per matrix |
@@ -2382,7 +2504,7 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | BR7 | Injection: the request reason as stored text (markup in the bell, the Team page, the dialog or an audit view) | Zod: plain text, 1–280 characters, control characters rejected; rendered as React text only, never as HTML, a URL or a `mailto:`; not copied into notifications or audit records | M4 slice A (a reason with `<script>` and `<img onerror>` renders literally; 281 characters → `400`) |
 | BR8 | Disclosure: a notification shows a request after its recipient lost access | A notification stores ids only; the list joins the request and shows details and buttons only while the caller may still read and decide it | M4 slice A (recipient loses scope → the item shows no name, reason or buttons) |
 | BR9 | Integrity: a LiteLLM failure is reported as approved | `approving → open` on failure, the reset audited `failed`, no notification, no ledger item | M4 slice A (fake LiteLLM `500`: request open, no notification, no ledger) |
-| T-INV1 | Spoofing: binding the wrong person to an invite (unit INV1) | Server-computed candidates only (UPN, guest UPN, stored email of signed-in, unaffiliated identities in the configured tenant); the key-against-UPN/email mismatch shown before confirming; required reason (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: a confirmation with an optional reason); audited | INV1: an `oid` outside the candidate set (for a lead) `404` with one `denied` record, or outside the tenant `404`; no tenant configured → no candidates; no free-text target in the body schema; the audit carries the key, the `oid` and the reason |
+| T-INV1 | Spoofing: binding the wrong person to an invite (unit INV1) | Server-computed candidates only (UPN, guest UPN, stored email of signed-in, unaffiliated identities in the configured tenant); the key-against-UPN/email mismatch shown before confirming; required reason (superseded 2026-11-27 by *Approve, a confirmation*, unit TM2: a confirmation with an optional reason); audited | INV1 (from 2026-12-01, unit AP1: or a `local:` identity by its sign-in email; and, with nobody matching, a person without a sign-in, T-AP1–T-AP5): an `oid` outside the candidate set (for a lead) `404` with one `denied` record, or outside the tenant `404`; no tenant configured → no candidates; no free-text target in the body schema; the audit carries the key, the `oid` and the reason |
 | T-INV2 | Elevation: the invitee accepts their own invite | target `oid` = session `oid` `403` | INV1: self-accept `403`, no write |
 | T-INV3 | Elevation: an invite binds a privileged identity | a target with a global role (claims ∪ grants) `409 PRIVILEGED_TARGET` | INV1: an `internal-admin`-granted target `409`, no write |
 | T-INV4 | Tampering: a stale or replayed accept binds twice | conditional delete on the pending `version`; affiliation written only if none | INV1: a second accept `409 CONFLICT`; two concurrent accepts bind once, the other `409`; one affiliation, one audit |
@@ -2402,8 +2524,15 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | T-R4-3 | Spoofing: the step-up return path is steered by the request | The fixed table only | UP2: T-UP12 |
 | T-R4-4 | Disclosure: the audit search returns snapshot fields or reads without bound | Named fields only; 2,000 records and 31 days per request; the view audited | AD1: T-AD1, T-AD2 |
 | T-R4-5 | Tampering / denial: a team is deleted with people in it, or by a Lead | The two roles; empty teams only; the no-orphan rule | TD1: T-TD1–T-TD3 |
+| T-AP-T1 | Spoofing: a caller forces a second person for a key that names an existing one | The server recomputes the match on every `withoutSignIn` request; `409`, nothing written | T-AP3 |
+| T-AP-T2 | Elevation: another Entra person inherits the membership | D25: tenant and UPN equality on a reserved `expectedUpn`; never the `email` claim or a guest UPN; one reservation per UPN | T-AP5 |
+| T-AP-T3 | Elevation: the record is used to sign in | No credential is written; the status is not `enabled`; a setup link needs an `internal-admin` and recent authentication | T-AP6, T-AP9 |
+| T-AP-T4 | Tampering: a replay or two approves at once create two people | Conditional delete on the pending `version`; `attribute_not_exists` on the record, the reservation and the identity | T-AP4 |
+| T-AP-T5 | Elevation or disclosure: a lead approves a person who is not theirs, and nobody has signed in to say otherwise; the person's LiteLLM spend then shows under the team and falls under its resets | **Accepted by the user (2026-12-01, direction and Q-AP-1).** One team per person; the first invite wins (`409 ALREADY_INVITED`, `409 ALREADY_AFFILIATED`); one audit record naming the approver and the key; Move and Remove by the administrators; the access review lists people without a sign-in | T-AP1 (audit), *Residual risks* |
 
 ## Residual risks
+
+- **A member approved without a sign-in (unit AP1, 2026-12-01).** A member approved without a sign-in is identified only by the email a lead or an administrator typed (T-AP-T5).
 
 - **Orphan after long index lag (unit TD1, 2026-12-01; coordinator ruling
   B2).** The team-delete emptiness check reads global secondary indexes. A
