@@ -522,6 +522,69 @@ describe("AcceptInviteDialog approve without a sign-in (T-AP10)", () => {
     expect(onAccepted).not.toHaveBeenCalled();
   });
 
+  // Access Control - Approve a person the app already holds (unit AP2),
+  // D-AP2-3, T-APH-7: each refusal sentence of the table is shown as the
+  // server sent it, inline, with the dialog kept; never the catch-all.
+  it.each([
+    "This invite changed. Close and open Approve again.",
+    "This person now has a record. Open Approve again.",
+    "This address is reserved as another user's single sign-on name. Ask an administrator.",
+    "This address is already linked to another person's usage. Ask an administrator.",
+    "This person signs in with single sign-on under another address. Add them with that address.",
+    "This person is already a member of this team.",
+  ])(
+    "a 409 CONFLICT with %j shows that sentence, not the catch-all (T-APH-7)",
+    async (sentence) => {
+      const user = userEvent.setup();
+      const { onAccepted } = setup({
+        [CANDIDATES]: list(),
+        [ACCEPT]: () => fail(409, "CONFLICT", sentence),
+      });
+      const dialog = await settled();
+      await user.click(approveButton(dialog));
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(sentence);
+      expect(alert).not.toHaveTextContent(/clashes with an existing entry/i);
+      expect(onAccepted).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeVisible();
+    },
+  );
+
+  // D-AP2-1, T-APH-7: a person the app holds with no sign-in yet is a
+  // candidate; the server marks it `signedIn: false` and the dialog says
+  // "Never signed in" (agent decision of the test engineer: the wire field is
+  // `signedIn`, as on the member row), and Approve sends { oid }.
+  it("a restored candidate (no sign-in yet) shows 'Never signed in' and Approve sends { oid } (T-APH-7)", async () => {
+    const user = userEvent.setup();
+    const restored = {
+      oid: "local:11111111-1111-4111-8111-111111111111",
+      displayName: "Jane Doe",
+      upn: null,
+      email: KEY,
+      exact: false,
+      signal: "email",
+      signedIn: false,
+    };
+    const { api, onAccepted } = setup({
+      [CANDIDATES]: list(restored),
+      [ACCEPT]: () => ok({ oid: restored.oid, teamId: "team-pay" }),
+    });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/They join Payments now/);
+    expect(dialog).toHaveTextContent("Jane Doe");
+    expect(dialog).toHaveTextContent("Never signed in");
+    await user.click(approveButton(dialog));
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledWith(restored.oid));
+    expect(api.writes()[0]?.body).toEqual({ oid: restored.oid });
+  });
+
+  it("a candidate that has signed in does not say 'Never signed in' (T-APH-7)", async () => {
+    setup({ [CANDIDATES]: list(guest) });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/They join Payments now/);
+    expect(dialog).not.toHaveTextContent("Never signed in");
+  });
+
   // T-AP-T1: the client never decides that nobody matches.
   it("while the candidates are loading there is no Approve and no Name field", async () => {
     setup({ [CANDIDATES]: () => new Promise<Response>(() => undefined) });

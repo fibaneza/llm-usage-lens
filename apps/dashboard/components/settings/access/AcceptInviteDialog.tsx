@@ -71,6 +71,9 @@ function CandidateOption({
       />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="font-medium">{nameOf(candidate)}</span>
+        {candidate.signedIn === false ? (
+          <span className="text-muted-foreground">Never signed in</span>
+        ) : null}
         <span className="text-muted-foreground break-all">
           UPN: {candidate.upn ?? "—"}
           {differs(candidate.upn, inviteKey) ? (
@@ -164,6 +167,11 @@ export function AcceptInviteDialog({
               ? ` (${chosen.email ?? chosen.upn})`
               : ""}
             ? They join {teamName} now.
+            {chosen.signedIn === false ? (
+              <span className="text-muted-foreground block">
+                Never signed in
+              </span>
+            ) : null}
           </p>
         ) : candidates.length > 1 ? (
           <div

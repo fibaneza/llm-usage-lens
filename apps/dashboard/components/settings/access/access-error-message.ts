@@ -30,16 +30,23 @@ export function isReauthRequired(error: unknown): boolean {
 // Delete a created team, settle window: the server's sentence says to try again.
 const SETTLE_CONFLICT = "The team changed a moment ago. Try again.";
 
-// Approve without a sign-in (D-AP-4): somebody now matches; the server's sentence is shown.
-const APPROVE_AGAIN_CONFLICT =
-  "This person now has a record. Open Approve again.";
+// Approve a person the app already holds (unit AP2, D-AP2-3): each refusal of
+// the approve has its own sentence from the server, shown as sent.
+const APPROVE_CONFLICTS = new Set([
+  "This invite changed. Close and open Approve again.",
+  "This person now has a record. Open Approve again.",
+  "This address is reserved as another user's single sign-on name. Ask an administrator.",
+  "This address is already linked to another person's usage. Ask an administrator.",
+  "This person signs in with single sign-on under another address. Add them with that address.",
+  "This person is already a member of this team.",
+]);
 
 export function accessErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     if (
       error.code === "CONFLICT" &&
       (error.message === SETTLE_CONFLICT ||
-        error.message === APPROVE_AGAIN_CONFLICT)
+        APPROVE_CONFLICTS.has(error.message))
     ) {
       return error.message;
     }

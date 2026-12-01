@@ -113,6 +113,9 @@ export const InviteCandidateIdentitySchema = z.strictObject({
   displayName: z.string().nullable(),
   upn: z.string().nullable(),
   email: z.string().nullable(),
+  // Unit AP2 (D-AP2-4): false on a person the app holds that never signed in;
+  // omitted on every other candidate.
+  signedIn: z.boolean().optional(),
 });
 export type InviteCandidateIdentity = z.infer<
   typeof InviteCandidateIdentitySchema
@@ -406,6 +409,17 @@ const AuditRecordBaseSchema = z.object({
     ])
     .optional(),
   route: z.object({ method: z.string(), pattern: z.string() }).optional(),
+  // Unit AP2 (D-AP2-4): why a refused approve was refused; no address in it.
+  reason: z
+    .enum([
+      "invite-changed",
+      "now-matches",
+      "upn-reserved",
+      "usage-key-claimed",
+      "sso-bound-other-address",
+      "replay",
+    ])
+    .optional(),
   timestamp: Iso8601Schema,
   requestId: IdSchema,
 });
@@ -455,6 +469,7 @@ export function auditCategory(
 // T17: only these keys may reach a stored before/after snapshot.
 const SNAPSHOT_KEYS: ReadonlySet<string> = new Set([
   "personCreated",
+  "identityRestored",
   "displayName",
   "oid",
   "teamId",

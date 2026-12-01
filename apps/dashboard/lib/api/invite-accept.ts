@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PendingItem } from "@llm-usage-lens/shared";
+import type { AuditRecord, PendingItem } from "@llm-usage-lens/shared";
 
 import type { loadManager } from "@/lib/api/matrix-route";
 import { findTeamEntry } from "@/lib/api/team-directory";
@@ -51,3 +51,20 @@ export async function alreadyAffiliatedMessage(
     ? `This person is already a member of ${name}`
     : `This person already belongs to ${name}. Use Move to change their team.`;
 }
+
+// Approve a person the app already holds (unit AP2, D-AP2-3): the sentence of
+// each refusal, by its reason. None names another person or address.
+export const APPROVE_SENTENCES: Record<
+  NonNullable<AuditRecord["reason"]>,
+  string
+> = {
+  "invite-changed": "This invite changed. Close and open Approve again.",
+  "now-matches": "This person now has a record. Open Approve again.",
+  "upn-reserved":
+    "This address is reserved as another user's single sign-on name. Ask an administrator.",
+  "usage-key-claimed":
+    "This address is already linked to another person's usage. Ask an administrator.",
+  "sso-bound-other-address":
+    "This person signs in with single sign-on under another address. Add them with that address.",
+  replay: "This person is already a member of this team.",
+};

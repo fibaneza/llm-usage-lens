@@ -3,7 +3,11 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import type { ApiErrorCode, AuditAction } from "@llm-usage-lens/shared";
+import type {
+  ApiErrorCode,
+  AuditAction,
+  AuditRecord,
+} from "@llm-usage-lens/shared";
 import { ZodError } from "zod";
 import type { Session } from "next-auth";
 import type { ZodType, z } from "zod";
@@ -206,6 +210,7 @@ export async function recordDeniedWrite(
     | "CONFLICT"
     | "ALREADY_AFFILIATED"
     | "BAD_REQUEST" = "FORBIDDEN",
+  reason?: AuditRecord["reason"],
 ): Promise<void> {
   try {
     const record =
@@ -217,6 +222,7 @@ export async function recordDeniedWrite(
       requestId: randomUUID(),
       code,
       route: { method: request.method, pattern: record.pattern },
+      ...(reason ? { reason } : {}),
     });
   } catch (error) {
     trace

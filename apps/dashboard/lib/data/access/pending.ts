@@ -7,6 +7,7 @@ import {
   PendingItemSchema,
 } from "@llm-usage-lens/shared";
 import type {
+  AuditRecord,
   IdentityRecord,
   InviteCandidateIdentity,
   MemberAffiliation,
@@ -26,11 +27,14 @@ import {
   adminScopeSk,
   adminsGsi1pk,
   identPk,
+  OWNER_SK,
   localUserPk,
   membersGsi1pk,
   pendingPk,
+  ssoExpectPk,
+  usageKeyPk,
 } from "./keys";
-import { noSignInPersonItems } from "./password-user-items";
+import { identityPut, noSignInPersonItems } from "./password-user-items";
 import type { AccessResult, AuditContext } from "./result";
 import { configuredTenant } from "./sso-binding";
 import { commitAudited, getItem } from "./store";
@@ -214,13 +218,34 @@ export async function acceptPendingInvite(
 ): Promise<AccessResult<MemberAffiliation>> {
   const key = input.emailOrUpn.toLowerCase();
   const person = "withoutSignIn" in input;
-  const target =
-    "withoutSignIn" in input
-      ? noSignInPersonItems(
-          { email: key, displayName: input.displayName ?? key },
-          ctx.now,
-        )
-      : { oid: input.oid, items: [] as TransactItem[] };
+  let restored = false;
+  let target: { oid: string; items: TransactItem[] };
+  if ("withoutSignIn" in input) {
+    target = noSignInPersonItems(
+      { email: key, displayName: input.displayName ?? key },
+      ctx.now,
+    );
+  } else {
+    target = { oid: input.oid, items: [] };
+    // Unit AP2 (D-AP2-1, D-AP2-2): the chosen oid is the user record's own and
+    // its identity record is missing: the same transaction writes it, under
+    // the condition that it does not exist. Nothing else of the person changes.
+    const held = await findHeldPerson(key);
+    if (held && held.oid === input.oid) {
+      restored = true;
+      target = {
+        oid: input.oid,
+        items: [
+          identityPut(
+            held.oid,
+            key,
+            held.displayName ?? key,
+            ctx.now.toISOString(),
+          ),
+        ],
+      };
+    }
+  }
   const oid = target.oid;
   if (!person) {
     const existing = await getItem(identPk(oid), AFFILIATION_SK);
@@ -262,7 +287,7 @@ export async function acceptPendingInvite(
     ],
     input.teamId,
     ctx.now,
-    person ? {} : { 1: "ALREADY_AFFILIATED" },
+    person ? {} : { [1 + target.items.length]: "ALREADY_AFFILIATED" },
   );
   const result = await commitAudited({
     items: guarded.items,
@@ -275,6 +300,7 @@ export async function acceptPendingInvite(
         ...affiliationSnapshot(value),
         emailOrUpn: key,
         ...(person ? { personCreated: true } : {}),
+        ...(restored ? { identityRestored: true } : {}),
         ...(input.reason ? { reason: input.reason } : {}),
       },
     },
@@ -283,6 +309,41 @@ export async function acceptPendingInvite(
   });
   if (!result.ok) return result;
   return { ok: true, value };
+}
+
+// Unit AP2 (D-AP2-3, D-AP2-4): the case of a refused accept, found by reading
+// the records again after the transaction was refused - never from the failed
+// index alone. Names nobody: the reason is a fixed word.
+export type ApproveRefusal = NonNullable<AuditRecord["reason"]>;
+
+export async function classifyApproveRefusal(input: {
+  key: string;
+  teamId: string;
+  version: number;
+  oid: string | null;
+}): Promise<ApproveRefusal> {
+  const key = input.key.toLowerCase();
+  const invite = (await listPendingFor([key])).find(
+    (item) => item.kind === "affiliation" && item.teamId === input.teamId,
+  );
+  const inTeam =
+    input.oid !== null
+      ? (await getItem(identPk(input.oid), AFFILIATION_SK))?.teamId ===
+        input.teamId
+      : (await findKeyMatches(key)).some((m) => m.teamId === input.teamId);
+  if (!invite) return inTeam ? "replay" : "invite-changed";
+  if (invite.version !== input.version) return "invite-changed";
+  if (input.oid !== null) return inTeam ? "replay" : "invite-changed";
+  const user = await findLocalUserRef(key);
+  if (user) {
+    return user.status === "sso-bound"
+      ? "sso-bound-other-address"
+      : "now-matches";
+  }
+  if ((await findKeyMatches(key)).length > 0) return "now-matches";
+  if (await getItem(ssoExpectPk("UPN", key), OWNER_SK)) return "upn-reserved";
+  if (await getItem(usageKeyPk(key), OWNER_SK)) return "usage-key-claimed";
+  return "invite-changed";
 }
 
 const MAX_CANDIDATES = 10;
@@ -303,7 +364,11 @@ export function guestUpnPrefix(key: string): string | null {
 }
 
 // The user record under the key that a `local:` identity is judged by.
-export type LocalUserRef = { oid: string; status: string };
+export type LocalUserRef = {
+  oid: string;
+  status: string;
+  displayName: string | null;
+};
 
 const isLocalIdentity = (identity: IdentityRecord): boolean =>
   identity.tid === "local" && identity.oid.startsWith("local:");
@@ -315,7 +380,26 @@ export async function findLocalUserRef(
 ): Promise<LocalUserRef | null> {
   const item = await getItem(localUserPk(key), META_SK);
   if (!item || typeof item.oid !== "string") return null;
-  return { oid: item.oid, status: String(item.status) };
+  return {
+    oid: item.oid,
+    status: String(item.status),
+    displayName:
+      typeof item.displayName === "string" && item.displayName !== ""
+        ? item.displayName
+        : null,
+  };
+}
+
+// Unit AP2 (D-AP2-1): the one predicate for "the app already holds this
+// person": a user record keyed by the key, not `sso-bound`, whose identity
+// record is missing. The identity scan lists the others (D-AP-3).
+export async function findHeldPerson(
+  key: string,
+): Promise<{ oid: string; displayName: string | null } | null> {
+  const user = await findLocalUserRef(key);
+  if (!user || user.status === "sso-bound") return null;
+  if (await getItem(identPk(user.oid), META_SK)) return null;
+  return { oid: user.oid, displayName: user.displayName };
 }
 
 // Access Control - "Accept a pending invite", D-TM2d, and "Approve without a
@@ -391,6 +475,20 @@ async function collectCandidates(
     found.push(toCandidate(identity));
     return found.length === MAX_CANDIDATES;
   });
+  const held = await findHeldPerson(key);
+  if (
+    held &&
+    found.length < MAX_CANDIDATES &&
+    !(await hasMemberTeam(held.oid))
+  ) {
+    found.push({
+      oid: held.oid,
+      displayName: held.displayName,
+      upn: null,
+      email: key,
+      signedIn: false,
+    });
+  }
   return found;
 }
 
@@ -412,6 +510,17 @@ export async function findKeyMatches(
     });
     return false;
   });
+  const held = await findHeldPerson(emailOrUpn.toLowerCase());
+  if (held) {
+    const affiliation = await getItem(identPk(held.oid), AFFILIATION_SK);
+    matches.push({
+      oid: held.oid,
+      teamId:
+        affiliation && typeof affiliation.teamId === "string"
+          ? affiliation.teamId
+          : null,
+    });
+  }
   return matches;
 }
 

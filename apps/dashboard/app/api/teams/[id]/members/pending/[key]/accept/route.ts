@@ -7,6 +7,7 @@ import {
 import { accessErrorResponse, auditContext } from "@/lib/api/access-route";
 import { IdParamSchema } from "@/lib/api/id-param";
 import {
+  APPROVE_SENTENCES,
   alreadyAffiliatedMessage,
   findMemberInvite,
 } from "@/lib/api/invite-accept";
@@ -24,8 +25,11 @@ import { resolveGlobalRoles } from "@/lib/auth/roles";
 import { decideWrite, isMatrixWriter } from "@/lib/auth/write-policy";
 import { getAffiliation } from "@/lib/data/access/affiliations";
 import { loadGrantedRoles } from "@/lib/data/access/authorization";
+import type { ApproveRefusal } from "@/lib/data/access/pending";
 import {
   acceptPendingInvite,
+  classifyApproveRefusal,
+  findHeldPerson,
   findKeyMatches,
   findLocalUserRef,
   findInviteTarget,
@@ -62,7 +66,15 @@ const DENIED = {
   pattern: "/api/teams/[id]/members/pending/[key]/accept",
 } as const;
 
-const NOW_HAS_RECORD = "This person now has a record. Open Approve again.";
+// D-AP2-3, D-AP2-4: one denied record with the reason, and the sentence of it.
+async function refusedApprove(
+  request: Request,
+  actor: string,
+  reason: ApproveRefusal,
+): Promise<Response> {
+  await recordDeniedWrite(request, actor, DENIED, "CONFLICT", reason);
+  return jsonError(409, "CONFLICT", APPROVE_SENTENCES[reason]);
+}
 
 // A body that names both kinds (`oid` and `withoutSignIn`) is a crafted
 // request, not a form slip: it leaves one denied record (T-AP2; D-AP-4).
@@ -129,15 +141,13 @@ const handler = matrixWrite(
         bodyOid !== null
           ? (await getAffiliation(bodyOid))?.teamId === teamId
           : (await findKeyMatches(key)).some((m) => m.teamId === teamId);
-      if (bodyOid === null) {
-        await recordDeniedWrite(
-          request,
-          session.user.oid,
-          DENIED,
-          replayed ? "CONFLICT" : "NOT_FOUND",
-        );
+      if (replayed) {
+        return refusedApprove(request, session.user.oid, "replay");
       }
-      return replayed ? accessErrorResponse("CONFLICT") : notFoundResponse();
+      if (bodyOid === null) {
+        await recordDeniedWrite(request, session.user.oid, DENIED, "NOT_FOUND");
+      }
+      return notFoundResponse();
     }
 
     if ("withoutSignIn" in body) {
@@ -147,8 +157,7 @@ const handler = matrixWrite(
       const unaffiliated = matches.find((m) => m.teamId === null);
       const affiliated = matches.find((m) => m.teamId !== null);
       if (unaffiliated) {
-        await recordDeniedWrite(request, session.user.oid, DENIED, "CONFLICT");
-        return jsonError(409, "CONFLICT", NOW_HAS_RECORD);
+        return refusedApprove(request, session.user.oid, "now-matches");
       }
       if (affiliated?.teamId) {
         await recordDeniedWrite(
@@ -176,15 +185,19 @@ const handler = matrixWrite(
         ctx,
       );
       if (!created.ok) {
-        if (created.code === "CONFLICT") {
-          await recordDeniedWrite(
-            request,
-            session.user.oid,
-            DENIED,
-            "CONFLICT",
-          );
+        if (created.code !== "CONFLICT") {
+          return accessErrorResponse(created.code);
         }
-        return accessErrorResponse(created.code);
+        return refusedApprove(
+          request,
+          session.user.oid,
+          await classifyApproveRefusal({
+            key,
+            teamId,
+            version: invite.version,
+            oid: null,
+          }),
+        );
       }
       // The link step of "Identity at creation" (T-AP8): from PENDING#{email},
       // no LiteLLM call; a failure never fails the approve.
@@ -212,16 +225,20 @@ const handler = matrixWrite(
     // non-person or non-matching oid is indistinguishable (R2-B1).
     const tenant = configuredTenant() ?? null;
     const identity = await findInviteTarget(body.oid);
-    if (
-      !identity ||
-      !isBindableIdentity(identity, key, tenant, await findLocalUserRef(key))
-    ) {
+    // Unit AP2 (D-AP2-1, T-APH-T3): with no identity record the oid must be
+    // the one of the held person the server finds under the key.
+    const named = identity
+      ? isBindableIdentity(identity, key, tenant, await findLocalUserRef(key))
+      : (await findHeldPerson(key))?.oid === body.oid;
+    if (!named) {
       await recordDeniedWrite(request, session.user.oid, DENIED, "NOT_FOUND");
       return notFoundResponse();
     }
 
     const held = new Set<string>([
-      ...(resolveGlobalRoles(identity.lastSeenRoles, appEnv()) ?? []),
+      ...(identity
+        ? (resolveGlobalRoles(identity.lastSeenRoles, appEnv()) ?? [])
+        : []),
       ...(await loadGrantedRoles(body.oid)),
     ]);
     if (PRIVILEGED.some((role) => held.has(role))) {
@@ -256,7 +273,19 @@ const handler = matrixWrite(
       },
       auditContext(session),
     );
-    if (!result.ok) return accessErrorResponse(result.code);
+    if (!result.ok) {
+      if (result.code !== "CONFLICT") return accessErrorResponse(result.code);
+      return refusedApprove(
+        request,
+        session.user.oid,
+        await classifyApproveRefusal({
+          key,
+          teamId,
+          version: invite.version,
+          oid: body.oid,
+        }),
+      );
+    }
     return jsonData(MemberAffiliationSchema.parse(result.value), {
       status: 201,
     });

@@ -1063,7 +1063,10 @@ Joiner rule; pending items still grant nothing.
   `withoutSignIn` flow each of them leaves one (agent decision 2026-12-01,
   AP1 review round 1, W2; reason: the new branch follows D-AP-5's "one
   `denied` record per refusal", while changing the `oid` flow is outside
-  this unit).
+  this unit). *(Superseded 2026-12-02 by *Approve a person the app already
+  holds*, unit AP2, D-AP2-4: a refused approve on either flow — the invite
+  changed or removed, or a replay — leaves one `denied` record with its
+  `reason`.)*
 - **Write (D-AP-6; reason: one transaction, as T-INV4, so a replay or a race writes one person, T-AP-T4).** One `TransactWriteItems`: delete the pending item
   (on its `version` and team), put the user record, the UPN reservation and
   the identity record (each `attribute_not_exists`), check that the email's
@@ -1171,7 +1174,16 @@ unit's first step reproduces it.]
 - **D-AP2-4 — The denied record says why.** The `denied` record of a
   refused approve carries `reason`: `invite-changed`, `now-matches`,
   `upn-reserved`, `usage-key-claimed`, `sso-bound-other-address`,
-  `replay`. It holds no address other than the invite key.
+  `replay`. It holds no address other than the invite key. This holds
+  on both body kinds: a refused `{ oid }` approve (the invite changed or
+  removed, a replay) now leaves one `denied` record too (agent decision
+  2026-12-02, unit AP2 red; reason: D-AP2-4 names "a refused approve",
+  and the replay row of D-AP2-3 applies to either kind).
+  The candidate row of a held person (D-AP2-1) carries `signedIn: false`
+  in the candidates read, from which the dialog shows "Never signed in";
+  the field is omitted on the other candidates (agent decision 2026-12-02,
+  unit AP2 red; reason: the dialog needs a signal, and an absent field
+  keeps the existing candidate rows exact).
 - **D-AP2-5 — Unchanged.** Who may approve, the caller's own key, the
   privileged-target rule, the lead's rule for an affiliated target, the
   bind at the first SSO sign-in, and that Approve never writes a

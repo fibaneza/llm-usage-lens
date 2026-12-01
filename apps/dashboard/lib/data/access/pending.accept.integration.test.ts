@@ -21,9 +21,11 @@ import {
 } from "@/test/support/invite-accept-support";
 import {
   localIdentitiesWithEmail,
+  readIdentityMeta,
   readUpnReservation,
   readUserRecord,
   seedNoSignInPerson,
+  seedRecordWithoutIdentity,
 } from "@/test/support/no-sign-in-support";
 import {
   TEST_TABLE_NAME,
@@ -686,5 +688,210 @@ describe("listInviteCandidates - local: candidates (T-AP7; D-AP-3, D-TM2d)", () 
     expect(await findMemberTeamOfKey(LK)).toBe("t9");
     tenant.issuer = undefined;
     expect(await findMemberTeamOfKey(LK)).toBe("t9");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unit AP2 - Access Control, "Approve a person the app already holds": D-AP2-1
+// (a user record keyed by the invite key, not sso-bound, is a candidate with or
+// without its identity record), D-AP2-2 (the accept transaction writes the
+// missing identity record under the record's own `local:` id, on the condition
+// that it does not exist, with the membership and one accept record carrying
+// `identityRestored: true`; no credential, status, setup link or reservation
+// changes), T-APH-1 to T-APH-3. The route's refusal sentences are in the
+// accept route's file.
+// ---------------------------------------------------------------------------
+const HK = "held.person@example.com";
+const HELD_NAME = "Held Person";
+const acceptHeld = (
+  oid: string,
+  over: { version?: number; teamId?: string } = {},
+  requestId = "req-held",
+) =>
+  acceptPendingInvite(
+    {
+      emailOrUpn: HK,
+      teamId: over.teamId ?? "t1",
+      version: over.version ?? 1,
+      oid,
+      reason: REASON,
+    },
+    ctxAt(undefined, requestId),
+  );
+const heldState = async (oid: string) => ({
+  user: await readUserRecord(HK),
+  reservation: await readUpnReservation(HK),
+  identity: await readIdentityMeta(oid),
+});
+
+describe("listInviteCandidates - held persons (T-APH-1; D-AP2-1)", () => {
+  it("a user record with no identity record is a candidate: its own local: id, the record's display name and email, no UPN, signedIn false", async () => {
+    const oid = await seedRecordWithoutIdentity(HK, { displayName: HELD_NAME });
+    const rows = await listInviteCandidates(HK);
+    expect(rows).toEqual([
+      {
+        oid,
+        displayName: HELD_NAME,
+        upn: null,
+        email: HK,
+        signedIn: false,
+      },
+    ]);
+    tenant.issuer = undefined;
+    expect((await listInviteCandidates(HK)).map((r) => r.oid)).toEqual([oid]);
+  });
+
+  it.each([
+    [
+      "an sso-bound user record",
+      () => seedRecordWithoutIdentity(HK, { status: "sso-bound" }),
+    ],
+    [
+      "a user record under another address",
+      () => seedRecordWithoutIdentity("someone.else@example.com"),
+    ],
+  ] as const)(
+    "%s with no identity record is not a candidate",
+    async (_name, seed) => {
+      await seed();
+      expect(await listInviteCandidates(HK)).toEqual([]);
+    },
+  );
+
+  it("a held person who already has a member team is not listed", async () => {
+    const oid = await seedRecordWithoutIdentity(HK);
+    ok(await addMember({ oid, teamId: "t9" }, ctxAt()));
+    expect(await listInviteCandidates(HK)).toEqual([]);
+  });
+
+  it("a person who has both a user record and an identity record is listed once", async () => {
+    const oid = await seedNoSignInPerson(HK, { displayName: HELD_NAME });
+    expect((await listInviteCandidates(HK)).map((r) => r.oid)).toEqual([oid]);
+  });
+});
+
+describe("acceptPendingInvite - restoring the identity record (T-APH-2, T-APH-3; D-AP2-2, T-APH-T2)", () => {
+  it("writes the identity record as Identity at creation does, the membership, deletes the invite and writes one accept record with identityRestored; the user record and the reservation are untouched", async () => {
+    await seedInvite(HK, "t1");
+    const oid = await seedRecordWithoutIdentity(HK, { displayName: HELD_NAME });
+    const before = await heldState(oid);
+    const value = ok(await acceptHeld(oid));
+    expect(value).toMatchObject({
+      oid,
+      teamId: "t1",
+      source: "ui",
+      version: 1,
+    });
+    expect(await getAffiliation(oid)).toEqual(value);
+    expect(await listPendingFor([HK])).toEqual([]);
+    const after = await heldState(oid);
+    expect(after.user).toEqual(before.user);
+    expect(after.reservation).toEqual(before.reservation);
+    expect(after.identity).toMatchObject({
+      gsi1pk: "IDENTS",
+      oid,
+      tid: "local",
+      email: HK,
+      displayName: HELD_NAME,
+      authMethod: "password",
+      lastSeenRoles: [],
+      version: 1,
+    });
+    expect(after.identity).not.toHaveProperty("lastSignInAt");
+    expect(await localIdentitiesWithEmail(HK)).toHaveLength(1);
+    const records = (await auditRecords()).filter(
+      (r) => r.requestId === "req-held",
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      action: "affiliation.invite.accept",
+      result: "success",
+      teamId: "t1",
+      target: { type: "identity", id: oid },
+      after: { emailOrUpn: HK, identityRestored: true, reason: REASON },
+    });
+    expect(records[0]?.after).not.toHaveProperty("personCreated");
+  });
+
+  it("a person whose identity record exists is accepted as before: nothing is restored and the record does not say so", async () => {
+    await seedInvite(HK, "t1");
+    const oid = await seedNoSignInPerson(HK, { displayName: HELD_NAME });
+    const identity = await readIdentityMeta(oid);
+    ok(await acceptHeld(oid));
+    expect(await readIdentityMeta(oid)).toEqual(identity);
+    const records = (await auditRecords()).filter(
+      (r) => r.requestId === "req-held",
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]?.after).not.toHaveProperty("identityRestored");
+  });
+
+  it.each([
+    [
+      "a stale version",
+      (oid: string) => acceptHeld(oid, { version: 2 }),
+      "CONFLICT",
+    ],
+    [
+      "an invite pending for another team",
+      (oid: string) => acceptHeld(oid, { teamId: "t2" }),
+      "CONFLICT",
+    ],
+  ] as const)(
+    "%s is refused and the identity record is not written (one transaction: all or nothing)",
+    async (_name, run, code) => {
+      await seedInvite(HK, "t1");
+      const oid = await seedRecordWithoutIdentity(HK);
+      const before = await heldState(oid);
+      expect(await run(oid)).toEqual({ ok: false, code });
+      expect(await heldState(oid)).toEqual(before);
+      expect(await getAffiliation(oid)).toBeNull();
+      expect(await listPendingFor([HK])).toHaveLength(1);
+    },
+  );
+
+  it("a person already in a team is ALREADY_AFFILIATED and the identity record is not written", async () => {
+    await seedInvite(HK, "t1");
+    const oid = await seedRecordWithoutIdentity(HK);
+    ok(await addMember({ oid, teamId: "t9" }, ctxAt()));
+    expect(await acceptHeld(oid)).toEqual({
+      ok: false,
+      code: "ALREADY_AFFILIATED",
+    });
+    expect(await readIdentityMeta(oid)).toBeUndefined();
+    expect(await listPendingFor([HK])).toHaveLength(1);
+  });
+
+  it("two accepts of the same held person in flight restore once: one ok, one CONFLICT; one identity record, one accept record", async () => {
+    await seedInvite(HK, "t1");
+    const oid = await seedRecordWithoutIdentity(HK);
+    const results = await Promise.all([
+      acceptHeld(oid, {}, "req-a"),
+      acceptHeld(oid, {}, "req-b"),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([
+      { ok: false, code: "CONFLICT" },
+    ]);
+    expect(await localIdentitiesWithEmail(HK)).toHaveLength(1);
+    expect(
+      (await auditRecords()).filter(
+        (r) => r.action === "affiliation.invite.accept",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("a downstream failure writes one failed record, rethrows, and leaves no identity record and the invite", async () => {
+    await seedInvite(HK, "t1");
+    const oid = await seedRecordWithoutIdentity(HK);
+    faults.transact = true;
+    await expect(acceptHeld(oid)).rejects.toThrow();
+    faults.transact = false;
+    expect(await readIdentityMeta(oid)).toBeUndefined();
+    expect(await getAffiliation(oid)).toBeNull();
+    expect(await listPendingFor([HK])).toHaveLength(1);
+    const failed = (await auditRecords()).filter((r) => r.result === "failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ action: "affiliation.invite.accept" });
   });
 });

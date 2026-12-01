@@ -102,6 +102,7 @@ export type DeniedAuditInput = {
   route?: { method: string; pattern: string };
   target?: { type: string; id: string };
   teamId?: string;
+  reason?: AuditRecord["reason"];
   now?: Date;
 };
 
@@ -144,6 +145,7 @@ export async function appendDeniedAudit(
     ...(input.route ? { route: input.route } : {}),
     ...(input.target ? { target: input.target } : {}),
     ...(input.teamId ? { teamId: input.teamId } : {}),
+    ...(input.reason ? { reason: input.reason } : {}),
   };
   try {
     await appendAuditRecord(record);

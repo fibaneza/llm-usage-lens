@@ -91,6 +91,23 @@ describe("accessErrorMessage", () => {
     expect(accessErrorMessage(err(409, "CONFLICT", sentence))).toBe(sentence);
   });
 
+  // Access Control - Approve a person the app already holds (unit AP2),
+  // D-AP2-3 refusal table, T-APH-7: each CONFLICT sentence of the approve is
+  // shown as the server sent it, never the catch-all reload copy.
+  it.each([
+    "This invite changed. Close and open Approve again.",
+    "This person now has a record. Open Approve again.",
+    "This address is reserved as another user's single sign-on name. Ask an administrator.",
+    "This address is already linked to another person's usage. Ask an administrator.",
+    "This person signs in with single sign-on under another address. Add them with that address.",
+    "This person is already a member of this team.",
+  ])(
+    "CONFLICT with the approve sentence %j shows it as sent (D-AP2-3)",
+    (sentence) => {
+      expect(accessErrorMessage(err(409, "CONFLICT", sentence))).toBe(sentence);
+    },
+  );
+
   it("falls back to the server message for an unmapped code", () => {
     expect(accessErrorMessage(err(400, "BAD_REQUEST", "Invalid email"))).toBe(
       "Invalid email",

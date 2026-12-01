@@ -522,6 +522,7 @@ test.describe("dialogs open at 375px (INV2, TM2): no serious or critical axe vio
 // the candidates and the accept route are fulfilled from fixtures, with state
 // shared by the pages of one test. The route logic is tested with the routes.
 const HIRE_KEY = "new.hire@example.test";
+const RESTORED_OID = "local:11111111-1111-4111-8111-111111111111";
 const EDIT_URL = `${TEAM_URL}/edit`;
 
 // nobodySignedIn (unit AP1, T-AP11): the candidates read finds nobody, the
@@ -529,7 +530,10 @@ const EDIT_URL = `${TEAM_URL}/edit`;
 // the person with no last sign-in.
 async function mockMemberList(
   page: Page,
-  { nobodySignedIn = false }: { nobodySignedIn?: boolean } = {},
+  {
+    nobodySignedIn = false,
+    restored = false,
+  }: { nobodySignedIn?: boolean; restored?: boolean } = {},
 ) {
   const written: Written[] = [];
   let invited = false;
@@ -598,10 +602,10 @@ async function mockMemberList(
             items: approved
               ? [
                   {
-                    oid: "oid-hire",
+                    oid: restored ? RESTORED_OID : "oid-hire",
                     displayName: approvedName,
                     email: HIRE_KEY,
-                    ...(nobodySignedIn ? { signedIn: false } : {}),
+                    ...(nobodySignedIn || restored ? { signedIn: false } : {}),
                     teamId: TEAM_ID,
                     source: "ui",
                     version: 1,
@@ -627,7 +631,32 @@ async function mockMemberList(
         if (body.displayName) approvedName = body.displayName;
         approved = true;
         return route.fulfill({
-          json: { data: { oid: "oid-hire", teamId: TEAM_ID } },
+          json: {
+            data: {
+              oid: restored ? RESTORED_OID : "oid-hire",
+              teamId: TEAM_ID,
+            },
+          },
+        });
+      }
+      if (restored) {
+        // T-APH-8: a user record with no identity record, found by D-AP2-1.
+        return route.fulfill({
+          json: {
+            data: {
+              items: [
+                {
+                  oid: RESTORED_OID,
+                  displayName: "New Hire",
+                  upn: null,
+                  email: HIRE_KEY,
+                  exact: false,
+                  signal: "email",
+                  signedIn: false,
+                },
+              ],
+            },
+          },
         });
       }
       if (nobodySignedIn) {
@@ -792,6 +821,47 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
     });
   });
 }
+
+// T-APH-8 (Access Control - Approve a person the app already holds, D-AP2-1,
+// D-AP2-2): an email that belongs to a user record with no identity record is
+// offered as a candidate "Never signed in"; Approve sends { oid } (never
+// withoutSignIn) and the member row shows, with no reload. Why mocked: the
+// restore's writes are tested with the route (Rule 60.24).
+test("internal-admin: add the email of a user who has a record and no identity, approve, the member row shows (T-APH-8)", async ({
+  page,
+  context,
+}) => {
+  await signInAsTestUser(context, { roles: ["internal-admin"] });
+  const written = await mockMemberList(page, { restored: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.goto(EDIT_URL);
+  await waitForHydration(page);
+  const add = page.getByRole("region", { name: "Add member" });
+  await add.getByRole("textbox", { name: /work email or upn/i }).fill(HIRE_KEY);
+  await add.getByRole("button", { name: "Add member" }).click();
+  await expect.poll(() => written.length).toBe(1);
+
+  await page.goto(TEAM_URL);
+  await waitForHydration(page);
+  const list = page.getByRole("region", { name: "Members" });
+  await list
+    .getByRole("row", { name: new RegExp(HIRE_KEY) })
+    .getByRole("button", { name: /^Approve/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /approve/i });
+  await expect(dialog).toContainText("Never signed in");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+
+  const member = list.getByRole("row", { name: /New Hire/ });
+  await expect(member).toBeVisible();
+  await expect(member).not.toContainText("Invited");
+  expect(written[1]).toEqual({
+    path: "accept",
+    body: { oid: RESTORED_OID },
+  });
+});
 
 for (const width of [375, 1440]) {
   test(`the Approve dialog with nobody signed in at ${width}px: no serious or critical axe violation, no overflow (T-AP11)`, async ({

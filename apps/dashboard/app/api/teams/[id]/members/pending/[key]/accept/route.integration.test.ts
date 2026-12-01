@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -20,19 +21,30 @@ import {
   putIdentityLink,
   writeLiteLLMUserLink,
 } from "@/lib/data/access/identity-links";
+import { authorizePasswordUser } from "@/lib/auth/password-credentials";
+import { completePasswordSetup } from "@/lib/auth/password-setup";
+import { createAppTeam } from "@/lib/data/access/app-teams";
 import { listPendingFor } from "@/lib/data/access/pending";
-import { getPendingLiteLLMLink } from "@/lib/data/access/pending-litellm-links";
+import {
+  createPendingLiteLLMLink,
+  getPendingLiteLLMLink,
+} from "@/lib/data/access/pending-litellm-links";
 import { createPasswordUser } from "@/lib/data/access/password-users";
 import { grantRole } from "@/lib/data/access/role-grants";
 import { seedSsoAffiliation } from "@/test/support/access-test-support";
 import {
   CREDENTIAL_FIELDS,
+  bumpInviteVersion,
   localIdentitiesWithEmail,
   readIdentityMeta,
   readUpnReservation,
   readUserRecord,
+  removeIdentityRecord,
+  removeInviteItem,
   seedNoSignInPerson,
+  seedRecordWithoutIdentity,
 } from "@/test/support/no-sign-in-support";
+import { GOOD_PASSWORD } from "@/test/support/password-test-support";
 import {
   FOREIGN_TENANT,
   JANE_OID,
@@ -40,6 +52,7 @@ import {
   LL_USER,
   OTHER_OID,
   acceptPath,
+  candidatesPath,
   installLiteLLM,
   linkIdentityToLiteLLMUser,
   seedAdminScopeInvite,
@@ -66,13 +79,17 @@ import {
   signInAs,
   type CallerName,
 } from "@/test/support/matrix-route-support";
-import { ok } from "@/test/support/access-test-support";
+import { NOW, ctxAt, ok } from "@/test/support/access-test-support";
 import {
   clearTable,
   ensureTestTable,
   putRaw,
 } from "@/test/support/test-support";
 
+import { GET as listIdentitiesGET } from "@/app/api/identities/route";
+
+import { GET as membersGET } from "../../../route";
+import { GET as candidatesGET } from "../candidates/route";
 import { POST } from "./route";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Accept a pending invite
@@ -95,6 +112,26 @@ import { POST } from "./route";
 vi.hoisted(() => {
   process.env.LITELLM_SERVICE_KEY = "sk-fake-key-000";
   process.env.LITELLM_ALLOWED_HOSTS = "litellm.test:4000";
+});
+// Unit AP2 seam (the AP1 race precedent, made deterministic): the real write,
+// run after `beforeWrite` (when a test sets it) - the window between the
+// route's reads and the transaction in which another request can change state.
+const seam = vi.hoisted(() => ({
+  beforeWrite: null as null | (() => Promise<void>),
+}));
+vi.mock("@/lib/data/access/pending", async (orig) => {
+  const actual = await orig<typeof import("@/lib/data/access/pending")>();
+  return {
+    ...actual,
+    acceptPendingInvite: async (
+      ...args: Parameters<typeof actual.acceptPendingInvite>
+    ) => {
+      const hook = seam.beforeWrite;
+      seam.beforeWrite = null;
+      if (hook) await hook();
+      return actual.acceptPendingInvite(...args);
+    },
+  };
 });
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("next/cache", async () => {
@@ -159,6 +196,7 @@ async function seedJane() {
 beforeAll(ensureTestTable);
 afterEach(() => {
   tenant.issuer = TENANT_ISSUER;
+  seam.beforeWrite = null;
 });
 beforeEach(async () => {
   await clearTable();
@@ -1607,5 +1645,796 @@ describe("Approve - accept with the oid of a local: candidate (T-AP7; D-AP-3, T-
     );
     expect(await nonAuditItems()).toEqual(before);
     expect(await listPendingFor([LK])).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Approve a person the app already holds (unit AP2). Source: docs/specs/
+// 2026-11-10-access-control.md - "Approve a person the app already holds (unit
+// AP2, 2026-12-01)": D-AP2-1 (a user record not sso-bound is a match), D-AP2-2
+// (the identity record is restored in the approve), D-AP2-3 (the refusal
+// table, no catch-all), D-AP2-4 (`reason` on the denied record), D-AP2-5
+// (unchanged); threats T-APH-T1 to T-APH-T3; tests T-APH-1 to T-APH-6 (the
+// dialog, T-APH-7, and the e2e, T-APH-8, are other files). The step-one
+// reproduction (a user record with no identity record, a created empty team)
+// is T-APH-1 here. "Held" = the app holds a user record keyed by the key and
+// no identity record (a password user created before unit UP2).
+// ---------------------------------------------------------------------------
+const HELD = "imported.person@example.com";
+const HELD_NAME = "Imported Person";
+const OTHER_ADDRESS = "someone.else@example.com";
+const OTHER_NAME = "Holder Of The Record";
+const CATCH_ALL = "The resource changed or conflicts";
+// D-AP2-3: each refusal's sentence, shown as sent.
+const SENTENCES = {
+  "invite-changed": "This invite changed. Close and open Approve again.",
+  "now-matches": "This person now has a record. Open Approve again.",
+  "upn-reserved":
+    "This address is reserved as another user's single sign-on name. Ask an administrator.",
+  "usage-key-claimed":
+    "This address is already linked to another person's usage. Ask an administrator.",
+  "sso-bound-other-address":
+    "This person signs in with single sign-on under another address. Add them with that address.",
+  replay: "This person is already a member of this team.",
+} as const;
+type RefusalReason = keyof typeof SENTENCES;
+type StoredItem = Record<string, unknown>;
+
+const approveOid = (oid: string, key = HELD, team = "team-a") =>
+  accept(team, key, { oid, reason: REASON });
+
+async function createdEmptyTeam(): Promise<string> {
+  const team = ok(
+    await createAppTeam(
+      {
+        name: "Imported team",
+        departmentId: "dept-eng",
+        departmentName: "Engineering",
+      },
+      seedCtx(),
+    ),
+  );
+  return team.teamId;
+}
+
+const candidateRows = async (team: string, key: string) =>
+  (
+    await expectData<{ items: StoredItem[] }>(
+      await invoke(candidatesGET, {
+        method: "GET",
+        path: candidatesPath(team, key),
+        params: { id: team, key },
+      }),
+    )
+  ).items;
+
+const itemKey = (i: StoredItem) => `${String(i.PK)}|${String(i.SK)}`;
+function diffItems(before: StoredItem[], after: StoredItem[]) {
+  const b = new Map(before.map((i) => [itemKey(i), i]));
+  const a = new Map(after.map((i) => [itemKey(i), i]));
+  return {
+    added: [...a.keys()].filter((k) => !b.has(k)).sort(),
+    removed: [...b.keys()].filter((k) => !a.has(k)).sort(),
+    changed: [...a.keys()]
+      .filter((k) => b.has(k) && !isDeepStrictEqual(b.get(k), a.get(k)))
+      .sort(),
+  };
+}
+
+const ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// T-APH-T1, T-APH-6: no sentence and no denied record names an address other
+// than the invite key, or any of the `forbidden` names, ids and addresses.
+function expectNamesNobodyElse(
+  texts: string[],
+  key: string,
+  forbidden: string[],
+) {
+  for (const text of texts) {
+    for (const address of text.match(ADDRESS) ?? []) {
+      expect(address.toLowerCase()).toBe(key);
+    }
+    for (const word of forbidden) expect(text).not.toContain(word);
+  }
+}
+
+// The refusal as the user sees it and as the audit log keeps it (D-AP2-3,
+// D-AP2-4, T-APH-5, T-APH-6): the code, the exact sentence (never the catch-all),
+// nothing written, one denied record with its `reason`, and nobody else named.
+async function expectRefusal(args: {
+  res: Response;
+  reason: RefusalReason;
+  actor: string;
+  key: string;
+  forbidden?: string[];
+  stored?: StoredItem[];
+  // Success records the test itself wrote before the refused call; the refusal
+  // must add none (default: none existed).
+  acceptRecordsBefore?: number;
+}) {
+  const { error } = await expectError(args.res, 409, "CONFLICT");
+  expect(error.message).toBe(SENTENCES[args.reason]);
+  expect(error.message).not.toBe(CATCH_ALL);
+  if (args.stored) expect(await nonAuditItems()).toEqual(args.stored);
+  expect(await acceptRecords()).toHaveLength(args.acceptRecordsBefore ?? 0);
+  const denied = await deniedToday();
+  expect(denied).toHaveLength(1);
+  expect(denied[0]).toMatchObject({
+    action: "affiliation.invite.accept",
+    result: "denied",
+    category: "security",
+    code: "CONFLICT",
+    actor: args.actor,
+    reason: args.reason,
+  });
+  expectNamesNobodyElse(
+    [JSON.stringify({ error }), JSON.stringify(denied[0])],
+    args.key,
+    args.forbidden ?? [],
+  );
+}
+
+// Runs the request with `change` applied between the route's reads and the
+// transaction (the seam); returns the response and the stored items right
+// after the change, which a refused write must leave as they were.
+async function acceptWithChange(
+  change: () => Promise<void>,
+  send: () => Promise<Response>,
+) {
+  let stored: StoredItem[] | null = null;
+  seam.beforeWrite = async () => {
+    await change();
+    stored = await nonAuditItems();
+  };
+  const res = await send();
+  // The write was attempted: a refusal found by reading again after it.
+  expect(stored).not.toBeNull();
+  return { res, stored: stored as unknown as StoredItem[] };
+}
+
+const HELD_VARIANTS = [
+  [
+    "a pending LiteLLM link for the email",
+    async () => {
+      const oid = await seedRecordWithoutIdentity(HELD, {
+        displayName: HELD_NAME,
+      });
+      ok(
+        await createPendingLiteLLMLink(
+          {
+            emailOrOid: HELD,
+            litellmUserId: "ll-user-imported",
+            runId: "run-ap2",
+          },
+          seedCtx(),
+        ),
+      );
+      return oid;
+    },
+  ],
+  [
+    "the LiteLLM link already on the local: id",
+    async () => {
+      const oid = await seedNoSignInPerson(HELD, {
+        status: "enabled",
+        displayName: HELD_NAME,
+      });
+      await linkIdentityToLiteLLMUser(oid, "ll-user-imported");
+      await removeIdentityRecord(oid);
+      return oid;
+    },
+  ],
+] as const;
+
+describe("Approve a person the app already holds - the report (T-APH-1; D-AP2-1, D-AP2-3)", () => {
+  it.each(HELD_VARIANTS)(
+    "%s, a created empty team: the person is a candidate, withoutSignIn is 409 'now has a record' (reason now-matches, not the catch-all), and approving its oid works (T-APH-1)",
+    async (_name, seed) => {
+      const teamId = await createdEmptyTeam();
+      const oid = await seed();
+      await seedInvite(HELD, teamId);
+      expect(await candidateRows(teamId, HELD)).toEqual([
+        expect.objectContaining({
+          oid,
+          displayName: HELD_NAME,
+          upn: null,
+          email: HELD,
+          signedIn: false,
+        }),
+      ]);
+      const stored = await nonAuditItems();
+      await expectRefusal({
+        res: await accept(teamId, HELD, { withoutSignIn: true }),
+        reason: "now-matches",
+        actor: CALLERS.admin.oid,
+        key: HELD,
+        stored,
+      });
+      expect(await localIdentitiesWithEmail(HELD)).toEqual([]);
+      // The refusal left exactly one denied record; the approve adds none.
+      const deniedBefore = (await deniedToday()).length;
+      expect(deniedBefore).toBe(1);
+      resetDeniedAudit();
+      const data = await expectData<Member>(
+        await accept(teamId, HELD, { oid, reason: REASON }),
+        [201],
+      );
+      expect(data).toMatchObject({ oid, teamId, source: "ui", version: 1 });
+      expect(await listPendingFor([HELD])).toEqual([]);
+      expect(await deniedToday()).toHaveLength(deniedBefore);
+    },
+  );
+});
+
+describe("Approve a person the app already holds - the restore (T-APH-2, T-APH-3; D-AP2-2, T-APH-T2)", () => {
+  beforeEach(async () => {
+    await seedInvite(HELD, "team-a");
+  });
+
+  it.each(ALLOWED)(
+    "%s approving the oid of a held person: one transaction writes the identity record under the record's own local: id (as Identity at creation does) and the membership, removes the invite, and nothing else changes; one accept record with identityRestored (T-APH-2, T-APH-3)",
+    async (caller) => {
+      const oid = await seedRecordWithoutIdentity(HELD, {
+        displayName: HELD_NAME,
+      });
+      const before = await nonAuditItems();
+      signInAs(caller);
+      const data = await expectData<Member>(await approveOid(oid), [201]);
+      expect(data).toMatchObject({
+        oid,
+        teamId: "team-a",
+        source: "ui",
+        version: 1,
+      });
+      // D-AP2-2, T-APH-T2: only the identity record and the membership are
+      // added and the invite goes; the user record, its credential fields,
+      // status, setup link and reservation are untouched.
+      expect(diffItems(before, await nonAuditItems())).toEqual({
+        added: [`IDENT#${oid}|AFFILIATION`, `IDENT#${oid}|META`],
+        removed: [`PENDING#${HELD}|AFFILIATION`],
+        changed: [],
+      });
+      const identity = await readIdentityMeta(oid);
+      expect(identity).toMatchObject({
+        gsi1pk: "IDENTS",
+        oid,
+        tid: "local",
+        email: HELD,
+        displayName: HELD_NAME,
+        authMethod: "password",
+        lastSeenRoles: [],
+        version: 1,
+      });
+      expect(identity).not.toHaveProperty("lastSignInAt");
+      expect(await localIdentitiesWithEmail(HELD)).toHaveLength(1);
+      expect(await affiliationOf(oid)).toMatchObject({
+        teamId: "team-a",
+        source: "ui",
+      });
+      const records = await acceptRecords();
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        action: "affiliation.invite.accept",
+        result: "success",
+        actor: CALLERS[caller].oid,
+        teamId: "team-a",
+        target: { type: "identity", id: oid },
+        after: { emailOrUpn: HELD, identityRestored: true, reason: REASON },
+      });
+      expect(records[0]?.after).not.toHaveProperty("personCreated");
+      expect(await deniedToday()).toEqual([]);
+    },
+  );
+
+  it("the restored person then shows in the People read and in the team's members, never signed in (T-APH-2)", async () => {
+    const oid = await seedRecordWithoutIdentity(HELD, {
+      displayName: HELD_NAME,
+    });
+    const listed = async () =>
+      (
+        await expectData<{ items: StoredItem[] }>(
+          await invoke(listIdentitiesGET, {
+            method: "GET",
+            path: "/api/identities",
+          }),
+        )
+      ).items;
+    expect((await listed()).map((i) => i.oid)).not.toContain(oid);
+    await expectData(await approveOid(oid), [201]);
+    expect(await listed()).toContainEqual(
+      expect.objectContaining({ oid, email: HELD, displayName: HELD_NAME }),
+    );
+    const members = await expectData<{ items: StoredItem[] }>(
+      await invoke(membersGET, {
+        method: "GET",
+        path: "/api/teams/team-a/members",
+        params: { id: "team-a" },
+      }),
+    );
+    expect(members.items).toContainEqual(
+      expect.objectContaining({
+        oid,
+        teamId: "team-a",
+        displayName: HELD_NAME,
+        signedIn: false,
+      }),
+    );
+  });
+
+  it.each(HELD_VARIANTS)(
+    "%s: the user record and the reservation are as they were after the restore (T-APH-3; D-AP2-2)",
+    async (_name, seed) => {
+      const oid = await seed();
+      const user = await readUserRecord(HELD);
+      const reservation = await readUpnReservation(HELD);
+      await expectData(await approveOid(oid), [201]);
+      expect(await readUserRecord(HELD)).toEqual(user);
+      expect(await readUpnReservation(HELD)).toEqual(reservation);
+    },
+  );
+
+  it.each(["enabled", "disabled", "no-sign-in"] as const)(
+    "a held person whose status is %s is restored the same way and the status stays (D-AP2-1: any status but sso-bound)",
+    async (status) => {
+      const oid = await seedRecordWithoutIdentity(HELD, { status });
+      await expectData(await approveOid(oid), [201]);
+      expect(await readUserRecord(HELD)).toMatchObject({ status });
+      expect(await readIdentityMeta(oid)).toMatchObject({ oid, email: HELD });
+    },
+  );
+
+  it("a person who already has an identity record is accepted as before: no identity is written again and the record does not say identityRestored (D-AP2-2: only when the record is missing)", async () => {
+    const oid = await seedNoSignInPerson(HELD, { displayName: HELD_NAME });
+    const identity = await readIdentityMeta(oid);
+    await expectData(await approveOid(oid), [201]);
+    expect(await readIdentityMeta(oid)).toEqual(identity);
+    const records = await acceptRecords();
+    expect(records).toHaveLength(1);
+    expect(records[0]?.after).not.toHaveProperty("identityRestored");
+  });
+
+  it("a password user whose sign-in was set up before the restore still signs in with the same password, and its credential fields are untouched (T-APH-3; T-APH-T2)", async () => {
+    const created = ok(
+      await createPasswordUser(
+        { email: HELD, displayName: HELD_NAME },
+        ctxAt(),
+      ),
+    );
+    const done = await completePasswordSetup(
+      { token: created.setupToken, password: GOOD_PASSWORD },
+      { now: () => NOW },
+    );
+    expect(done.ok).toBe(true);
+    const oid = created.user.oid;
+    await removeIdentityRecord(oid);
+    const user = await readUserRecord(HELD);
+    expect(user).toHaveProperty("passwordHash");
+    const reservation = await readUpnReservation(HELD);
+    await expectData(await approveOid(oid), [201]);
+    const after = await readUserRecord(HELD);
+    expect(after).toEqual(user);
+    for (const field of CREDENTIAL_FIELDS) {
+      expect(after?.[field]).toEqual(user?.[field]);
+    }
+    expect(await readUpnReservation(HELD)).toEqual(reservation);
+    expect(
+      await authorizePasswordUser(
+        { email: HELD.toUpperCase(), password: GOOD_PASSWORD },
+        { now: () => new Date(NOW.getTime() + 60_000) },
+      ),
+    ).toMatchObject({ oid, tid: "local", email: HELD });
+  }, 60_000);
+});
+
+describe("Approve a person the app already holds - the server decides (T-APH-4; T-APH-T3, D-AP2-5)", () => {
+  const NOT_AMONG_THE_MATCHES = [
+    [
+      "an oid that names nobody",
+      async () => "local:00000000-0000-4000-8000-0000000000ff",
+    ],
+    [
+      "the oid of a held person under another address",
+      async () =>
+        seedRecordWithoutIdentity(OTHER_ADDRESS, { displayName: OTHER_NAME }),
+    ],
+    [
+      "the oid of a person with an identity under another address",
+      async () =>
+        seedNoSignInPerson(OTHER_ADDRESS, { displayName: OTHER_NAME }),
+    ],
+    [
+      "the oid of an sso-bound record under the key",
+      async () =>
+        seedRecordWithoutIdentity(HELD, {
+          status: "sso-bound",
+          displayName: OTHER_NAME,
+        }),
+    ],
+  ] as const;
+
+  it.each(
+    NOT_AMONG_THE_MATCHES.flatMap(([name, seed]) =>
+      (["admin", "teamAdminA"] as const).map(
+        (caller) => [name, caller, seed] as const,
+      ),
+    ),
+  )(
+    "%s, named by %s while a held person does match the key: the same 404 as a missing key, one denied NOT_FOUND record, nothing written - no identity under the named oid (T-APH-4; T-APH-T3)",
+    async (name, caller, seed) => {
+      await seedInvite(HELD, "team-a");
+      if (!name.includes("sso-bound")) {
+        await seedRecordWithoutIdentity(HELD, { displayName: HELD_NAME });
+      }
+      const named = await seed();
+      signInAs(caller);
+      const stored = await nonAuditItems();
+      const refused = await expectError(
+        await approveOid(named),
+        404,
+        "NOT_FOUND",
+      );
+      expect(await nonAuditItems()).toEqual(stored);
+      // No identity was restored for the held person under the key either.
+      expect(await localIdentitiesWithEmail(HELD)).toEqual([]);
+      expect(await affiliationOf(named)).toBeNull();
+      expect(await listPendingFor([HELD])).toHaveLength(1);
+      expect(await acceptRecords()).toEqual([]);
+      await expectOneDenied({
+        actor: CALLERS[caller].oid,
+        action: "affiliation.invite.accept",
+        code: "NOT_FOUND",
+        forbiddenRaw: [OTHER_ADDRESS, OTHER_NAME],
+      });
+      resetDeniedAudit();
+      const missing = await expectError(
+        await accept("team-a", "nobody@example.com", { oid: named }),
+        404,
+        "NOT_FOUND",
+      );
+      expectSameBody(refused, missing, OTHER_ADDRESS, OTHER_NAME, "local:");
+    },
+  );
+
+  it("a held person who is already in another team: a lead gets the 404 of a missing key, an admin 409 ALREADY_AFFILIATED; nothing is written, no identity (T-APH-4; D-AP-3, T-INV6 unchanged)", async () => {
+    await seedInvite(HELD, "team-a");
+    const oid = await seedRecordWithoutIdentity(HELD);
+    await seedMember(oid, "team-c");
+    const stored = await nonAuditItems();
+    signInAs("teamAdminA");
+    await expectError(await approveOid(oid), 404, "NOT_FOUND");
+    signInAs("admin");
+    await expectError(await approveOid(oid), 409, "ALREADY_AFFILIATED");
+    expect(await nonAuditItems()).toEqual(stored);
+    expect(await readIdentityMeta(oid)).toBeUndefined();
+    expect(await acceptRecords()).toEqual([]);
+  });
+
+  it("a held person who holds a privileged role is 409 PRIVILEGED_TARGET for an admin and a lead; nothing is written, no identity (D-AP2-5: the privileged-target rule is unchanged)", async () => {
+    await seedInvite(HELD, "team-a");
+    const oid = await seedRecordWithoutIdentity(HELD);
+    ok(
+      await grantRole(
+        { oid, role: "internal-admin", reason: "cover" },
+        seedCtx(),
+      ),
+    );
+    const stored = await nonAuditItems();
+    for (const caller of ["admin", "teamAdminA"] as const) {
+      resetDeniedAudit();
+      signInAs(caller);
+      await expectError(await approveOid(oid), 409, "PRIVILEGED_TARGET");
+    }
+    expect(await nonAuditItems()).toEqual(stored);
+    expect(await readIdentityMeta(oid)).toBeUndefined();
+    expect(await acceptRecords()).toEqual([]);
+  });
+
+  it("an oid together with withoutSignIn is still 400 and the caller's own key is still 403; the client's body never decides the match (D-AP2-5; T-AP2)", async () => {
+    await seedInvite(HELD, "team-a");
+    const oid = await seedRecordWithoutIdentity(HELD);
+    const stored = await nonAuditItems();
+    await expectError(
+      await accept("team-a", HELD, { oid, withoutSignIn: true }),
+      400,
+      "BAD_REQUEST",
+    );
+    expect(await nonAuditItems()).toEqual(stored);
+  });
+
+  it("two approvers of the same held person in flight: one 201, one 409 CONFLICT with the sentence of its reason; one identity record, one membership, one accept record, one denied record (T-APH-4)", async () => {
+    await seedInvite(HELD, "team-a");
+    const oid = await seedRecordWithoutIdentity(HELD, {
+      displayName: HELD_NAME,
+    });
+    const [a, b] = await Promise.all([approveOid(oid), approveOid(oid)]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    const loser = await expectError(a.status === 409 ? a : b, 409, "CONFLICT");
+    const denied = await deniedToday();
+    expect(denied).toHaveLength(1);
+    const reason = (denied[0] as { reason?: RefusalReason }).reason;
+    expect(["invite-changed", "replay"]).toContain(reason);
+    expect(loser.error.message).toBe(SENTENCES[reason as RefusalReason]);
+    expect(await localIdentitiesWithEmail(HELD)).toHaveLength(1);
+    expect(await affiliationOf(oid)).toMatchObject({ version: 1 });
+    expect(await acceptRecords()).toHaveLength(1);
+    expect(await listPendingFor([HELD])).toEqual([]);
+  });
+
+  it("a second approver who runs between the first approver's reads and write loses with the sentence of its reason, and nothing more is written (T-APH-4)", async () => {
+    await seedInvite(HELD, "team-a");
+    const oid = await seedRecordWithoutIdentity(HELD);
+    let winner: Response | null = null;
+    seam.beforeWrite = async () => {
+      winner = await approveOid(oid);
+    };
+    const loser = await expectError(await approveOid(oid), 409, "CONFLICT");
+    expect((winner as Response | null)?.status).toBe(201);
+    const denied = await deniedToday();
+    expect(denied).toHaveLength(1);
+    const reason = (denied[0] as { reason?: RefusalReason }).reason;
+    expect(["invite-changed", "replay"]).toContain(reason);
+    expect(loser.error.message).toBe(SENTENCES[reason as RefusalReason]);
+    expect(await localIdentitiesWithEmail(HELD)).toHaveLength(1);
+    expect(await acceptRecords()).toHaveLength(1);
+  });
+});
+
+// T-APH-5 and T-APH-6 as one complete table: every row of D-AP2-3, for an
+// administrator and a lead, each row's code, exact sentence, nothing written,
+// the `reason` of the denied record, and nobody else named.
+const WKEY = "newhire@example.com";
+describe("Approve a person the app already holds - the refusal table (T-APH-5, T-APH-6; D-AP2-3, D-AP2-4, T-APH-T1)", () => {
+  const CALLERS_UNDER_TEST = ["admin", "teamAdminA"] as const;
+  type Row = {
+    name: string;
+    reason: RefusalReason;
+    seed: () => Promise<unknown>;
+    forbidden: string[];
+    modes: ("before the read" | "between the read and the write")[];
+  };
+  const BOTH = ["before the read", "between the read and the write"] as const;
+  const linkTo = (usage: string[], aliases: string[]) => async () => {
+    ok(
+      await putIdentityLink(
+        {
+          oid: PEOPLE.bob.oid,
+          usageIdentities: usage,
+          aliases,
+          version: null,
+        },
+        seedCtx(),
+      ),
+    );
+  };
+  const BOB_NAMES = [PEOPLE.bob.email, PEOPLE.bob.name, PEOPLE.bob.oid];
+  const ROWS: Row[] = [
+    {
+      name: "somebody now matches: a person with an identity record",
+      reason: "now-matches",
+      seed: () => seedNoSignInPerson(WKEY, { displayName: "Existing Person" }),
+      forbidden: ["Existing Person"],
+      modes: [...BOTH],
+    },
+    {
+      name: "somebody now matches: a held person (a user record, no identity record)",
+      reason: "now-matches",
+      seed: () =>
+        seedRecordWithoutIdentity(WKEY, { displayName: "Existing Person" }),
+      forbidden: ["Existing Person"],
+      modes: [...BOTH],
+    },
+    {
+      name: "the address is the reserved sign-in name of another user record",
+      reason: "upn-reserved",
+      seed: () =>
+        seedNoSignInPerson(OTHER_ADDRESS, {
+          displayName: OTHER_NAME,
+          expectedUpn: WKEY,
+        }),
+      forbidden: [OTHER_ADDRESS, OTHER_NAME],
+      modes: [...BOTH],
+    },
+    {
+      name: "the address is another person's usage identity",
+      reason: "usage-key-claimed",
+      seed: linkTo([WKEY], []),
+      forbidden: BOB_NAMES,
+      modes: [...BOTH],
+    },
+    {
+      name: "the address is another person's alias",
+      reason: "usage-key-claimed",
+      seed: linkTo([], [WKEY]),
+      forbidden: BOB_NAMES,
+      modes: [...BOTH],
+    },
+    {
+      name: "the user record is sso-bound (its local identity still there)",
+      reason: "sso-bound-other-address",
+      seed: () =>
+        seedNoSignInPerson(WKEY, {
+          status: "sso-bound",
+          displayName: "Bound Person",
+        }),
+      forbidden: ["Bound Person"],
+      modes: ["before the read"],
+    },
+    {
+      name: "the user record is sso-bound (its local identity gone, as after a bind)",
+      reason: "sso-bound-other-address",
+      seed: () =>
+        seedRecordWithoutIdentity(WKEY, {
+          status: "sso-bound",
+          displayName: "Bound Person",
+        }),
+      forbidden: ["Bound Person"],
+      modes: ["before the read"],
+    },
+  ];
+
+  beforeEach(async () => {
+    await seedInvite(WKEY, "team-a");
+  });
+
+  it.each(
+    ROWS.flatMap((row) =>
+      row.modes.flatMap((mode) =>
+        CALLERS_UNDER_TEST.map((caller) => [row, mode, caller] as const),
+      ),
+    ).map(([row, mode, caller]) => [row.name, mode, caller, row] as const),
+  )(
+    "withoutSignIn, %s, set up %s, by %s: 409 CONFLICT, the sentence of its reason, nothing written, one denied record with the reason, nobody else named (T-APH-5, T-APH-6)",
+    async (_name, mode, caller, row) => {
+      signInAs(caller);
+      const send = () => accept("team-a", WKEY, { withoutSignIn: true });
+      if (mode === "before the read") {
+        await row.seed();
+        const stored = await nonAuditItems();
+        await expectRefusal({
+          res: await send(),
+          reason: row.reason,
+          actor: CALLERS[caller].oid,
+          key: WKEY,
+          forbidden: row.forbidden,
+          stored,
+        });
+      } else {
+        const { res, stored } = await acceptWithChange(async () => {
+          await row.seed();
+        }, send);
+        await expectRefusal({
+          res,
+          reason: row.reason,
+          actor: CALLERS[caller].oid,
+          key: WKEY,
+          forbidden: row.forbidden,
+          stored,
+        });
+      }
+      expect(await listPendingFor([WKEY])).toHaveLength(1);
+    },
+  );
+
+  const CHANGES = [
+    "its version was raised",
+    "it was removed",
+    "it was moved to another team",
+  ] as const;
+  // Applies the named change to the invite of `key` (the seam's work).
+  async function changeInvite(key: string, change: (typeof CHANGES)[number]) {
+    if (change === "its version was raised") {
+      await bumpInviteVersion(key);
+      return;
+    }
+    await removeInviteItem(key);
+    if (change === "it was moved to another team") {
+      await seedInvite(key, "team-b");
+    }
+  }
+
+  // Each body kind meets the invite-changed refusal: withoutSignIn (the invite
+  // of WKEY, seeded above), the oid of a held person (restored on approve) and
+  // the oid of a signed-in candidate (Jane, the invite of KEY, seeded at the
+  // top of the file).
+  const INVITE_BODIES = [
+    ["withoutSignIn", "sends withoutSignIn"],
+    ["a held person", "names the oid of a held person"],
+    ["a signed-in candidate", "names the oid of a signed-in candidate"],
+  ] as const;
+
+  it.each(
+    INVITE_BODIES.flatMap(([body]) =>
+      CHANGES.flatMap((change) =>
+        CALLERS_UNDER_TEST.map((caller) => [body, change, caller] as const),
+      ),
+    ),
+  )(
+    "%s: when the invite changed since the dialog opened (%s), %s gets 409 CONFLICT 'This invite changed', nothing written, one denied record with reason invite-changed (T-APH-5; D-AP2-3)",
+    async (body, change, caller) => {
+      let key = WKEY;
+      let payload: Record<string, unknown> = { withoutSignIn: true };
+      if (body === "a held person") {
+        key = "held.invite@example.com";
+        await seedInvite(key, "team-a");
+        payload = { oid: await seedRecordWithoutIdentity(key), reason: REASON };
+      } else if (body === "a signed-in candidate") {
+        key = KEY;
+        payload = { oid: JANE_OID, reason: REASON };
+      }
+      signInAs(caller);
+      const { res, stored } = await acceptWithChange(
+        () => changeInvite(key, change),
+        () => accept("team-a", key, payload),
+      );
+      await expectRefusal({
+        res,
+        reason: "invite-changed",
+        actor: CALLERS[caller].oid,
+        key,
+        stored,
+      });
+    },
+  );
+
+  it.each(CALLERS_UNDER_TEST)(
+    "%s: a replay (the person is already in this team) is 409 CONFLICT 'already a member of this team', for withoutSignIn and for the oid of a held person; nothing written, one denied record with reason replay (T-APH-5; D-AP2-3)",
+    async (caller) => {
+      signInAs(caller);
+      await expectData(
+        await accept("team-a", WKEY, { withoutSignIn: true }),
+        [201],
+      );
+      let stored = await nonAuditItems();
+      const firstAccepts = (await acceptRecords()).length;
+      expect(firstAccepts).toBe(1);
+      await expectRefusal({
+        res: await accept("team-a", WKEY, { withoutSignIn: true }),
+        reason: "replay",
+        actor: CALLERS[caller].oid,
+        key: WKEY,
+        stored,
+        acceptRecordsBefore: firstAccepts,
+      });
+
+      resetDeniedAudit();
+      const heldKey = "held.replay@example.com";
+      const oid = await seedRecordWithoutIdentity(heldKey);
+      await seedInvite(heldKey, "team-a");
+      await expectData(await approveOid(oid, heldKey), [201]);
+      stored = await nonAuditItems();
+      const acceptsBefore = (await acceptRecords()).length;
+      const deniedBefore = (await deniedToday()).map((d) => JSON.stringify(d));
+      expect(deniedBefore).toHaveLength(1); // the first replay's record
+      const res = await approveOid(oid, heldKey);
+      const { error } = await expectError(res, 409, "CONFLICT");
+      expect(error.message).toBe(SENTENCES.replay);
+      expect(await nonAuditItems()).toEqual(stored);
+      expect(await acceptRecords()).toHaveLength(acceptsBefore);
+      // Exactly one new denied record: the earlier one stays stored.
+      const denied = (await deniedToday()).filter(
+        (d) => !deniedBefore.includes(JSON.stringify(d)),
+      );
+      expect(denied).toHaveLength(1);
+      expect(denied[0]).toMatchObject({ code: "CONFLICT", reason: "replay" });
+      expectNamesNobodyElse(
+        [JSON.stringify({ error }), JSON.stringify(denied[0])],
+        heldKey,
+        [WKEY],
+      );
+    },
+  );
+
+  it("no refusal of the table is the catch-all, and a refusal that is not in the table (a missing key) keeps its own code (T-APH-5; D-AP2-3: no catch-all for the approve)", async () => {
+    await seedNoSignInPerson(WKEY);
+    const { error } = await expectError(
+      await accept("team-a", WKEY, { withoutSignIn: true }),
+      409,
+      "CONFLICT",
+    );
+    expect(error.message).not.toBe(CATCH_ALL);
+    await expectError(
+      await accept("team-a", "nobody@example.com", { withoutSignIn: true }),
+      404,
+      "NOT_FOUND",
+    );
   });
 });

@@ -4,7 +4,12 @@
 // person who has no sign-in before the production write exists. Key shapes are
 // local copies (only lib/data/access/** imports access/keys). Placeholder ids
 // and emails only (Rule 50.9).
-import { GetCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  DeleteCommand,
+  GetCommand,
+  ScanCommand,
+  UpdateCommand,
+} from "@aws-sdk/lib-dynamodb";
 
 import { TEST_TABLE_NAME, putRaw, testDoc } from "@/test/support/test-support";
 
@@ -127,3 +132,44 @@ export async function localIdentitiesWithEmail(
   } while (startKey);
   return found;
 }
+
+// Unit AP2 (Access Control - "Approve a person the app already holds"): a
+// person created before unit UP2 has a user record and no identity record
+// ("nothing is backfilled"). `removeIdentityRecord` makes any seeded person so.
+export const removeIdentityRecord = (oid: string) =>
+  testDoc().send(
+    new DeleteCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: `IDENT#${oid}`, SK: "META" },
+    }),
+  );
+
+// A user record keyed by `email` (status "enabled" by default, as a pre-UP2
+// password user) with no identity record. Returns the record's own `local:` id.
+export async function seedRecordWithoutIdentity(
+  email: string,
+  over: NoSignInSeed = {},
+): Promise<string> {
+  const oid = await seedNoSignInPerson(email, { status: "enabled", ...over });
+  await removeIdentityRecord(oid);
+  return oid;
+}
+
+// The invite item of a key (a pending affiliation): `bumpInviteVersion` raises
+// its version as a concurrent edit would; `removeInviteItem` deletes it.
+export const bumpInviteVersion = (key: string) =>
+  testDoc().send(
+    new UpdateCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: `PENDING#${key.toLowerCase()}`, SK: "AFFILIATION" },
+      UpdateExpression: "SET version = version + :one",
+      ExpressionAttributeValues: { ":one": 1 },
+    }),
+  );
+export const removeInviteItem = (key: string) =>
+  testDoc().send(
+    new DeleteCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: `PENDING#${key.toLowerCase()}`, SK: "AFFILIATION" },
+    }),
+  );

@@ -37,7 +37,10 @@ import {
   signInAs,
   type CallerName,
 } from "@/test/support/matrix-route-support";
-import { seedNoSignInPerson } from "@/test/support/no-sign-in-support";
+import {
+  seedNoSignInPerson,
+  seedRecordWithoutIdentity,
+} from "@/test/support/no-sign-in-support";
 import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { GET } from "./route";
@@ -496,6 +499,121 @@ describe("local: candidates (T-AP7; D-AP-3)", () => {
       "passwordHash",
       "expectedUpn",
     ]) {
+      expect(text).not.toContain(leak);
+    }
+  });
+});
+
+// Unit AP2 - Access Control, "Approve a person the app already holds": D-AP2-1
+// (a user record keyed by the invite key whose status is not sso-bound is a
+// candidate whether or not its identity record exists; the candidate shows the
+// record's display name and "Never signed in", the wire field being
+// `signedIn: false` as on the member row), T-APH-1. The accept route shares the
+// rule (its file). Placeholders only (Rule 50.9).
+describe("held person candidates (T-APH-1; D-AP2-1)", () => {
+  const HELD = "held.person@example.com";
+  const HELD_NAME = "Held Person";
+  const OTHER = "someone.else@example.com";
+
+  beforeEach(async () => {
+    await seedInvite(HELD, "team-a");
+  });
+
+  it.each(ALLOWED)(
+    "%s reads a user record with no identity record as one candidate: its own local: id, the record's display name and email, no UPN, signedIn false (never signed in), nothing else (T-APH-1; D-AP2-1)",
+    async (caller) => {
+      const oid = await seedRecordWithoutIdentity(HELD, {
+        displayName: HELD_NAME,
+      });
+      signInAs(caller);
+      expect(await items(await read("team-a", HELD))).toEqual([
+        {
+          oid,
+          displayName: HELD_NAME,
+          upn: null,
+          email: HELD,
+          exact: false,
+          signal: "email",
+          signedIn: false,
+        },
+      ]);
+    },
+  );
+
+  it.each(["enabled", "disabled", "no-sign-in"] as const)(
+    "a held person whose status is %s is a candidate, with and without an Entra tenant (D-AP2-1: any status but sso-bound)",
+    async (status) => {
+      const oid = await seedRecordWithoutIdentity(HELD, { status });
+      expect(
+        (await items(await read("team-a", HELD))).map((r) => r.oid),
+      ).toEqual([oid]);
+      tenant.issuer = undefined;
+      expect(
+        (await items(await read("team-a", HELD))).map((r) => r.oid),
+      ).toEqual([oid]);
+    },
+  );
+
+  it("the key is matched lower-cased whatever the case of the path (D-AP-3 unchanged)", async () => {
+    const oid = await seedRecordWithoutIdentity(HELD);
+    expect(
+      (await items(await read("team-a", HELD.toUpperCase()))).map((r) => r.oid),
+    ).toEqual([oid]);
+  });
+
+  it("a held person and a signed-in Entra identity that both match the key are both listed (D-AP2-1 adds a candidate, never replaces one)", async () => {
+    const oid = await seedRecordWithoutIdentity(HELD);
+    await seedSignedIn(OTHER_OID, { upn: HELD, displayName: "Entra Person" });
+    const rows = await items(await read("team-a", HELD));
+    expect(rows.map((r) => r.oid).sort()).toEqual([oid, OTHER_OID].sort());
+  });
+
+  it("a person who has an identity record is listed once, not twice, whether or not the user record exists (no duplicate row for one person)", async () => {
+    const oid = await seedNoSignInPerson(HELD, { displayName: HELD_NAME });
+    expect((await items(await read("team-a", HELD))).map((r) => r.oid)).toEqual(
+      [oid],
+    );
+  });
+
+  it.each([
+    [
+      "an sso-bound user record with no identity record",
+      () => seedRecordWithoutIdentity(HELD, { status: "sso-bound" }),
+    ],
+    [
+      "a user record under another address with no identity record",
+      () => seedRecordWithoutIdentity(OTHER),
+    ],
+    [
+      "a user record whose reserved sign-in name is the key but whose address is another",
+      () => seedRecordWithoutIdentity(OTHER, { expectedUpn: HELD }),
+    ],
+  ] as const)(
+    "%s is not a candidate (D-AP2-1: keyed by the invite key, not sso-bound)",
+    async (_name, seed) => {
+      await seed();
+      expect(await items(await read("team-a", HELD))).toEqual([]);
+    },
+  );
+
+  it("a held person who already has a member team is not listed (the candidates are unaffiliated, for every role)", async () => {
+    const oid = await seedRecordWithoutIdentity(HELD);
+    await seedMember(oid, "team-c");
+    for (const caller of ["admin", "teamAdminA"] as const) {
+      signInAs(caller);
+      expect(await items(await read("team-a", HELD))).toEqual([]);
+    }
+  });
+
+  it("the read writes nothing and no audit record, and shows no status, credential or reservation (T-APH-T1; T-APH-T2)", async () => {
+    await seedRecordWithoutIdentity(HELD, { displayName: HELD_NAME });
+    signInAs("teamAdminA");
+    const before = await nonAuditItems();
+    const res = await read("team-a", HELD);
+    const text = JSON.stringify(await res.json());
+    expect(await nonAuditItems()).toEqual(before);
+    expect(await auditToday()).toEqual([]);
+    for (const leak of ["enabled", "status", "passwordHash", "expectedUpn"]) {
       expect(text).not.toContain(leak);
     }
   });
