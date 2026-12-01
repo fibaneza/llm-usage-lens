@@ -37,10 +37,22 @@ describe("BedrockPriceEntrySchema (Price table - Location and shape)", () => {
   });
 
   it.each([
-    ["negative input", { input: -0.01 }],
-    ["negative output", { output: -1 }],
-    ["negative cacheWrite", { cacheWrite: -1 }],
-    ["negative cacheRead", { cacheRead: -0.3 }],
+    [
+      "a negative input price (System Architecture - Price table, T-CL7)",
+      { input: -0.01 },
+    ],
+    [
+      "a negative output price (System Architecture - Price table, T-CL7)",
+      { output: -0.01 },
+    ],
+    [
+      "a negative cacheWrite price (System Architecture - Price table, T-CL7)",
+      { cacheWrite: -0.01 },
+    ],
+    [
+      "a negative cacheRead price (System Architecture - Price table, T-CL7)",
+      { cacheRead: -0.01 },
+    ],
     [
       "effectiveFrom with a UTC offset",
       { effectiveFrom: "2026-01-01T00:00:00+10:00" },

@@ -206,3 +206,64 @@ describe("splitModelCost - canonical byUser keys (Rule 20.14; Access Control - C
     expect(Object.keys(byService)).toEqual(["Payments-API"]);
   });
 });
+
+// System Architecture, Per-User and Per-Service Cost
+// Estimation; Lambda Collector Flow step 5 (stored values are 6-decimal
+// roundings, and the shares of one model must add back to its cost): largest
+// remainder on the 6-decimal grid, so no rounding drift is left over.
+describe("splitModelCost - shares sum exactly to the model cost", () => {
+  const micros = (map: Record<string, { cost: number }>) =>
+    Object.values(map).map((entry) => Math.round(entry.cost * 1e6));
+  const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+  it("splits 0.1 three ways over three equal users and services without drift and without an _unattributed entry", () => {
+    // Naive rounding gives 3 x 0.033333 = 0.099999 and a 0.000001 residual.
+    const u = usage(
+      tokens(3, 0, 3),
+      {
+        "a@example.com": tokens(1, 0),
+        "b@example.com": tokens(1, 0),
+        "c@example.com": tokens(1, 0),
+      },
+      { alpha: tokens(1, 0), beta: tokens(1, 0), gamma: tokens(1, 0) },
+    );
+    const { byUser, byService } = splitModelCost({ modelCost: 0.1, usage: u });
+    for (const shares of [byUser, byService]) {
+      expect(Object.keys(shares)).not.toContain("_unattributed");
+      expect(total(micros(shares))).toBe(100_000);
+      for (const micro of micros(shares)) {
+        expect([33_333, 33_334]).toContain(micro);
+      }
+    }
+  });
+
+  it("includes the _unattributed residual in the exact sum and keeps every share within one micro-dollar of its ideal", () => {
+    const u = usage(
+      tokens(7, 0, 7),
+      {
+        "a@example.com": tokens(2, 0),
+        "b@example.com": tokens(2, 0),
+        "c@example.com": tokens(2, 0),
+      },
+      { alpha: tokens(2, 0), beta: tokens(2, 0), gamma: tokens(2, 0) },
+    );
+    const { byUser, byService } = splitModelCost({ modelCost: 0.1, usage: u });
+    for (const shares of [byUser, byService]) {
+      expect(total(micros(shares))).toBe(100_000);
+      expect(shares._unattributed).toMatchObject({
+        inputTokens: 0,
+        outputTokens: 0,
+        invocations: 0,
+        costEstimated: true,
+      });
+      const ideal = 100_000 * (2 / 7);
+      for (const [key, entry] of Object.entries(shares)) {
+        if (key === "_unattributed") continue;
+        expect(Math.abs(entry.cost * 1e6 - ideal)).toBeLessThan(1);
+      }
+      expect(
+        Math.abs((shares._unattributed?.cost ?? 0) * 1e6 - 100_000 / 7),
+      ).toBeLessThan(1);
+    }
+  });
+});

@@ -4,6 +4,8 @@ import type {
   SyncStatus,
 } from "@llm-usage-lens/shared";
 
+import type { HourlyTokens } from "./core/fallback";
+
 // Source: docs/specs/2026-05-15-system-architecture.md - "Collector code
 // layout" (the only seam between the pure core and AWS) and the
 // `UsageProvider` abstraction. Types only; the adapters live in
@@ -72,8 +74,20 @@ export type Clock = {
   now(): Date;
 };
 
-/** Warnings carry a usage type and an account id only (Rule 50.6). */
-export type LogFields = { usageType?: string; accountId?: string };
+/** Hourly tokens by model, for today's price-table estimate (Today's cost fallback). */
+export type HourlySource = {
+  hourly(
+    accounts: readonly AccountMeta[],
+    range: DateRange,
+  ): Promise<HourlyTokens[]>;
+};
+
+/** Warnings carry a usage type, an account id and a model key only (Rule 50.6). */
+export type LogFields = {
+  usageType?: string;
+  accountId?: string;
+  modelKey?: string;
+};
 
 export type Logger = {
   info(event: string, fields?: LogFields): void;

@@ -20,6 +20,7 @@ One root [`vitest.config.ts`](../../vitest.config.ts) with five projects (the fi
 | `infra` | node | `infra/**/*.test.ts` (CDK stack tests) | nothing |
 | `collector` | node | `apps/collector/**/*.test.ts` except `*.integration.test.ts` (the collector's unit tests; its DynamoDB Local tests run in `integration`) | nothing |
 
+- `collector`: `apps/collector/tsconfig.json` maps `@/*` to the dashboard **for tests only** (the T-CL20 integration test reads rollups with the dashboard's read functions); `apps/collector/src/structure.test.ts` fails if a non-test file under `src/` or `scripts/` imports `@/` or the dashboard (Rule 10.5).
 - `unit` loads [`test/setup/vitest.setup.ts`](../../apps/dashboard/test/setup/vitest.setup.ts)
   (jest-dom matchers and the jsdom shims).
 - `integration-serial` has the same settings as `integration` (one shared

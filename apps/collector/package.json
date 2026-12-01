@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "capture": "tsx scripts/capture.ts"
+    "capture": "tsx scripts/capture.ts",
+    "run:local": "tsx scripts/run-local.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock": "^3.1170.0",
@@ -13,7 +14,9 @@
     "@aws-sdk/client-cloudwatch": "^3.1170.0",
     "@aws-sdk/client-cloudwatch-logs": "^3.1170.0",
     "@aws-sdk/client-cost-explorer": "^3.1170.0",
+    "@aws-sdk/client-dynamodb": "^3.1170.0",
     "@aws-sdk/client-sts": "^3.1170.0",
+    "@aws-sdk/lib-dynamodb": "^3.1170.0",
     "@llm-usage-lens/shared": "workspace:*",
     "zod": "^4.6.7"
   },

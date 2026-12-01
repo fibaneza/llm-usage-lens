@@ -258,6 +258,19 @@ Cost Explorer data lags 8-24 hours. Each Lambda run refreshes two days:
 
 The dashboard shows a subtle indicator on today's data: "Cost data finalizes within 24h."
 
+**A finalised day with no Cost Explorer row (proposal, 2026-12-01, CL2
+review; not built).** Cost Explorer can lag up to 24 hours, so at the
+first run after midnight "yesterday" may have CloudWatch tokens for a
+model but no Cost Explorer row yet. CL2 stores that model as an exact `0`
+with `costFinalized: true`, which is wrong until Cost Explorer catches up
+and is then never revisited. Proposal: a day is `costFinalized: true` only
+when Cost Explorer has a row for every model with tokens that day, or once
+the day is two days old; until then the run keeps it `false` and the
+model's cost absent with `priceMissing`-style marking, and the collector
+also refreshes the day before yesterday while any of its entries is not
+finalised. The lag is measured from the user's capture in CL4, which
+builds or amends this rule.
+
 ### Per-User and Per-Service Cost Estimation
 
 CloudTrail Lake provides per-user and per-service invocations and token counts (exact). Cost Explorer provides per-account and per-model cost (exact). Per-user and per-service cost are proportional estimates:
@@ -627,6 +640,14 @@ Both apps depend on `@llm-usage-lens/shared` (workspace package). Phase 1 scaffo
 note, so the merge is tested without AWS and the OpenTelemetry provider
 stays a later swap; a fifth Vitest project, `collector`, runs its unit
 tests in Node.)
+
+**Registry read (agent decision, 2026-12-01, CL3 review).** The CL3
+account-registry reader is a `Scan` filtered to `ACCT#*` / `META`, for
+DynamoDB Local and v1 testing only: a `Scan` needs `dynamodb:Scan` on the
+whole table, which Platform — *Data isolation* does not allow the collector.
+The deploy waits for PERF-1b, after which the reader uses the registry
+index by `Query` (implementation-phases — Phase 6 *Tasks*, Deploy
+prerequisite).
 
 **Negative amounts.** The Cost Explorer adapter asks for usage records
 only; the core also drops a row with a negative amount and logs it,
