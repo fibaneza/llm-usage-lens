@@ -146,7 +146,7 @@ Organisation settings that are not secrets or deployment wiring (LiteLLM operati
 | `pnpm exec vitest run path/to/file.test.ts` | Runs a single test file |
 | `pnpm --filter @llm-usage-lens/infra synth` | `cdk synth` for the platform stacks (needs the CDK context; never deploys) |
 
-`pnpm test:e2e` takes a cross-worktree lock (`scripts/e2e-lock.mjs`, a directory `e2e-run.lock` in the git common dir) because every worktree's run shares port 3211 and the `bedrock-usage` table. A second run waits and polls every 15 s. A lock is taken over only when its owner pid is dead or it is older than `E2E_LOCK_STALE_MIN` (default 45). After `E2E_LOCK_WAIT_MIN` (default 60) minutes of waiting it exits with code 75. `E2E_LOCK_OWNER` labels the holder; `E2E_LOCK=off` skips the lock.
+`pnpm test:e2e` takes a cross-worktree lock (`scripts/e2e-lock.mjs`, a directory `e2e-run.lock` in the git common dir) because every worktree's run shares port 3211 and the `bedrock-usage` table (superseded 2026-12-02 by testing guide — *E2E table* (ET-D1): the e2e table is `bedrock-usage-e2e`; the port is still shared). A second run waits and polls every 15 s. A lock is taken over only when its owner pid is dead or it is older than `E2E_LOCK_STALE_MIN` (default 45). After `E2E_LOCK_WAIT_MIN` (default 60) minutes of waiting it exits with code 75. `E2E_LOCK_OWNER` labels the holder; `E2E_LOCK=off` skips the lock.
 
 ### Git Hooks & CI
 

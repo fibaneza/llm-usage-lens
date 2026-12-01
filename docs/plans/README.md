@@ -44,6 +44,7 @@ Run plans, named `<YYYYMMDD>_<slug>.md` by the date each was first written (user
 | `20261201_fixes_approve_existing_team_leads_member_list.md` | Fixes (user, 2026-12-01): approve a person imported by the LiteLLM sync (AP2), make a member a team lead and back (TL1), the Team page member list with role, join date, spend and sort (TMV1); FQ0 spec | Queued |
 | `20261201_round6_phase5_rest_prereqs_l7_l8.md` | Round 6 (user, 2026-12-01): PERF-1b, PM1, PR1 (Sydney prices), CL6, L7 key requests, L8 finance statement, the rest of Phase 5 (P5C, P5A, P5R, P5J, P5W); PD0 spec | Queued |
 | `20261202_simpler_department_and_account_form.md` | Fixes (user, 2026-12-02): a new team may name a new department (DP1; internal-admin and internal-org-admin, Q-DP-1), a simpler Add account form (AF1); FD0 spec | Queued |
+| `20261202_e2e_own_table_audit_seconds.md` | Fixes (user, 2026-12-02): e2e on its own table bedrock-usage-e2e, stale test tables swept (ET1); audit records show seconds (AT1); FT0 spec | Queued |
 
 Removed on 2026-11-18, all units on `main`: the POC plan (`poc/` is built),
 the app config file plan (unit CFG, `5484f12`), the base path plan (unit BP,
@@ -105,6 +106,7 @@ Spec units come before code.
 | 24j | **Team fixes:** FQ0, then AP2 -> TL1 and TMV1 | `20261201_fixes_approve_existing_team_leads_member_list.md` | queued, ahead of Round 6 | Approve an imported person, leads by picking, the member list columns and sort |
 | 24k | **Round 6:** PD0, then PERF-1b, PM1, PR1, CL6, L7, L8, P5C, P5A, P5R, P5J, P5W | `20261201_round6_phase5_rest_prereqs_l7_l8.md` | queued after the team fixes; usage tiers in the plan | Collector deploy prerequisites, LiteLLM L7 and L8, the rest of Phase 5 |
 | 24l | **Department form:** FD0, then DP1 (after TL1) and AF1 (after TMV1) | `20261202_simpler_department_and_account_form.md` | queued, ahead of Round 6 | Name a department when making a team; Add account form simplified |
+| 24m | **E2E table and audit seconds:** FT0, then ET1 (lands alone, CI e2e green first) and AT1 | `20261202_e2e_own_table_audit_seconds.md` | queued | E2E never resets the dev table; audit Time shows seconds |
 | 25 | **Phase 5** polish and accessibility | `20261103_master.md` | fluid workspace done (`85609ea`); compact workspace slices A, B1, B2, B2b on `main`; **the rest is open** | Full accessibility audit (includes the focus-ring token), responsive checks, e2e journeys, and the periodic read-only **security and best-practices review** (HIGH findings block the next unit) |
 
 **Parallel allowances** (user direction, recorded in Rule 30 and
@@ -151,6 +153,7 @@ and gets the Settings → Sync **Refresh now** button (user, 2026-11-18).
 | `20261201_fixes_approve_existing_team_leads_member_list.md` | `/goal <unit> of docs/plans/20261201_fixes_approve_existing_team_leads_member_list.md is ready: at a green branch gate with its handover sent` (AP2, TL1 `improvements_worker`; TMV1 `litellm_worker`) |
 | `20261201_round6_phase5_rest_prereqs_l7_l8.md` | `/goal <unit> of docs/plans/20261201_round6_phase5_rest_prereqs_l7_l8.md is ready: at a green branch gate with its handover sent` (per the plan's queues) |
 | `20261202_simpler_department_and_account_form.md` | `/goal <unit> of docs/plans/20261202_simpler_department_and_account_form.md is ready: at a green branch gate with its handover sent` (DP1 `improvements_worker`; AF1 `litellm_worker`) |
+| `20261202_e2e_own_table_audit_seconds.md` | `/goal <unit> of docs/plans/20261202_e2e_own_table_audit_seconds.md is ready: at a green branch gate with its handover sent` (ET1, AT1 `bedrock_worker`) |
 
 Send the instruction first (for example "Run docs/plans/20261109_rbac.md for unit
 R3 in this worktree…", mentioning the plan with `@docs/plans/20261109_rbac.md`),

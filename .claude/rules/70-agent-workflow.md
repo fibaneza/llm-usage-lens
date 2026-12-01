@@ -188,8 +188,11 @@ review = quality-reviewer + spec-guardian + ecc reviewers
       so it runs only where it can catch a defect nothing else does:
       - **Shared files** (they affect every page or the e2e harness):
         `e2e/support/**`, `playwright.config.ts`, `scripts/e2e-lock.mjs`,
-        `scripts/seed*.ts`, `test/fixtures/role-probe-seed.ts`,
-        `test/fixtures/e2e-identity-seed.ts`, `lib/nav.ts`, `lib/auth/**`,
+        `scripts/seed*.ts`, `scripts/e2e-prepare-table.ts` (the e2e table
+        prepare step, testing guide — *E2E table*, ET-D2; added 2026-12-02),
+        `test/fixtures/role-probe-seed.ts`,
+        `test/fixtures/e2e-identity-seed.ts`, `test/fixtures/e2e-*-seed.ts`
+        (added 2026-12-02: they are part of the e2e harness), `lib/nav.ts`, `lib/auth/**`,
         `app/layout.tsx`, `app/dashboard/layout.tsx`, `app/globals.css`,
         `components/layout/**`, `components/ui/**`,
         `components/providers/**`, `auth.ts`, `proxy.ts`, `next.config.ts`.

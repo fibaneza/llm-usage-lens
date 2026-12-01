@@ -1257,6 +1257,32 @@ direction. Run plan:
 One branch and one squash commit per unit (Rule 30.4). DP1 and AF1 do not
 depend on each other.
 
+## Maintenance, 2026-12-02 (units FT0, ET1, AT1)
+
+At the user's direction (relay, 2026-12-01T20:59:03Z; the user, 2026-12-02:
+"Recommended options and continue"). Run plan:
+`docs/plans/20261202_e2e_own_table_audit_seconds.md`.
+
+- [ ] **FT0** (coordinator): this spec text.
+- [ ] **ET1** — e2e on its own table; stale test tables are swept. Branch
+  `chore/e2e-own-table`. Verify: T-ET1–T-ET7 (T-ET7 on the push; testing
+  guide — *E2E table*). The user answered Q-ET-1 "Yes, three files once"
+  (2026-12-02): ET1 may run `e2e/dev-login.spec.ts`,
+  `e2e/manage-user-page.spec.ts` and `e2e/teams.spec.ts` locally, once,
+  inside the e2e lock, before `ready` (an exception to the no-local-e2e
+  standing rule of 2026-11-30; reason: ET1 changes the harness, and a
+  mistake would otherwise show only after the push and turn `main` red).
+  ET1 also replaces the reset-and-seed step (`pnpm db:seed:empty && pnpm
+  db:seed`) in `.claude/prompts/worker_prompt.md` and
+  `.claude/prompts/coordinator_prompt.md` with `pnpm test:e2e -- <specs>`
+  (ET-D2), in the same commit as the behaviour.
+- [ ] **AT1** — seconds on audit times. Branch
+  `fix/audit-time-seconds`. Verify: T-AT1–T-AT4 (Design System — *Time
+  display*).
+
+One branch and one squash commit per unit (Rule 30.4). ET1 lands alone,
+not in a batch with another unit, so that a red CI run is its own.
+
 ## Round 6 — the rest of Phase 5, the collector's deploy prerequisites, L7 and L8 (user, 2026-12-01)
 
 The user, 2026-12-01: "Plan the next round from what is still open: the

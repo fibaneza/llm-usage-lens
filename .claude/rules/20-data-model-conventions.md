@@ -58,4 +58,7 @@ Source: `docs/specs/2026-05-15-data-model.md`.
     day** (a rollup day, a chart axis, a date range) is never shifted
     and keeps its "UTC" label (item 1). API answers and exports stay
     ISO 8601 UTC (LiteLLM spec — LD20, user, 2026-11-15; Design System —
-    *Time display*).
+    *Time display*). An **audit record's** time also shows seconds
+    (`1 Dec 2026, 14:05:09 AEDT`, a second function in the same module;
+    user, 2026-12-02, Design System — *Time display*, AT-D1); every other
+    instant keeps minutes.

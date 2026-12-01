@@ -46,10 +46,29 @@ One root [`vitest.config.ts`](../../vitest.config.ts) with five projects (the fi
   [`test/setup/integration-global-setup.ts`](../../apps/dashboard/test/setup/integration-global-setup.ts)
   deletes every table of this pid (and refuses a non-local endpoint), so
   several worktrees can share one DynamoDB Local. A run that is killed
-  (SIGKILL, a closed terminal) skips that teardown and leaves its
-  `bedrock-usage-test-*` tables; delete them by hand against DynamoDB Local
-  only (for example with `dynamodb-admin`, or `aws dynamodb delete-table`
-  with `--endpoint-url http://localhost:8000`), never against an AWS endpoint.
+  (SIGKILL, a closed terminal) skips that teardown and leaves its tables
+  *(superseded 2026-12-02 by ET-D6–ET-D8 below: the next run sweeps them; the
+  old advice to delete them by hand no longer applies)*.
+  - **Stale test tables (unit ET1).** The sweep, `db:clean-test-tables` and the
+    e2e prepare step delete tables only through the SDK's `DeleteTable` on the
+    DynamoDB Local client (`isLocalEndpoint`); they never call the `aws` CLI,
+    which the settings deny list blocks and which must not be routed around.
+    - **ET-D6 — the sweep.** At the **start** of an integration run the
+      global setup deletes every `bedrock-usage-test-…` table that was
+      created more than **3 hours** ago (`CreationDateTime`), and at the end
+      it deletes this run's tables as before. *(Agent decision; reason: a
+      table's age is true on any machine and in any process namespace,
+      where a "is this pid alive" test is not when a container and the host
+      share one DynamoDB Local; no run lasts 3 hours.)* It never deletes a
+      table of another run that is younger than that, so several worktrees
+      can still share one instance.
+    - **ET-D7 — by hand.** `pnpm db:clean-test-tables` does the same sweep on
+      demand; `--all` deletes every `bedrock-usage-test-…` table whatever its
+      age, for when no run is active.
+    - **ET-D8 — what is never deleted.** Only names that start with
+      `bedrock-usage-test-` (with the dash) are candidates: never
+      `bedrock-usage`, `bedrock-usage-e2e`, `bedrock-usage-probe-r5` or any
+      other table. A non-local endpoint is refused before any call.
 - Every project sets `restoreMocks`, `unstubEnvs` and `unstubGlobals`: spies,
   `vi.stubEnv` and `vi.stubGlobal` are undone after each test. A test does not
   need its own `afterEach` for them.
@@ -146,19 +165,75 @@ uncompiled route took about 3.3 s with seven workers compiling. Axe scans first 
 (`e2e/support/animations.ts`), because a scan mid-transition reads
 interpolated colours.
 
+### E2E table (unit ET1)
+
+Replaces the sentences that said e2e uses the seeded `bedrock-usage` table
+and that CI seeds it with `pnpm db:create-table` and `pnpm db:seed`.
+
+- **ET-D1 — its own table.** `E2E_TABLE` is `bedrock-usage-e2e`. The
+  main project, the prefixed project and the LiteLLM probe use it; the
+  role probe keeps `bedrock-usage-probe-r5`. Every e2e fixture and seed
+  takes the name from `e2e/support/constants.ts`; no other file holds a
+  table name. No e2e or probe code names the default table
+  (`bedrock-usage`).
+- **ET-D2 — the run prepares it** *(agent decision; reason: the same
+  command then works locally and in CI, and nobody seeds by hand)*.
+  `pnpm test:e2e` (and the two `probe:litellm` commands) first runs one
+  prepare step (`scripts/e2e-prepare-table.ts`), inside the e2e lock and before any e2e web server starts:
+  it deletes `bedrock-usage-e2e` if it exists, creates it and loads the
+  default seed (the profile of `pnpm db:seed`).
+- **ET-D3 — a fresh table every run** *(agent decision; reason: a local
+  run then starts as CI does, so "passes alone, fails in the full run"
+  from an earlier run's leftovers cannot happen; the cost is a few
+  seconds)*. State an earlier run saved (a LiteLLM connection, toggles,
+  identities) is gone at the next run.
+- **ET-D4 — guards.** The prepare step deletes and recreates **only** the
+  exact table named by `E2E_TABLE` (`bedrock-usage-e2e`) and refuses every
+  other name, the default table `bedrock-usage` included. It also refuses
+  an endpoint that is not local (`isLocalEndpoint`), and then deletes
+  nothing. `pnpm dev` and the `db:*` commands are unchanged and keep the
+  default table.
+- **ET-D5 — CI.** The `e2e` and `e2e-dev` jobs no longer run
+  `pnpm db:create-table` and `pnpm db:seed`; `pnpm test:e2e` prepares the
+  table. The `test` job is unchanged. `.github/ACTIONS.md` says so.
+
+**Tests (ET1).**
+
+- **T-ET1** (structure, reads files) `E2E_TABLE` differs from the default
+  table name; no file under `e2e/`, `probe/` or `test/fixtures/` holds
+  the default table name as a literal.
+- **T-ET2** (integration) prepare, run on a table that holds a marker
+  item: afterwards the table holds the default seed and not the marker;
+  a second table that stands for the dev table still holds its marker.
+- **T-ET3** prepare refuses a non-local endpoint and refuses any name other
+  than `E2E_TABLE`, for example `bedrock-usage` or `bedrock-usage-probe-x`;
+  no `DeleteTable` is sent.
+- **T-ET4** the sweep, with an injected clock: of a stale test table, a
+  young one and this run's own, only the stale one goes; tables named
+  `bedrock-usage`, `bedrock-usage-e2e`, `bedrock-usage-probe-r5` and
+  `bedrock-usage-testing` stay whatever their age; a non-local endpoint
+  is refused.
+- **T-ET5** `db:clean-test-tables`: the same rule; `--all` also deletes
+  the young test table and still none of the others, and `--all` also
+  refuses a non-local endpoint before any call.
+- **T-ET6** `playwright test --list` loads the config with the default
+  servers and with `E2E_SERVERS=dev`.
+- **T-ET7** CI: the `e2e` and `e2e-dev` jobs are green without their
+  create and seed steps. Ticked only after the user's push.
+
 ### E2E without LiteLLM
 
 CI's e2e job starts from a freshly seeded table (`pnpm db:create-table`,
 `pnpm db:seed`) with **no stored LiteLLM connection**, so LiteLLM is _not
 configured_ there (the base URL lives in the connection item; the e2e service
-key alone is not enough). Locally, a connection saved by an earlier run (the
+key alone is not enough) *(CI no longer seeds by hand: superseded 2026-12-02 by *E2E table* (ET-D1–ET-D5, unit ET1); e2e runs on its own table, `bedrock-usage-e2e`, which `pnpm test:e2e` recreates and seeds)*. Locally, a connection saved by an earlier run (the
 `dev-login` spec stores one) persists in DynamoDB Local and hides that state.
 Every page must render without a `5xx` or a console error when LiteLLM is not
 configured: it shows "LiteLLM not configured" (Design System — _LiteLLM Page_, _States_; LiteLLM spec LD37). Before `ready`, when a change touches
-a LiteLLM page or route, reset the local table first, as CI does:
+a LiteLLM page or route, run the targeted specs; `pnpm test:e2e` recreates and seeds `bedrock-usage-e2e` itself, as CI starts (superseded 2026-12-02 by *E2E table* (ET-D2, ET-D3): the manual reset and seed commands are gone):
 
 ```bash
-pnpm db:seed:empty && pnpm db:seed && CI=1 pnpm --filter @llm-usage-lens/dashboard exec node ../../scripts/e2e-lock.mjs playwright test smoke responsive manage-pages
+CI=1 pnpm test:e2e -- smoke responsive manage-pages
 ```
 
 (Added 2026-11-17 after `main` e76e2e5 went red in CI: the Organisation route

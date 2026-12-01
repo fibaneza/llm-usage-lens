@@ -431,7 +431,7 @@ Accepted residual risks (LiteLLM spec — *Residual risks*):
 LiteLLM base URL other than `localhost:4000`, and is never part of
 `pnpm test:e2e`, `pnpm check` or CI. The service key stays in
 `apps/dashboard/.env.local`. The probe takes the e2e lock and uses the local
-`bedrock-usage` table, so it does not run alongside `pnpm test:e2e`.
+`bedrock-usage` table, so it does not run alongside `pnpm test:e2e` (superseded 2026-12-02 by testing guide — *E2E table* (ET-D1, ET-D2): the probe uses `bedrock-usage-e2e`, prepared by the same step; it still takes the e2e lock, so it still does not run alongside `pnpm test:e2e`).
 
 **Variables.**
 

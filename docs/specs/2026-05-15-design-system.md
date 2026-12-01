@@ -1491,7 +1491,7 @@ Legends are a custom swatch + foreground-text legend (series colour never used a
   zone name, so the text is the same on the server and in the browser
   and under any process time zone (T-P5T1, T-P5T3).
 - Surfaces: `SyncStatusBadge` and the last-run text
-  (`lib/format-last-run.ts`), the audit lists, notifications, the
+  (`lib/format-last-run.ts`), the audit lists (seconds on audit records: superseded 2026-12-02 by AT-D1 below), notifications, the
   Settings → Access sections, the Users panels (last sign-in, invited
   at), the team member panels, and the LiteLLM views, whose text does
   not change (T-P5T4).
@@ -1500,6 +1500,32 @@ Legends are a custom swatch + foreground-text legend (series colour never used a
 - A UTC calendar day is never passed to the formatter: rollup days,
   chart axes and the date range keep their day and their "UTC" label
   (Rule 20.1, 20.15; T-P5T2).
+- **Audit records show seconds (unit AT1, 2026-12-02).**
+  - **AT-D1 — an audit record's time shows seconds** *(user, 2026-12-02,
+    through the coordinator: "an instant on an audit record needs seconds
+    for ordering and forensics")*. Text: `1 Dec 2026, 14:05:09 AEDT`, from a
+    second function in `lib/sydney-time.ts`. It is used by every list of
+    audit records (the Audit log on Management → Audit, and any other list
+    of audit records). This supersedes, for audit records only, the P5T
+    sentence that the audit list uses the minute form.
+  - **AT-D2 — every other instant keeps minutes** (last run, last sign-in,
+    notifications, invites). `formatSydneyTime`, `formatSydneyDate` and
+    `sydneyTitle` do not change.
+  - **AT-D3 — the same rules as P5T.** Sydney zone with its label, the same
+    text on the server and in the browser, and a bare `YYYY-MM-DD` or a
+    missing value gives the fallback, never a shifted day (Rule 20.1,
+    20.15).
+  - **AT-D4 — unchanged:** API answers and the CSV export stay ISO 8601
+    UTC; the order of the list is the server's.
+  - **Tests (AT1).**
+    - **T-AT1** (unit, one row per class) the seconds form for an instant in
+      AEDT, one in AEST, one that is the next day in Sydney, one with
+      single-digit seconds (zero-padded), a bare day and a null (fallback).
+    - **T-AT2** the existing `sydney-time` tests pass unedited.
+    - **T-AT3** (component) the Audit log's Time cell shows seconds; two
+      records of the same minute read differently.
+    - **T-AT4** e2e (`manage-audit.spec.ts`): a Time cell matches the form
+      with seconds and the zone label. Written and listed.
 - **Agent decisions (2026-12-01, unit P5T).** `formatSydneyTime` gives
   date and time (`1 Dec 2026, 14:05 AEDT`); `formatSydneyDate` gives the
   date of an instant with its label (`1 Dec 2026 AEDT`), for the surfaces
@@ -1510,7 +1536,7 @@ Legends are a custom swatch + foreground-text legend (series colour never used a
   `YYYY-MM-DD` passed to either function returns the fallback, never a
   shifted day (T-P5T2). The Settings audit list shows date and time in
   one cell under the header "Time" (it showed only `HH:MM:SS` under
-  "Time (UTC)"; the range now spans days). Budget reset requests no
+  "Time (UTC)"; the range now spans days; minute form superseded 2026-12-02 by AT-D1: audit records show seconds). Budget reset requests no
   longer use the browser's zone.
 - The zone is not configurable in v1 (agent decision, 2026-12-01: LD20
   names one zone; a `display.timeZone` key is a later amendment).
