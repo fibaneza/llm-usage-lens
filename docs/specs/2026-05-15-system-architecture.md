@@ -666,6 +666,109 @@ argument only in tests (agent decision, 2026-12-01: the answer shapes do
 not depend on the region; the Sydney strings are confirmed at the first
 live run).
 
+*Capture tool details (agent decisions, 2026-12-01, unit CL1; reason: the
+spec fixes only the profile and the region, and the rest must be
+repeatable and leak nothing):* `--profile`, `--region` and `--out` are
+required, `--days` defaults to 2 (the simulator runs on two UTC days); the
+window is the last `--days` full UTC days, ending at the start of today
+(exclusive); `--event-data-store` takes the store id only (letters, digits,
+`-`, `_`) because it enters the Lake query text; Cost Explorer is always
+called in `us-east-1` (Rule 50.7). Output: `raw/<name>.json` and
+`sanitised/<name>.json` with the same names (fixed names or an index,
+never a name from the data) and `manifest.json` (`tool`, `toolVersion`,
+`region`, `days`, `calls`, `pages`, `capturedAt`; no account id); every
+path is resolved and refused outside `--out`, and an `--out` inside the
+repository is refused unless it is under the root `temp/` (the only
+gitignored capture place; a relative `--out` would otherwise land in
+`apps/collector/`, which is not ignored), with the message "--out inside
+the repository must be under the repository's temp/ folder"; an `--out`
+outside the repository is accepted only as an absolute path ("--out
+outside the repository must be an absolute path"; coordinator ruling,
+2026-12-01). The terminal shows only the
+file count, and on a failure only the error's name, because an AWS error
+message can carry an ARN with the account id (Rule 50.6). The sanitiser
+treats a 12-digit run not adjacent to another digit as an account id
+(ARNs, keys, values, and JSON held in strings such as `CloudTrailEvent` and
+a log event's `message`); key material (`AKIA`/`ASIA` key ids, 40-character
+mixed-case secrets, long tokens, `Bearer` values) becomes `[removed]`; in a
+`ModelInvocationLog` record the input and output bodies become
+`[removed]` and the token counts and metadata stay. *Amended 2026-12-01 (unit CL1, review
+round 1, coordinator ruling: privacy gaps are blockers because the user
+captures a real account):* the sanitiser fails closed. A log event's
+`message` becomes `[removed]` unless it parses to a `ModelInvocationLog`
+record, which is then scrubbed as above; in CloudTrail and CloudTrail Lake
+rows, `messages`, `prompt`, `inputText`, `body` and every `content` at any
+depth of `requestParameters` and `responseElements` (also inside JSON held
+in strings) become `[removed]`. A 12-digit integer is an account id like
+a 12-digit string and keeps its type; a 12-digit run is an id unless it is
+part of a longer digit run (`432198765432.5` is replaced; a longer run
+is kept because 13-digit epoch milliseconds must survive for the
+adapters). Personal data is
+replaced: every IPv4 address becomes `192.0.2.1` and every IPv6 address
+`2001:db8::1` (RFC 5737, RFC 3849), including `sourceIPAddress`; an IAM
+`userName` becomes `user-<n>`; the session part of an assumed-role ARN
+(`assumed-role/<role>/<session>`) and of a `principalId`
+(`AROA…:<session>`) becomes `session-<n>`, the same value always the same
+`n`. **Placeholders:** the first two distinct account ids map to
+`123456789012` and `111122223333`; the third and every later one map to
+`000000000000`, so `LINKED_ACCOUNT` groups of three or more accounts merge
+in the sanitised copy. That is accepted for the one-account sandbox
+(Q-56-1); a capture of more accounts keeps its raw copy under `temp/` for
+the counts. Details (agent decisions, 2026-12-01, same review round): the
+`message` rule applies to any string `message` at any depth (it errs
+toward removal); a numeric account id keeps its type, so the third
+placeholder reads `0` as a number; documentation addresses (RFC 5737,
+RFC 3849) are kept, and any other dotted quad (including a four-part
+version string) is replaced; an IAM user ARN's name (`:user/<name>`)
+becomes `user-<n>` like `userName`. *Amended again 2026-12-01 (unit CL1, review round 2, coordinator
+ruling: a denylist of body keys cannot be complete):* **bodies are kept by
+an allowlist.** Under every body parent — `requestParameters`,
+`responseElements`, `additionalEventData`, and a `ModelInvocationLog`'s
+`input` and `output` — only these keys survive, matched
+case-insensitively: `modelId`, `guardrailIdentifier`, `guardrailVersion`,
+`maxTokens`, `temperature`, `topP` (the `inferenceConfig` numbers),
+`inputTokens`, `outputTokens`, `totalTokens`, `inputTokenCount`,
+`outputTokenCount`, `inputContentType`, `outputContentType`, `stopReason`
+and `latency` (`performanceConfig`), plus the containers that hold them
+(`inferenceConfig`, `usage`, `performanceConfig`). Every other string under
+a body parent becomes `[removed]`, numbers and booleans are kept only for
+allowlisted keys, and the S3 body paths are dropped. A body string that is
+not JSON (CloudTrail Lake's `{k=v}` rendering) becomes `[removed]`; a
+string that parses to another JSON string is unwrapped and sanitised again,
+at most three times, and `[removed]` beyond that. Reason: the collector
+needs only the model, guardrail and token metadata (G1–G9), and anything
+unknown under a body may be prompt or response text. The session
+identities `userIdentity.sessionContext.sourceIdentity` and
+`onBehalfOf.userId` become `user-<n>`, and an IPv4-mapped IPv6 address
+(`::ffff:a.b.c.d`) becomes `2001:db8::1` as a whole. *Amended 2026-12-01 (unit CL1, review round 3; round 4 granted by the
+user):* the user-name keys `username`, `sourceidentity` and `userid`
+under `onbehalfof` are matched case-insensitively, both as JSON keys and
+as `key=value` pairs inside a non-JSON string (CloudTrail Lake returns
+the `userIdentity` column as `{k=v, …}` text), and each value becomes
+`user-<n>`. An allowlisted numeric key (`maxTokens`, `temperature`,
+`topP`, the token counts, `latency`) keeps only a number, and a string
+there becomes `[removed]`; `modelId` keeps a string only in the model-id
+shape (letters, digits and `.:-_/`, at most 200 characters), otherwise
+`[removed]`. In a CloudTrail Lake result, an `eventJson` column and a row
+that is a single string are bodies: `[removed]` unless they parse as JSON. Details (agent decisions, 2026-12-01, round 4): a `username` whose
+whole value is an email becomes `user<n>@example.com` as before, while
+`sourceidentity` and `userid` always become `user-<n>` (both are fake);
+Lake handling applies under a `QueryResultRows` key; Bedrock's
+`performanceConfig.latency` is an enum (`standard`, `optimized`), so under
+the numeric-only rule the sanitised copy shows `[removed]` there (open for
+the user: allow those two enum values). Details (agent
+decisions, 2026-12-01, same review round, fail closed): a
+`ModelInvocationLog` keeps its top-level metadata (`schemaType`,
+`schemaVersion`, `timestamp`, `accountId`, `region`, `requestId`,
+`operation`, `modelId`, `identity`, `inferenceRegion`, `errorCode`) and
+treats every other top-level field like a body; any string outside a body
+that is JSON-encoded text (such as a doubly encoded `CloudTrailEvent`) is
+unwrapped the same way, at most three times, then sanitised; an unknown key
+under a body becomes `[removed]` as a whole, container or not. A capture is
+run by a
+person into `temp/`; only sanitised files may be copied into
+`test/fixtures/captured/**` (CL4).
+
 ### Ground-truth checks (Round 5, 2026-12-01)
 
 Answered by unit CL4 from the captured data, before the adapters are

@@ -1185,7 +1185,7 @@ User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lak
 - [ ] **P5S2** Section states: Management, Settings, Account (`feature/phase-5-section-states-manage`)
   Verify: T-P5S1–T-P5S6 for its pages
 - [ ] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit)
-- [ ] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`)
+- [x] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`; built on `feature/phase-6-collector-package`, 2026-12-01)
   Verify: T-CL1–T-CL3 (System Architecture — *Collector code layout*, *Captured data*)
 - [ ] **CL2** Collector core (`feature/phase-6-collector-core`)
   Verify: T-CL4–T-CL14 (System Architecture — *Lambda Collector Flow*, *Three-source merge rules*, *Today's cost fallback*, *Price table*; Data Model — *DailyRollup*)

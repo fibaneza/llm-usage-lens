@@ -10,14 +10,15 @@ own test setup).
 
 ## Projects
 
-One root [`vitest.config.ts`](../../vitest.config.ts) with four projects.
+One root [`vitest.config.ts`](../../vitest.config.ts) with five projects (the fifth, `collector`, added 2026-12-01 by unit CL1; System Architecture — *Collector code layout*).
 
 | Project | Environment | Matches | Needs |
 |---|---|---|---|
-| `unit` | jsdom (React Testing Library, jest-dom, user-event) | `apps/**`, `packages/**`, `scripts/**` — `*.test.ts(x)` | nothing |
+| `unit` | jsdom (React Testing Library, jest-dom, user-event) | `apps/**` (not `apps/collector/**`), `packages/**`, `scripts/**` — `*.test.ts(x)` | nothing |
 | `integration` | node | `*.integration.test.{ts,tsx}` under `apps/`, `packages/`, `scripts/` | DynamoDB Local on `:8000` |
 | `integration-serial` | node | the `*.integration.test.ts` files that cannot run beside others (below; today one) | DynamoDB Local on `:8000` |
 | `infra` | node | `infra/**/*.test.ts` (CDK stack tests) | nothing |
+| `collector` | node | `apps/collector/**/*.test.ts` except `*.integration.test.ts` (the collector's unit tests; its DynamoDB Local tests run in `integration`) | nothing |
 
 - `unit` loads [`test/setup/vitest.setup.ts`](../../apps/dashboard/test/setup/vitest.setup.ts)
   (jest-dom matchers and the jsdom shims).
@@ -89,15 +90,16 @@ docker compose -f .devcontainer/docker-compose.yml up -d dynamodb-local
 
 | Command | Runs |
 |---|---|
-| `pnpm test` | all four projects |
+| `pnpm test` | all five projects |
 | `pnpm test:unit` | `unit` only (no DynamoDB) |
 | `pnpm test:integration` | `integration` and `integration-serial` |
 | `pnpm test:infra` | `infra` only |
+| `pnpm exec vitest run --project collector` | `collector` only (no DynamoDB) |
 | `pnpm exec vitest run --project integration --no-file-parallelism` | integration files one at a time, for a debug (or `--maxWorkers=1`) |
 | `pnpm exec vitest run path/to/foo.test.ts` | one file |
 | `pnpm exec vitest run --project unit lib/auth` | one project, filtered by path |
 | `pnpm exec vitest run --changed $(git merge-base main HEAD)` | the tests impacted by a branch (Rule 70.12) |
-| `pnpm test:coverage` | all four projects with coverage |
+| `pnpm test:coverage` | all five projects with coverage |
 | `pnpm check` | the full local gate (typecheck, lint, format, all tests, build, bundle scan) |
 
 The pre-push hook runs `unit` and `infra`; CI runs everything

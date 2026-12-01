@@ -4,8 +4,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // Root Vitest config scoping the suite to the dashboard workspace (apps +
-// packages + scripts + infra) and keeping the standalone simulator out. Four
-// projects (docs/guides/testing.md):
+// packages + scripts + infra + collector) and keeping the standalone simulator
+// out. Five projects (docs/guides/testing.md):
 //  - `unit`: jsdom + React Testing Library; needs no external services.
 //  - `integration`: node, `*.integration.test.{ts,tsx}` against DynamoDB Local
 //    (localhost:8000; Rule 60.22). Runs as its own group (`groupOrder: 1`)
@@ -19,7 +19,10 @@ import { defineConfig } from "vitest/config";
 //    `SERIAL_INTEGRATION_FILES` only, one file at a time after the
 //    `integration` group (`groupOrder: 2`; implementation-phases, test speed, D-TS5).
 //  - `infra`: node, the CDK stack tests in `infra/` (no DOM, no setup file).
-// The pre-push hook runs `unit` and `infra`; CI and `pnpm test` run all four.
+//  - `collector`: node, the unit tests of `apps/collector` (System
+//    Architecture — Collector code layout; its DynamoDB Local tests are
+//    `*.integration.test.ts` in the `integration` project).
+// The pre-push hook runs `unit` and `infra`; CI and `pnpm test` run all five.
 // Both integration projects list the same global setup; its teardown runs once
 // per project when the whole run ends (after the serial group) and only deletes
 // this run's tables, so the second run is a harmless no-op.
@@ -105,6 +108,7 @@ export default defineConfig({
         "apps/dashboard/{auth,env,proxy,instrumentation}.ts",
         "packages/shared/src/**",
         "infra/{bin,lib}/**",
+        "apps/collector/{src,scripts}/**",
         "scripts/**",
       ],
       exclude: [
@@ -147,6 +151,7 @@ export default defineConfig({
             "**/cdk.out/**",
             "**/e2e/**",
             "tools/**",
+            "apps/collector/**",
           ],
         },
       },
@@ -199,6 +204,15 @@ export default defineConfig({
           ...isolation,
           include: ["infra/**/*.test.ts"],
           exclude: ["**/node_modules/**", "**/cdk.out/**"],
+        },
+      },
+      {
+        test: {
+          name: "collector",
+          environment: "node",
+          ...isolation,
+          include: ["apps/collector/**/*.test.ts"],
+          exclude: ["**/*.integration.test.ts", "**/node_modules/**"],
         },
       },
     ],
