@@ -79,7 +79,7 @@ function viewFor(
 
 // Header sync indicator wired to SyncStatus (Design System — Component
 // Inventory: "Last sync time + status indicator"; the last run time is in the
-// aria-label and title, in UTC). The status word keeps the foreground token for
+// aria-label and title, in Australia/Sydney time with its zone label, Rule 20.15). The status word keeps the foreground token for
 // 4.5:1 text contrast (Rule 60.30); only the icon carries the tone. A missing SyncStatus item is
 // the neutral "never synced" state (Rule 20.9) and a failed request stays a
 // neutral status too; both announce politely as `status`, never `alert`. Below

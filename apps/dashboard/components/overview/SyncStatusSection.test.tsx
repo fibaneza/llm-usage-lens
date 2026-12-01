@@ -77,13 +77,13 @@ describe("SyncStatusSection", () => {
     expect(screen.queryByText(/next sync in/i)).not.toBeInTheDocument();
   });
 
-  it("shows the run status, the last run time in explicit UTC, and the countdown", async () => {
+  it("shows the run status, the last run time in Sydney time (Rule 20.15, T-P5T4), and the countdown", async () => {
     stubApi({ syncStatus: () => apiResponse({ data: syncedFixture() }) });
     renderSection();
     await settle();
 
     expect(screen.getByText(/success/i)).toBeInTheDocument();
-    expect(screen.getByText(/10:00.*UTC|UTC.*10:00/)).toBeInTheDocument();
+    expect(screen.getByText(/20 Jan 2026, 21:00 AEDT/)).toBeInTheDocument();
     expect(definition("Next sync")).toHaveTextContent("in 42 min");
   });
 
@@ -97,7 +97,7 @@ describe("SyncStatusSection", () => {
     expect(definition("Status")).toHaveTextContent("Success");
     const lastRun = definition("Last run").querySelector("time");
     expect(lastRun).toHaveAttribute("datetime", "2026-01-20T10:00:00.000Z");
-    expect(lastRun).toHaveTextContent(/10:00.*UTC|UTC.*10:00/);
+    expect(lastRun).toHaveTextContent(/20 Jan 2026, 21:00 AEDT/);
     expect(lastRun).toHaveClass("font-mono");
     expect(definition("Next sync")).toHaveTextContent("in 42 min");
   });
@@ -132,7 +132,7 @@ describe("SyncStatusSection", () => {
     expect(definition("Next sync")).toHaveTextContent("in 40 min");
   });
 
-  describe("last run time is UTC regardless of the host timezone (Rule 20.1)", () => {
+  describe("last run time is Sydney time regardless of the host timezone (Rule 20.15, T-P5T3)", () => {
     const originalTz = process.env.TZ;
 
     afterEach(() => {
@@ -148,7 +148,7 @@ describe("SyncStatusSection", () => {
         renderSection();
         await settle();
 
-        const lastRun = screen.getByText(/10:00.*UTC|UTC.*10:00/);
+        const lastRun = screen.getByText(/20 Jan 2026, 21:00 AEDT/);
         expect(lastRun).toBeInTheDocument();
       },
     );

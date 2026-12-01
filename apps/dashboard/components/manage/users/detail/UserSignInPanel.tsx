@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { Panel } from "@/components/display/Panel";
 import { AUTH_METHOD_LABELS } from "@/lib/auth/roles";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 // Design System - "The user page (unit US2)" D-US10, D-US12: how the person
 // signs in; a password user also shows the SSO reference read-only when the
@@ -48,7 +49,7 @@ export function UserSignInPanel({
         ) : null}
         {isPassword && sso?.boundAt ? (
           <p className="text-sm">
-            Signs in with SSO since {sso.boundAt.slice(0, 10)}
+            Signs in with SSO since {formatSydneyDate(sso.boundAt)}
           </p>
         ) : null}
         {isPassword && canOpenPasswordUsers ? (

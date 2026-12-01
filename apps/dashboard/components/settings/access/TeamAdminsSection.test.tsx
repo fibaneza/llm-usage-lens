@@ -373,7 +373,8 @@ const adminInvite = (over: Record<string, unknown> = {}) => ({
   scopeType: "team",
   scopeId: "team-pay",
   createdBy: "oid-admin",
-  createdAt: "2026-11-12T09:00:00.000Z",
+  // 15:00 UTC is already the next day in Sydney (Rule 20.15, T-P5T4).
+  createdAt: "2026-11-12T15:00:00.000Z",
   version: 1,
   ...over,
 });
@@ -401,7 +402,7 @@ const pendingRoute = (items: () => unknown[]) => (call: { search: string }) => {
 const LEAD = /^lead@example\.com/;
 
 describe("TeamAdminsSection invites in the admins list (T-TM1)", () => {
-  it("lists a team's admin invites with 'Invited — not an admin yet' and the UTC date; not other scopes' nor member invites", async () => {
+  it("lists a team's admin invites with 'Invited — not an admin yet' and the Sydney date with its zone label; not other scopes' nor member invites", async () => {
     stubAccessApi(
       routes({
         "GET /api/access/pending": pendingRoute(() => [
@@ -417,7 +418,7 @@ describe("TeamAdminsSection invites in the admins list (T-TM1)", () => {
     renderWithProviders(<TeamAdminsSection viewer={ADMIN} teamId="team-pay" />);
     const row = await screen.findByRole("row", { name: LEAD });
     expect(row).toHaveTextContent("Invited — not an admin yet");
-    expect(row).toHaveTextContent("2026-11-12");
+    expect(row).toHaveTextContent("13 Nov 2026 AEDT");
     expect(screen.getByRole("row", { name: /Bob Brown/ })).toBeVisible();
     expect(
       screen.queryByRole("row", { name: /other@example\.com/ }),

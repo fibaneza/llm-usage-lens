@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { formatSydneyTime } from "@/lib/sydney-time";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Visibility and
 // inheritance" (organisation cap: until an internal-admin records the works-
@@ -32,10 +33,6 @@ import { sectionData } from "@/lib/query/section-data";
 // PUT internal-admin). The spec defines no withdrawal, so there is no revoke.
 const MAX_REFERENCE = 200;
 const KEY = ["access", "per-user-approval"] as const;
-
-function utcStamp(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
-}
 
 export function PerUserApprovalSection({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
@@ -92,7 +89,7 @@ export function PerUserApprovalSection({ canEdit }: { canEdit: boolean }) {
           <dt className="text-muted-foreground">Approved by</dt>
           <dd>{personName(names, state.approvedBy)}</dd>
           <dt className="text-muted-foreground">Approved on</dt>
-          <dd>{utcStamp(state.approvedAt)}</dd>
+          <dd>{formatSydneyTime(state.approvedAt)}</dd>
           <dt className="text-muted-foreground">Reference</dt>
           <dd>{state.reference}</dd>
         </dl>

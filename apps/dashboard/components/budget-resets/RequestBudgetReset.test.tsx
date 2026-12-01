@@ -122,6 +122,25 @@ describe("RequestBudgetReset visibility (MG-D11: hidden, never dead)", () => {
     expect(screen.queryByRole("button", OPEN_BUTTON)).toBeNull();
   });
 
+  // Rule 20.15, T-P5T4: createdAt is an instant, shown as its Sydney date with
+  // the zone label (2026-11-14T15:00Z is 15 Nov 02:00 AEDT).
+  it("the open request's date is a Sydney date with its zone label", async () => {
+    stub(() =>
+      apiResponse({
+        data: mine({
+          eligibility: { canRequest: false, reason: "open-request" },
+          open: { ...VIEW, createdAt: "2026-11-14T15:00:00.000Z" },
+        }),
+      }),
+    );
+    renderWithProviders(<RequestBudgetReset />);
+    expect(
+      await screen.findByText(
+        "Budget reset requested 15 Nov 2026 AEDT — waiting for your team lead",
+      ),
+    ).toBeVisible();
+  });
+
   it("the reason of the open request shows as text, never HTML (BR7)", async () => {
     stub(() =>
       apiResponse({

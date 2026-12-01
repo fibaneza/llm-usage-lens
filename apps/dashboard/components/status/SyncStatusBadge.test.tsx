@@ -70,14 +70,15 @@ describe("SyncStatusBadge while the sync status loads", () => {
 
 describe("SyncStatusBadge after a sync", () => {
   // Design System -- Component Inventory: SyncStatusBadge = "Last sync time +
-  // status indicator". The last run time is in explicit UTC (Rule 20.1); the
-  // fixture's lastRunAt is 10:00 UTC. A date prefix before the time is allowed.
+  // status indicator". The last run is an instant, shown in Sydney time with its
+  // zone label (Rule 20.15, T-P5T4); the fixture's lastRunAt is 10:00 UTC on
+  // 2026-01-20, which is 21:00 AEDT.
   it.each([
-    ["success", /^Sync status: success, last run (?:.+ )?10:00 UTC$/],
-    ["partial", /^Sync status: partial, last run (?:.+ )?10:00 UTC$/],
-    ["error", /^Sync status: error, last run (?:.+ )?10:00 UTC$/],
+    ["success", /^Sync status: success, last run 20 Jan 2026, 21:00 AEDT$/],
+    ["partial", /^Sync status: partial, last run 20 Jan 2026, 21:00 AEDT$/],
+    ["error", /^Sync status: error, last run 20 Jan 2026, 21:00 AEDT$/],
   ] as const)(
-    "names the %s run status and the last run time in UTC",
+    "names the %s run status and the last run time in Sydney time (Rule 20.15, T-P5T4)",
     async (status, pattern) => {
       stubApi({
         syncStatus: () => apiResponse({ data: syncedFixture({ status }) }),
@@ -123,7 +124,7 @@ describe("SyncStatusBadge when the status request fails", () => {
   });
 });
 
-describe("SyncStatusBadge last run time is UTC regardless of the host timezone (Rule 20.1)", () => {
+describe("SyncStatusBadge last run time is Sydney time regardless of the host timezone (Rule 20.15, T-P5T3)", () => {
   const originalTz = process.env.TZ;
 
   afterEach(() => {
@@ -146,7 +147,9 @@ describe("SyncStatusBadge last run time is UTC regardless of the host timezone (
       const badge = await screen.findByRole("status", {
         name: /^Sync status: success, last run /,
       });
-      expect(badge.getAttribute("aria-label")).toMatch(/10:00 UTC$/);
+      expect(badge.getAttribute("aria-label")).toMatch(
+        /20 Jan 2026, 21:00 AEDT$/,
+      );
       expect(badge.getAttribute("title")).toBe(
         badge.getAttribute("aria-label"),
       );

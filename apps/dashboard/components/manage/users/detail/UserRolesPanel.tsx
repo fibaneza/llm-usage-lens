@@ -24,6 +24,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { mutateApi } from "@/lib/query/fetch-api";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 // Design System - "The user page (unit US2)" D-US11: admin edits (never its own
 // page), auditor and org-admin read. The writes are the Settings routes; a
@@ -131,7 +132,7 @@ export function UserRolesPanel({
                 {ROLE_LABELS[item.role]}
               </span>
               <span className="text-muted-foreground text-xs">
-                since {item.grantedAt.slice(0, 10)}
+                since {formatSydneyDate(item.grantedAt)}
               </span>
               {canEdit ? (
                 <Button

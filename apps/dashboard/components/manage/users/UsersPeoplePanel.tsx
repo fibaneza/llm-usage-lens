@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/table";
 import type { AddUserSteps } from "@/lib/auth/add-user-steps";
 import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 // Source: Design System - Management improvements, Users (D15) and User link
 // states (D16); Access Control - API routes (GET /api/identities/directory,
@@ -79,9 +80,9 @@ const MIN_TERM = 2;
 const DEBOUNCE_MS = 500;
 const EMPTY = "—";
 
-// UTC calendar day of an ISO timestamp (Rule 20.1).
+// An instant as a Sydney date with its zone label (Rule 20.15).
 const day = (iso: string | null | undefined) =>
-  iso ? iso.slice(0, 10) : EMPTY;
+  formatSydneyDate(iso ?? null, EMPTY);
 
 const METHOD_LABELS: Record<DirectoryRow["authMethod"], string> = {
   entra: "Microsoft Entra",

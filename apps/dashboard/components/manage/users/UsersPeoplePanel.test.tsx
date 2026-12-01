@@ -449,17 +449,17 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
     return within(tr).getAllByRole("cell")[index] as HTMLElement;
   };
 
-  it("shows Created and Last sign-in as UTC dates, and an empty value as a dash (D-US2a)", async () => {
+  it("shows Created and Last sign-in as Sydney dates with the zone label (Rule 20.15, T-P5T4), and an empty value as a dash (D-US2a)", async () => {
     stubDirectory({ items: [ADA, OLD] });
     showAt();
     const ada = (await screen.findByText("Ada Lovelace")).closest(
       "tr",
     ) as HTMLElement;
-    expect(cell(ada, "Created")).toHaveTextContent("2026-03-05");
-    expect(cell(ada, "Last sign-in")).toHaveTextContent("2026-11-20");
+    expect(cell(ada, "Created")).toHaveTextContent("5 Mar 2026 AEDT");
+    expect(cell(ada, "Last sign-in")).toHaveTextContent("21 Nov 2026 AEDT");
     const old = screen.getByText("Old Timer").closest("tr") as HTMLElement;
     expect(cell(old, "Created")).toHaveTextContent("—");
-    expect(cell(old, "Last sign-in")).toHaveTextContent("2026-01-02");
+    expect(cell(old, "Last sign-in")).toHaveTextContent("2 Jan 2026 AEDT");
     expect(cell(old, "Email")).toHaveTextContent("—");
     expect(cell(old, "Team")).toHaveTextContent("—");
     expect(screen.queryByText(/unknown/i)).toBeNull();
@@ -474,7 +474,8 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
       displayName: "Fresh Hire",
       email: "fresh@example.com",
       match: null,
-      createdAt: "2026-11-30T00:00:00.000Z",
+      // 15:00 UTC is 1 Dec 02:00 in Sydney (Rule 20.15).
+      createdAt: "2026-11-30T15:00:00.000Z",
       lastSignInAt: null,
     });
     stubDirectory({ items: [FRESH] });
@@ -482,7 +483,7 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
     const tr = (await screen.findByText("Fresh Hire")).closest(
       "tr",
     ) as HTMLElement;
-    expect(cell(tr, "Created")).toHaveTextContent("2026-11-30");
+    expect(cell(tr, "Created")).toHaveTextContent("1 Dec 2026 AEDT");
     expect(cell(tr, "Last sign-in")).toHaveTextContent("—");
   });
 
@@ -681,7 +682,8 @@ describe("UsersPeoplePanel users table (unit US1)", () => {
         expect(
           screen.queryByRole("button", { name: /reset spend/i }) !== null,
         ).toBe(actions);
-        expect(screen.getByText("2026-03-05")).toBeInTheDocument();
+        // Rule 20.15 (D-US2a superseded): 2026-03-05T10:20:30Z is a Sydney date.
+        expect(screen.getByText("5 Mar 2026 AEDT")).toBeInTheDocument();
       },
     );
   });

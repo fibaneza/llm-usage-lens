@@ -53,6 +53,7 @@ import {
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Roles" (internal-admin
 // only; the last internal-admin grant cannot be revoked: 409), "Recent
@@ -324,7 +325,7 @@ export function RoleGrantsSection({
                     {item.reason}
                   </TableCell>
                   <TableCell>{personName(names, item.grantedBy)}</TableCell>
-                  <TableCell>{item.grantedAt.slice(0, 10)}</TableCell>
+                  <TableCell>{formatSydneyDate(item.grantedAt)}</TableCell>
                   {canEdit ? (
                     <TableCell>
                       <Button

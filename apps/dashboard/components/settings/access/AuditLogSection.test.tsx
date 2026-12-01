@@ -161,11 +161,21 @@ describe("AuditLogSection", () => {
     expect(sent(api.to("GET /api/audit")[0]!.search).get("dir")).toBe("asc");
   });
 
-  it("shows the time in UTC, the result and the security category", async () => {
+  // Rule 20.15, T-P5T4: an audit instant is shown in Sydney time, the cell
+  // carries the zone label, so the header is plain "Time".
+  it("shows the time in Sydney time with its zone label, the result and the security category", async () => {
     stubAccessApi({ "GET /api/audit": page(ROWS) });
     renderWithProviders(<AuditLogSection />);
     const grant = await screen.findByRole("row", { name: /role\.grant/ });
-    expect(within(grant).getByText(/10:05/)).toBeInTheDocument();
+    expect(
+      within(grant).getByText("15 Nov 2026, 21:05 AEDT"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: /^Time$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: /Time \(UTC\)/ }),
+    ).not.toBeInTheDocument();
     expect(within(grant).getByText("Success")).toBeInTheDocument();
     expect(within(grant).getByText("Security")).toBeInTheDocument();
     const denied = screen.getByRole("row", { name: /visibility\.update/ });

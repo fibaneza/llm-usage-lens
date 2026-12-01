@@ -16,6 +16,23 @@ import { renderWithProviders } from "@/test/support/render-providers";
 
 import { AuditPageContent } from "./AuditPageContent";
 
+// Rule 20.15 / Design System "Time display" (unit P5T): the App audit header
+// is now "Time" (was "Time (UTC)"), the same name as the Gateway header, so
+// the sources are told apart by the "LiteLLM audit" region: the Gateway table
+// is inside it, the App table is shown only while that region is absent.
+async function appTimeHeader(): Promise<HTMLElement> {
+  const th = await screen.findByRole("columnheader", { name: "Time" });
+  expect(
+    screen.queryByRole("region", { name: "LiteLLM audit" }),
+  ).not.toBeInTheDocument();
+  return th;
+}
+
+async function gatewayTimeHeader(): Promise<HTMLElement> {
+  const audit = await screen.findByRole("region", { name: "LiteLLM audit" });
+  return within(audit).findByRole("columnheader", { name: "Time" });
+}
+
 // Sources: Design System - Management pages, Audit ("one page with a source
 // filter - App and Gateway - shown as a segmented toggle in the toolbar (nuqs
 // `source`) ... composition, not a merged store ... a source the caller may not
@@ -291,11 +308,9 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
     it("the Time header is a sort button, descending by default, and the request is newest first", async () => {
       const api = stubAccessApi(routes());
       withApp();
-      const th = await screen.findByRole("columnheader", {
-        name: "Time (UTC)",
-      });
+      const th = await appTimeHeader();
       expect(
-        within(th).getByRole("button", { name: "Time (UTC)" }),
+        within(th).getByRole("button", { name: "Time" }),
       ).toBeInTheDocument();
       expect(th).toHaveAttribute("aria-sort", "descending");
       await vi.waitFor(() =>
@@ -309,9 +324,7 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
     it("?sort=time&dir=asc: the header says ascending and the request carries dir=asc", async () => {
       const api = stubAccessApi(routes());
       withApp({ sort: "time", dir: "asc" });
-      const th = await screen.findByRole("columnheader", {
-        name: "Time (UTC)",
-      });
+      const th = await appTimeHeader();
       expect(th).toHaveAttribute("aria-sort", "ascending");
       expect(
         new URLSearchParams(api.to("GET /api/audit")[0]!.search).get("dir"),
@@ -324,7 +337,9 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       withApp({}, onUrlUpdate);
       await userEvent
         .setup()
-        .click(await screen.findByRole("button", { name: "Time (UTC)" }));
+        .click(
+          within(await appTimeHeader()).getByRole("button", { name: "Time" }),
+        );
       await vi.waitFor(() =>
         expect(
           api
@@ -344,7 +359,7 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
     it("the Time header is a sort button, descending by default, and the request is newest first", async () => {
       const api = stubAccessApi(routes());
       withApp(gateway);
-      const th = await screen.findByRole("columnheader", { name: "Time" });
+      const th = await gatewayTimeHeader();
       expect(
         within(th).getByRole("button", { name: "Time" }),
       ).toBeInTheDocument();
@@ -360,7 +375,7 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
     it("?sort=time&dir=asc: the header says ascending and the request carries dir=asc", async () => {
       const api = stubAccessApi(routes());
       withApp({ ...gateway, sort: "time", dir: "asc" });
-      const th = await screen.findByRole("columnheader", { name: "Time" });
+      const th = await gatewayTimeHeader();
       expect(th).toHaveAttribute("aria-sort", "ascending");
       expect(
         new URLSearchParams(api.to("GET /api/litellm/audit")[0]!.search).get(
@@ -373,9 +388,11 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());
       withApp(gateway, onUrlUpdate);
-      await userEvent
-        .setup()
-        .click(await screen.findByRole("button", { name: "Time" }));
+      await userEvent.setup().click(
+        within(await gatewayTimeHeader()).getByRole("button", {
+          name: "Time",
+        }),
+      );
       await vi.waitFor(() =>
         expect(
           api
@@ -398,11 +415,11 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());
       withApp({ sort: "time", dir: "asc" }, onUrlUpdate);
-      await screen.findByRole("columnheader", { name: "Time (UTC)" });
+      await appTimeHeader();
       await userEvent
         .setup()
         .click(screen.getByRole("button", { name: "Gateway" }));
-      const th = await screen.findByRole("columnheader", { name: "Time" });
+      const th = await gatewayTimeHeader();
       const last = new URLSearchParams(
         onUrlUpdate.mock.calls.at(-1)?.[0]?.queryString,
       );
@@ -422,13 +439,11 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());
       withApp({ source: "gateway", sort: "time", dir: "asc" }, onUrlUpdate);
-      await screen.findByRole("columnheader", { name: "Time" });
+      await gatewayTimeHeader();
       await userEvent
         .setup()
         .click(screen.getByRole("button", { name: "App" }));
-      const th = await screen.findByRole("columnheader", {
-        name: "Time (UTC)",
-      });
+      const th = await appTimeHeader();
       const last = new URLSearchParams(
         onUrlUpdate.mock.calls.at(-1)?.[0]?.queryString,
       );
@@ -477,12 +492,12 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
   it("has exactly one 'Search audit' box, on the App source and on the Gateway source", async () => {
     stubAccessApi(routes());
     const first = mount();
-    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    await appTimeHeader();
     expect(screen.getAllByRole("searchbox")).toHaveLength(1);
     expect(box()).toBeInTheDocument();
     first.unmount();
     mount({ source: "gateway" });
-    await screen.findByRole("columnheader", { name: "Time" });
+    await gatewayTimeHeader();
     expect(screen.getAllByRole("searchbox")).toHaveLength(1);
     expect(box()).toBeInTheDocument();
   });
@@ -490,7 +505,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
   it("limits the box to 100 characters (T-AD2 bound)", async () => {
     stubAccessApi(routes());
     mount({}, undefined, ["app"]);
-    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    await appTimeHeader();
     expect(box()).toHaveAttribute("maxlength", "100");
   });
 
@@ -498,7 +513,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
     stubAccessApi(routes());
     const onUrlUpdate = vi.fn();
     mount({}, onUrlUpdate);
-    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    await appTimeHeader();
     // Fake only after the page rendered: from here the clock moves only when
     // the test advances it (Rule 60.24).
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -522,7 +537,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
   it("App source: q from the URL is sent to /api/audit with the URL range", async () => {
     const api = stubAccessApi(routes());
     mount({ q: "alice" });
-    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    await appTimeHeader();
     const first = new URLSearchParams(api.to("GET /api/audit")[0]!.search);
     expect(first.get("q")).toBe("alice");
     expect(first.get("dateFrom")).toBe("2026-10-01");
@@ -533,7 +548,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
   it("Gateway source: q from the URL is sent to /api/litellm/audit with the URL range", async () => {
     const api = stubAccessApi(routes());
     mount({ source: "gateway", q: "ops" });
-    await screen.findByRole("columnheader", { name: "Time" });
+    await gatewayTimeHeader();
     const first = new URLSearchParams(
       api.to("GET /api/litellm/audit")[0]!.search,
     );
@@ -550,7 +565,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
     });
     const api = stubAccessApi(routes());
     mount();
-    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    await appTimeHeader();
     const user = userEvent.setup({
       advanceTimers: (ms) => vi.advanceTimersByTime(ms),
       delay: null,
@@ -570,7 +585,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
     const onUrlUpdate = vi.fn();
     const api = stubAccessApi(routes());
     mount({ q: "alice" }, onUrlUpdate);
-    await screen.findByRole("columnheader", { name: "Time (UTC)" });
+    await appTimeHeader();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Gateway" }));
     const toGateway = new URLSearchParams(
@@ -578,7 +593,7 @@ describe("AuditPageContent search and range (unit AD1, T-AD4)", () => {
     );
     expect(toGateway.get("source")).toBe("gateway");
     expect(toGateway.has("q")).toBe(false);
-    await screen.findByRole("columnheader", { name: "Time" });
+    await gatewayTimeHeader();
     expect(box()).toHaveValue("");
     expect(
       api

@@ -121,6 +121,23 @@ describe("RoleGrantsSection", () => {
     ).toBeInTheDocument();
   });
 
+  // Rule 20.15, T-P5T4: grantedAt is an instant, shown as its Sydney date with
+  // the zone label. 2026-11-10T15:00Z is 11 Nov 02:00 AEDT: a UTC slice
+  // would show 2026-11-10.
+  it("shows the grant date as a Sydney date with its zone label", async () => {
+    stubAccessApi(
+      routes({
+        "GET /api/role-grants": page([
+          { ...roleGrantItem(), grantedAt: "2026-11-10T15:00:00.000Z" },
+        ]),
+      }),
+    );
+    renderSection(stepUpMocks());
+    const alice = await screen.findByRole("row", { name: /Alice Adams/ });
+    expect(within(alice).getByText("11 Nov 2026 AEDT")).toBeInTheDocument();
+    expect(alice).not.toHaveTextContent("2026-11-10");
+  });
+
   it("shows an empty state", async () => {
     stubAccessApi(routes({ "GET /api/role-grants": page([]) }));
     renderSection(stepUpMocks());

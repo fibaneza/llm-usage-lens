@@ -6,6 +6,7 @@ import type {
   NotificationView,
 } from "@llm-usage-lens/shared";
 
+import { sydneyTitle } from "@/lib/sydney-time";
 import { cn } from "@/lib/utils";
 
 import { DecisionButtons } from "./DecisionButtons";
@@ -58,7 +59,10 @@ export function NotificationList({
           )}
         >
           <span className="text-sm">{headline(item)}</span>
-          <span className="text-muted-foreground text-xs font-normal">
+          <span
+            className="text-muted-foreground text-xs font-normal"
+            title={sydneyTitle(item.createdAt)}
+          >
             {formatDistanceToNowStrict(new Date(item.createdAt), {
               addSuffix: true,
             })}

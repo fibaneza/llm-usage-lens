@@ -13,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { formatSydneyTime } from "./sydney-time";
+import { formatSydneyTime } from "@/lib/sydney-time";
 
 type KeyRow = {
   tokenId: string;

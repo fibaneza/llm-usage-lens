@@ -16,10 +16,9 @@ import {
   useCreateBudgetResetRequest,
   useMyBudgetResetRequests,
 } from "./use-budget-reset-requests";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 const MAX_REASON = 280;
-
-const dateOf = (iso: string) => iso.slice(0, 10);
 
 // Source: docs/specs/2026-11-10-litellm.md -- "Budget reset requests"
 // (MG-D8 to MG-D13). Hidden, never dead: nothing renders unless the server
@@ -38,7 +37,7 @@ export function RequestBudgetReset() {
     return (
       <div className="flex flex-col gap-1 text-sm">
         <p className="text-muted-foreground">
-          {`Budget reset requested ${dateOf(pending.createdAt)} — waiting for your team lead`}
+          {`Budget reset requested ${formatSydneyDate(pending.createdAt)} — waiting for your team lead`}
         </p>
         {pending.reason === null ? null : (
           <p className="text-muted-foreground max-w-[72ch] whitespace-pre-wrap">

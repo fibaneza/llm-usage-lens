@@ -737,7 +737,10 @@ test.describe("top bar controls", () => {
     await waitForHydration(page);
     const h = header(page);
     await expect(
-      h.getByLabel(/^Sync status: success, last run .*\d{2}:\d{2} UTC$/),
+      // Rule 20.15, T-P5T4: the last run is shown in Sydney time with its zone label.
+      h.getByLabel(
+        /^Sync status: success, last run .*\d{2}:\d{2} (AEDT|AEST)$/,
+      ),
     ).toBeVisible();
     await expect(h.getByText("Success", { exact: true })).toBeHidden();
     await expect(h.getByText(/^Next sync in \d+ min$/)).toBeHidden();

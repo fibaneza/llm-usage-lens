@@ -35,7 +35,8 @@ afterEach(() => {
 const APPROVED = {
   approved: true,
   approvedBy: "oid-alice",
-  approvedAt: "2026-11-12T08:30:00.000Z",
+  // 15:30 UTC is already 13 Nov in Sydney: a UTC slice shows the wrong day.
+  approvedAt: "2026-11-12T15:30:00.000Z",
   reference: "WC-2026-114",
   version: 2,
 };
@@ -61,7 +62,9 @@ describe("PerUserApprovalSection", () => {
     renderWithProviders(<PerUserApprovalSection canEdit />);
     expect(await screen.findByText("WC-2026-114")).toBeVisible();
     expect(screen.getByText(/Alice Adams/)).toBeVisible();
-    expect(screen.getByText(/2026-11-12/)).toBeVisible();
+    // Rule 20.15, T-P5T4: Sydney time with its zone label, not "YYYY-MM-DD HH:MM UTC".
+    expect(screen.getByText("13 Nov 2026, 02:30 AEDT")).toBeVisible();
+    expect(screen.queryByText(/UTC/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Update approval" }),
     ).toBeInTheDocument();

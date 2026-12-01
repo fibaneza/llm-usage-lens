@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { formatSydneyTime } from "@/components/litellm/sydney-time";
+import { formatSydneyTime } from "@/lib/sydney-time";
 import { apiError } from "@/test/fakes/api-stubs";
 import {
   PROXY_TEAM,

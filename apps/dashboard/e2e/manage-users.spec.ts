@@ -8,7 +8,7 @@ import { withStoredLiteLLMConnection } from "../test/fixtures/e2e-litellm-connec
 // Sources: Design System - "The users table (unit US1, 2026-11-24; D-US1 to
 // D-US5, D-US2a, D-US3a)": the People table opens the page, the search box is
 // in the panel (no "Search LiteLLM users" section), Created and Last sign-in
-// are UTC dates or an em dash, five sortable headers (button in the th,
+// are Sydney dates with the zone label (Rule 20.15) or an em dash, five sortable headers (button in the th,
 // aria-sort, sort in the URL, server sort), the name links to the user page;
 // Access Control - /api/identities/directory row, unit US1 (admin, org-admin
 // and auditor read; a lead is 403 and the page 404); Responsive (no sideways
@@ -67,8 +67,10 @@ function person(
     litellm: { state: "none" },
     linkVersion: 0,
     match: null,
-    ...(created ? { createdAt: `${created}T08:00:00.000Z` } : {}),
-    lastSignInAt: `${lastSignIn}T08:00:00.000Z`,
+    // Instants at 15:00 UTC: the Sydney date is the next day (Rule 20.15), so a
+    // UTC slice or a browser-zone date fails.
+    ...(created ? { createdAt: `${created}T15:00:00.000Z` } : {}),
+    lastSignInAt: `${lastSignIn}T15:00:00.000Z`,
   };
 }
 
@@ -200,7 +202,7 @@ test.describe("Management -> Users table (unit US1)", () => {
     });
   }
 
-  test("Created and Last sign-in show UTC dates and a dash for a record with no createdAt; Created sorts it last (D-US2a)", async ({
+  test("Created and Last sign-in show Sydney dates with the zone label and a dash for a record with no createdAt; Created sorts it last (D-US2a)", async ({
     context,
     page,
   }) => {
@@ -209,11 +211,11 @@ test.describe("Management -> Users table (unit US1)", () => {
     await open(page);
 
     const cal = people(page).getByRole("row", { name: /Cal Chen/ });
-    await expect(cal).toContainText("2026-10-05");
+    await expect(cal).toContainText("6 Oct 2026 AEDT");
     await expect(cal.getByRole("cell", { name: "—" }).first()).toBeVisible();
     const ann = people(page).getByRole("row", { name: /Ann Archer/ });
-    await expect(ann).toContainText("2026-01-15");
-    await expect(ann).toContainText("2026-11-20");
+    await expect(ann).toContainText("16 Jan 2026 AEDT");
+    await expect(ann).toContainText("21 Nov 2026 AEDT");
 
     await header(page, "Created").getByRole("button").click();
     await expect.poll(() => names(page).then((n) => n.at(-1))).toBe("Cal Chen");

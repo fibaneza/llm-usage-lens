@@ -532,7 +532,8 @@ const invite = (over: Record<string, unknown> = {}) => ({
   emailOrUpn: "new.hire@example.com",
   teamId: "team-pay",
   createdBy: "oid-admin",
-  createdAt: "2026-11-10T09:00:00.000Z",
+  // 15:00 UTC is already the next day in Sydney (Rule 20.15, T-P5T4).
+  createdAt: "2026-11-10T15:00:00.000Z",
   version: 1,
   ...over,
 });
@@ -576,7 +577,7 @@ const inviteRow = (email: RegExp) => screen.getByRole("row", { name: email });
 const NEW_HIRE = /new\.hire@example\.com/;
 
 describe("MembersSection invites in the member list (T-TM1)", () => {
-  it("lists the members and the team's invites in one table, an invite marked 'Invited — not a member yet' with its UTC date", async () => {
+  it("lists the members and the team's invites in one table, an invite marked 'Invited — not a member yet' with its Sydney date", async () => {
     stubAccessApi(
       inviteRoutes([
         invite(),
@@ -587,7 +588,7 @@ describe("MembersSection invites in the member list (T-TM1)", () => {
     renderWithProviders(<MembersSection viewer={ADMIN} teamId="team-pay" />);
     const row = await screen.findByRole("row", { name: NEW_HIRE });
     expect(row).toHaveTextContent("Invited — not a member yet");
-    expect(row).toHaveTextContent("2026-11-10");
+    expect(row).toHaveTextContent("11 Nov 2026 AEDT");
     expect(screen.getAllByRole("table")).toHaveLength(1);
     expect(screen.getByRole("row", { name: /Alice Adams/ })).toBeVisible();
     expect(
@@ -749,7 +750,7 @@ describe("MembersSection invite actions by role (T-TM1, permission matrix)", () 
 
   // Access Control - D-TM2e ("The auditor keeps its read of invites"), D-R4-4,
   // T-TM1: the auditor sees members and invite rows, read-only.
-  it("internal-auditor sees the members and the invite rows (badge, UTC date, Stale) and no action control (D-TM2e, D-R4-4, T-TM1)", async () => {
+  it("internal-auditor sees the members and the invite rows (badge, Sydney date, Stale) and no action control (D-TM2e, D-R4-4, T-TM1)", async () => {
     stubAccessApi(
       inviteRoutes([invite(), invite({ emailOrUpn: "old.hire@example.com" })], {
         "GET /api/access/stale": page([staleInvite]),
@@ -758,7 +759,7 @@ describe("MembersSection invite actions by role (T-TM1, permission matrix)", () 
     renderWithProviders(<MembersSection viewer={AUDITOR} teamId="team-pay" />);
     const row = await screen.findByRole("row", { name: NEW_HIRE });
     expect(row).toHaveTextContent("Invited — not a member yet");
-    expect(row).toHaveTextContent("2026-11-10");
+    expect(row).toHaveTextContent("11 Nov 2026 AEDT");
     expect(screen.getByRole("row", { name: /old\.hire@/ })).toHaveTextContent(
       "Stale",
     );

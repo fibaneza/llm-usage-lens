@@ -2,7 +2,7 @@
 
 import { Panel } from "@/components/display/Panel";
 import { formatUsd } from "@/components/charts/chart-data";
-import { formatSydneyTime } from "@/components/litellm/sydney-time";
+import { formatSydneyTime } from "@/lib/sydney-time";
 import { BudgetBar } from "@/components/manage/BudgetBar";
 
 import { useProxyTeam } from "./use-proxy-team";

@@ -23,7 +23,7 @@ import {
 
 import { Empty, Unavailable } from "./LiteLLMSection";
 import { LiteLLMAuditResponseSchema } from "@llm-usage-lens/shared";
-import { formatSydneyTime } from "./sydney-time";
+import { formatSydneyTime } from "@/lib/sydney-time";
 import { useLiteLLMEditionQuery, useUrlRange } from "./use-litellm-query";
 
 const SORT_KEYS = ["time"] as const;

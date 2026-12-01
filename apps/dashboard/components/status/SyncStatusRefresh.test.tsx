@@ -83,8 +83,10 @@ describe("sync status refresh", () => {
       screen.getByRole("timer", { name: "Next sync in 57 min" }),
     ).toBeInTheDocument();
     expect(
+      // Rule 20.15 (Design System - Time display, SyncStatusBadge row): the
+      // last run is Sydney time with its zone label; 10:20Z is 21:20 AEDT.
       screen.getByRole("status", {
-        name: /^Sync status: success, last run (?:.+ )?10:20 UTC$/,
+        name: /^Sync status: success, last run (?:.+ )?21:20 AEDT$/,
       }),
     ).toBeInTheDocument();
   });

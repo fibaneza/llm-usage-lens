@@ -1,15 +1,12 @@
 "use client";
 
-import { format } from "date-fns";
-
 import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { DecisionButtons } from "@/components/notifications/DecisionButtons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError } from "@/lib/query/fetch-api";
 
 import { useTeamBudgetResetRequests } from "./use-budget-reset-requests";
-
-const when = (iso: string) => format(new Date(iso), "yyyy-MM-dd HH:mm");
+import { formatSydneyTime } from "@/lib/sydney-time";
 
 function List({ teamId, canApprove }: { teamId: string; canApprove: boolean }) {
   const { data, error, isPending } = useTeamBudgetResetRequests(teamId);
@@ -59,7 +56,7 @@ function List({ teamId, canApprove }: { teamId: string; canApprove: boolean }) {
                   </span>
                 )}
                 <span className="text-muted-foreground text-xs">
-                  {`Requested ${when(request.createdAt)} · expires ${when(request.requestExpiresAt)}`}
+                  {`Requested ${formatSydneyTime(request.createdAt)} · expires ${formatSydneyTime(request.requestExpiresAt)}`}
                 </span>
               </div>
               <DecisionButtons

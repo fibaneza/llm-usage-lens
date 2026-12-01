@@ -75,8 +75,9 @@ function detailOf(over: Record<string, unknown> = {}): IdentityDetail {
     email: "alice@company.com",
     upn: "alice@corp.example.com",
     authMethod: "entra",
-    createdAt: "2025-06-01T00:00:00.000Z",
-    lastSignInAt: "2026-01-01T00:00:00.000Z",
+    // Instants whose Sydney day is the next UTC day (Rule 20.15, T-P5T4).
+    createdAt: "2025-05-31T15:00:00.000Z",
+    lastSignInAt: "2025-12-31T15:00:00.000Z",
     memberTeamId: "team-a",
     memberVersion: 2,
     leadScopes: [{ scopeType: "team", scopeId: "team-b", version: 5 }],
@@ -90,7 +91,7 @@ function detailOf(over: Record<string, unknown> = {}): IdentityDetail {
         role: "internal-org-admin",
         reason: "quarterly review",
         grantedBy: "oid-admin",
-        grantedAt: "2026-02-01T00:00:00.000Z",
+        grantedAt: "2026-02-01T15:00:00.000Z",
         version: 3,
       },
     ],
@@ -229,8 +230,9 @@ describe("what the page shows (D-US6)", () => {
     expect(
       within(profile).getByText("alice@corp.example.com"),
     ).toBeInTheDocument();
-    expect(within(profile).getByText(/2025-06-01|1 Jun 2025/)).toBeVisible();
-    expect(within(profile).getByText(/2026-01-01|1 Jan 2026/)).toBeVisible();
+    // Created and Last sign-in: Sydney dates with the zone label (Rule 20.15, T-P5T4).
+    expect(within(profile).getByText("1 Jun 2025 AEST")).toBeVisible();
+    expect(within(profile).getByText("1 Jan 2026 AEDT")).toBeVisible();
     expect(within(region("Sign-in")).getByText(/entra/i)).toBeInTheDocument();
     expect(within(region("LiteLLM")).getByText("lu-alice")).toBeVisible();
     const team = region("Team");
@@ -239,6 +241,9 @@ describe("what the page shows (D-US6)", () => {
     expect(await within(team).findByText(/Ledger/)).toBeVisible();
     expect(within(team).getByText(/lead/i)).toBeVisible();
     expect(within(region("Global roles")).getByText("Org admin")).toBeVisible();
+    expect(
+      within(region("Global roles")).getByText(/since 2 Feb 2026 AEDT/),
+    ).toBeVisible();
     const ids = region("Usage identities");
     expect(within(ids).getByText("alice@company.com")).toBeVisible();
     expect(within(ids).getByText("alice-sandbox-key")).toBeVisible();
@@ -478,16 +483,14 @@ describe("sign-in modes (D-US10, D-US12)", () => {
   it("a bound password user shows the expected UPN, the expected Entra id and 'Signs in with SSO since <date>', read-only", () => {
     show(
       pamOf({
-        sso: { ...PAM_SSO, boundAt: "2026-10-05T01:02:03.000Z" },
+        sso: { ...PAM_SSO, boundAt: "2026-10-04T15:02:03.000Z" },
       }),
     );
     const signIn = region("Sign-in");
     expect(within(signIn).getByText("pam@corp.example.com")).toBeVisible();
     expect(within(signIn).getByText(PAM_SSO.expectedOid)).toBeVisible();
     expect(
-      within(signIn).getByText(
-        /Signs in with SSO since.*(2026-10-05|5 Oct 2026|Oct 5, 2026)/i,
-      ),
+      within(signIn).getByText(/Signs in with SSO since 5 Oct 2026 AEDT/i),
     ).toBeVisible();
     expect(within(signIn).queryByRole("textbox")).toBeNull();
     expect(within(signIn).queryByRole("button")).toBeNull();

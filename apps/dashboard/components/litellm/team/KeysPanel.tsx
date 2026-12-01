@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/table";
 
 import { Empty, NotConnected, Unavailable } from "../LiteLLMSection";
-import { formatSydneyTime } from "../sydney-time";
+import { formatSydneyTime } from "@/lib/sydney-time";
 import type { TeamPanelProps } from "./panel-props";
 import { NativeSelect } from "./native-select";
 import { ShownOnceKeyDialog } from "./shown-once-key-dialog";

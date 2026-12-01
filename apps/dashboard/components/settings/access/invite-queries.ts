@@ -71,5 +71,3 @@ export function staleKeys(
       .map((r) => r.subject.toLowerCase()),
   );
 }
-
-export const utcDay = (iso: string) => iso.slice(0, 10);

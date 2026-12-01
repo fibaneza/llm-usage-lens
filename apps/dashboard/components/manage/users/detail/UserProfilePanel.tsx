@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateApi } from "@/lib/query/fetch-api";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 // Design System - "The user page (unit US2)" D-US8: an SSO person's name and
 // email come from Entra and are read-only; a password user's name is edited
@@ -27,7 +28,7 @@ const RenamedSchema = z.object({ displayName: z.string().min(1) });
 const MAX_NAME = 200;
 
 const date = (iso: string | null, missing: string) =>
-  iso ? iso.slice(0, 10) : missing;
+  formatSydneyDate(iso, missing);
 
 function Row({ label, children }: { label: string; children: string }) {
   return (

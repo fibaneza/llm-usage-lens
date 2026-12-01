@@ -33,7 +33,6 @@ import {
   staleKeys,
   usePendingInvites,
   useStaleInvites,
-  utcDay,
 } from "@/components/settings/access/invite-queries";
 import type { AccessViewer } from "@/components/settings/access/types";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +49,7 @@ import {
 } from "@/components/ui/table";
 import { mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { formatSydneyDate } from "@/lib/sydney-time";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Membership, admin scopes
 // and lifecycle" (an admin scope covers a team or a department), "Permission
@@ -323,7 +323,7 @@ export function TeamAdminsSection({
                       <Badge variant="outline">Stale</Badge>
                     ) : null}
                     <span className="text-muted-foreground font-mono text-xs">
-                      {utcDay(invite.createdAt)}
+                      {formatSydneyDate(invite.createdAt)}
                     </span>
                   </div>
                 </TableCell>

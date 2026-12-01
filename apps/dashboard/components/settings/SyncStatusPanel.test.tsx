@@ -52,6 +52,16 @@ describe("SyncStatusPanel", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  // Rule 20.15, T-P5T4: the last run is an instant, shown in Sydney time with
+  // its zone label (the fixture's lastRunAt is 2026-01-20T10:00Z = 21:00 AEDT).
+  it("shows the last run in Sydney time with its zone label", async () => {
+    stubApi({ syncStatus: () => apiResponse({ data: syncedFixture() }) });
+    renderWithProviders(<SyncStatusPanel />);
+
+    expect(await screen.findByText("20 Jan 2026, 21:00 AEDT")).toBeVisible();
+    expect(screen.queryByText(/UTC/)).not.toBeInTheDocument();
+  });
+
   it("lists per-account errors for a partial run", async () => {
     stubApi({
       syncStatus: () =>
