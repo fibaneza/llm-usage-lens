@@ -41,7 +41,7 @@ export function UsersBody({ range, urlRange }: UsersBodyProps) {
     return (
       <EmptyState
         icon={Users}
-        title="No users in this period"
+        title={`No users with usage between ${range.dateFrom} and ${range.dateTo}`}
         description="Try a wider date range."
       />
     );

@@ -42,7 +42,7 @@ export function ServicesBody({ range, urlRange }: ServicesBodyProps) {
     return (
       <EmptyState
         icon={Layers}
-        title="No services in this period"
+        title={`No services with usage between ${range.dateFrom} and ${range.dateTo}`}
         description="Try a wider date range."
       />
     );

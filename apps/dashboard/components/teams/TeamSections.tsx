@@ -6,6 +6,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { LazyModelUsageBarChart } from "@/components/charts/LazyCharts";
 import { toModelBreakdownSlices } from "@/components/charts/chart-data";
 import { CostEstimateIndicator } from "@/components/display/CostEstimateIndicator";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { UserAvatar } from "@/components/display/UserAvatar";
 import { numericColumn } from "@/components/table/column-helpers";
@@ -82,10 +83,6 @@ const USER_COLUMNS: ColumnDef<UserRow>[] = [
   ...metricColumns<UserRow>(),
 ];
 
-function Empty({ children }: { children: string }) {
-  return <p className="text-muted-foreground py-6 text-sm">{children}</p>;
-}
-
 type TeamSectionsProps = {
   team: TeamDetailResponse;
   range: DateRange;
@@ -97,6 +94,8 @@ type TeamSectionsProps = {
 // marker (Rule 20.3).
 export function TeamSections({ team, range }: TeamSectionsProps) {
   const resetKey = `${range.dateFrom}:${range.dateTo}`;
+  const between = `between ${range.dateFrom} and ${range.dateTo}`;
+  const modelSlices = toModelBreakdownSlices(team.byModel, 0);
 
   return (
     <>
@@ -106,7 +105,7 @@ export function TeamSections({ team, range }: TeamSectionsProps) {
         resetKeys={[resetKey]}
       >
         {team.services.length === 0 ? (
-          <Empty>No services in this period.</Empty>
+          <EmptyState size="sm" title={`No services with usage ${between}`} />
         ) : (
           <UsageTable<ServiceRow>
             data={team.services}
@@ -123,7 +122,7 @@ export function TeamSections({ team, range }: TeamSectionsProps) {
         resetKeys={[resetKey]}
       >
         {team.users.length === 0 ? (
-          <Empty>No users in this period.</Empty>
+          <EmptyState size="sm" title={`No users with usage ${between}`} />
         ) : (
           <UsageTable<UserRow>
             data={team.users}
@@ -139,9 +138,11 @@ export function TeamSections({ team, range }: TeamSectionsProps) {
         boundaryTitle="model usage"
         resetKeys={[resetKey]}
       >
-        <LazyModelUsageBarChart
-          slices={toModelBreakdownSlices(team.byModel, 0)}
-        />
+        {modelSlices.length === 0 ? (
+          <EmptyState size="sm" title={`No model usage ${between}`} />
+        ) : (
+          <LazyModelUsageBarChart slices={modelSlices} />
+        )}
       </Panel>
     </>
   );

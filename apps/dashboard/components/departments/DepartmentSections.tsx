@@ -4,7 +4,9 @@ import type { DepartmentDetailResponse } from "@llm-usage-lens/shared";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { LazyCostTrendChart } from "@/components/charts/LazyCharts";
+import { toTeamTrendSeries } from "@/components/charts/chart-data";
 import { CostEstimateIndicator } from "@/components/display/CostEstimateIndicator";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { numericColumn } from "@/components/table/column-helpers";
 import { CountFigure, UsdFigure } from "@/components/table/figures";
@@ -47,10 +49,6 @@ const TEAM_COLUMNS: ColumnDef<Team>[] = [
   }),
 ];
 
-function Empty({ children }: { children: string }) {
-  return <p className="text-muted-foreground py-6 text-sm">{children}</p>;
-}
-
 type DepartmentSectionsProps = {
   department: DepartmentDetailResponse;
   range: DateRange;
@@ -65,6 +63,7 @@ export function DepartmentSections({
   range,
 }: DepartmentSectionsProps) {
   const resetKey = `${range.dateFrom}:${range.dateTo}`;
+  const between = `between ${range.dateFrom} and ${range.dateTo}`;
   const teamNames = Object.fromEntries(
     department.teams.map((t) => [t.teamId, t.teamName]),
   );
@@ -77,7 +76,7 @@ export function DepartmentSections({
         resetKeys={[resetKey]}
       >
         {department.teams.length === 0 ? (
-          <Empty>No teams in this period.</Empty>
+          <EmptyState size="sm" title={`No teams with usage ${between}`} />
         ) : (
           <UsageTable<Team>
             data={department.teams}
@@ -93,15 +92,20 @@ export function DepartmentSections({
         boundaryTitle="cost by team over time"
         resetKeys={[resetKey]}
       >
-        <LazyCostTrendChart
-          groupBy="team"
-          data={department.teamTrend}
-          teamNames={teamNames}
-        />
+        {toTeamTrendSeries(department.teamTrend, teamNames).rows.length ===
+        0 ? (
+          <EmptyState size="sm" title={`No cost by team ${between}`} />
+        ) : (
+          <LazyCostTrendChart
+            groupBy="team"
+            data={department.teamTrend}
+            teamNames={teamNames}
+          />
+        )}
       </Panel>
       <Panel title="Top users" boundaryTitle="top users" resetKeys={[resetKey]}>
         {department.topUsers.length === 0 ? (
-          <Empty>No users in this period.</Empty>
+          <EmptyState size="sm" title={`No users with usage ${between}`} />
         ) : (
           <ol className="divide-border flex flex-col divide-y">
             {department.topUsers.map((user, index) => (

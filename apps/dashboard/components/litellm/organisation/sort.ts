@@ -35,7 +35,13 @@ export function sortRows<T>(
     .map((row, index) => ({ row, index, value: read(row) }))
     .sort((a, b) => {
       if (a.value === null || b.value === null) {
-        if (a.value === b.value) return a.index - b.index;
+        if (a.value === b.value) {
+          return (
+            collator.compare(name(a.row), name(b.row)) ||
+            collator.compare(id(a.row), id(b.row)) ||
+            a.index - b.index
+          );
+        }
         return a.value === null ? 1 : -1;
       }
       return (

@@ -3,9 +3,11 @@
 import { parseAsString, useQueryState } from "nuqs";
 import { useId } from "react";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LiteLLMReportedBadge } from "@/components/litellm/LiteLLMReportedBadge";
+import { useUrlRange } from "@/components/litellm/use-litellm-query";
 import { NativeSelect } from "@/components/litellm/team/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -29,6 +31,7 @@ export function TeamUsageContent({
   scopeLabel,
 }: TeamUsageContentProps) {
   const selectId = useId();
+  const range = useUrlRange();
   const [picked, setPicked] = useQueryState(
     "team",
     parseAsString.withOptions({ history: "push" }),
@@ -39,9 +42,7 @@ export function TeamUsageContent({
     return (
       <div className="flex flex-col gap-4">
         <PageHeader description={DESCRIPTION} />
-        <p className="text-muted-foreground text-sm">
-          You have no teams to show.
-        </p>
+        <EmptyState title="You have no teams to show." />
       </div>
     );
   }
@@ -82,7 +83,7 @@ export function TeamUsageContent({
         badge={<LiteLLMReportedBadge />}
         description="Daily figures are UTC days."
         skeleton={<Skeleton className="h-40 w-full" />}
-        resetKeys={[team.teamId]}
+        resetKeys={[team.teamId, ...range.keyParts]}
       >
         <TeamSpendPanel
           teamId={team.teamId}

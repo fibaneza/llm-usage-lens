@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, apiResponse, stubApi } from "@/test/fakes/api-stubs";
+import { expectEmptyState } from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { TeamsLiteLLMPanel } from "./TeamsLiteLLMPanel";
@@ -166,6 +167,8 @@ describe("TeamsLiteLLMPanel -- rows", () => {
     stubApi({ litellmOrg: () => apiResponse({ data: org([]) }) });
     renderPanel();
     expect(await screen.findByText("No app teams")).toBeVisible();
+    // T-P5S3: a list with no rows is an EmptyState, not a bare paragraph.
+    expectEmptyState("No app teams");
     expect(screen.queryByRole("table")).toBeNull();
   });
 

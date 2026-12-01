@@ -60,7 +60,7 @@ export function RankingBody({
   } else if (rows.length === 0) {
     bodyOverride = (
       <EmptyState
-        title="No usage in this period"
+        title={`No usage between ${range.dateFrom} and ${range.dateTo}`}
         description="Try a wider date range or a different model."
       />
     );

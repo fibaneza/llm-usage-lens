@@ -1,11 +1,13 @@
 "use client";
 
 import { UsersListResponseSchema } from "@llm-usage-lens/shared";
+import { Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
-import { Empty, Unavailable } from "@/components/litellm/LiteLLMSection";
+import { EmptyState } from "@/components/display/EmptyState";
+import { Unavailable } from "@/components/litellm/LiteLLMSection";
 import { useLiteLLMQuery } from "@/components/litellm/use-litellm-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +42,7 @@ export function UsersLiteLLMPanel() {
   if (users.length === 0 && page === 1) {
     return (
       <>
-        <Empty>No LiteLLM users</Empty>
+        <EmptyState icon={Users} title="No LiteLLM users" />
         <PersonPointer />
       </>
     );

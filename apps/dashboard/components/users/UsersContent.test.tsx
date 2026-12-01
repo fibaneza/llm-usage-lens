@@ -11,7 +11,15 @@ import {
   usersBody,
 } from "@/test/fakes/api-stubs";
 import { orgShow } from "@/test/fakes/combined-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { UsersContent } from "./UsersContent";
 
@@ -248,6 +256,9 @@ describe("UsersContent -- states", () => {
 
     expect(await screen.findByText(/no users/i)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // T-P5S3: the sentence names the range; T-P5S5: it implies no hidden rows.
+    expectEmptyState(`No users with usage ${betweenRange(RANGE)}`);
+    expectScopeSafeEmptyText();
   });
 
   it("shows 0.0% for every row when the total cost is zero", async () => {
@@ -348,6 +359,8 @@ describe("UsersContent -- source panels (M5)", () => {
     renderWithProviders(<UsersContent />, URL_PARAMS);
     const litellm = await screen.findByRole("region", { name: "LiteLLM" });
     expect(await within(litellm).findByText("No LiteLLM users")).toBeVisible();
+    // T-P5S3: the empty list is an EmptyState, not a bare paragraph.
+    expectEmptyState("No LiteLLM users", litellm);
     expect(
       within(litellm).getByRole("link", {
         name: "Management → LiteLLM → LiteLLM users",
@@ -435,5 +448,40 @@ describe("UsersContent -- source panels (M5)", () => {
     const bedrock = await screen.findByTestId("source-figure-bedrock");
     await waitFor(() => expect(bedrock).toHaveTextContent("$100.00"));
     expect(bedrock).toHaveTextContent(/estimated/i);
+  });
+});
+
+// Design System - Section states, T-P5S1: each source section fails alone.
+describe("UsersContent -- failure isolation (T-P5S1)", () => {
+  it("a failing Bedrock read shows its own error with Retry; the LiteLLM panel keeps rendering and the header stays", async () => {
+    stubApi({ users: () => apiError(500) });
+    renderWithProviders(<UsersContent />, URL_PARAMS);
+
+    const bedrock = await screen.findByRole("region", { name: "Bedrock" });
+    expect(await within(bedrock).findByRole("alert")).toHaveTextContent(
+      couldntLoad("the users"),
+    );
+    const litellm = screen.getByRole("region", { name: "LiteLLM" });
+    expect(await within(litellm).findByText("No LiteLLM users")).toBeVisible();
+    expect(within(litellm).queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText(/cost and usage for each person who calls bedrock/i),
+    ).toBeInTheDocument();
+  });
+
+  it("a failing LiteLLM users read shows its own error with Retry; the Bedrock table keeps rendering", async () => {
+    stubApi({ users: usersFor(), litellmUsers: () => apiError(500) });
+    renderWithProviders(<UsersContent />, URL_PARAMS);
+
+    const bedrock = await screen.findByRole("region", { name: "Bedrock" });
+    expect(await within(bedrock).findByRole("table")).toBeVisible();
+    expect(within(bedrock).queryByRole("alert")).toBeNull();
+    const litellm = screen.getByRole("region", { name: "LiteLLM" });
+    expect(await within(litellm).findByRole("alert")).toHaveTextContent(
+      couldntLoad("the LiteLLM users"),
+    );
+    expect(
+      within(litellm).getByRole("button", { name: /retry/i }),
+    ).toBeVisible();
   });
 });

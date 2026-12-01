@@ -13,7 +13,15 @@ import {
   teamsBody,
 } from "@/test/fakes/api-stubs";
 import { orgShow } from "@/test/fakes/combined-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { TeamsContent } from "./TeamsContent";
 
@@ -286,6 +294,9 @@ describe("TeamsContent -- states", () => {
 
     expect(await screen.findByText(/no teams/i)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // T-P5S3: the sentence names the range; T-P5S5: it implies no hidden rows.
+    expectEmptyState(`No teams with usage ${betweenRange(RANGE)}`);
+    expectScopeSafeEmptyText();
   });
 
   it("shows a distinct no-results EmptyState when a department filter yields none", async () => {
@@ -587,5 +598,70 @@ describe("TeamsContent -- source panels (M5)", () => {
     const figure = await screen.findByTestId("source-figure-bedrock");
     await waitFor(() => expect(figure).toHaveTextContent("$910.00"));
     expect(figure).not.toHaveTextContent(/est/i);
+  });
+});
+
+// Design System - Section states, T-P5S1: "Teams without an AWS account" is a
+// titled table, so it is a section with its own boundary: a failing read of it
+// shows "Couldn't load teams without an AWS account." with Retry in that
+// section only, and the Bedrock teams table keeps rendering.
+describe("TeamsContent -- Teams without an AWS account section (T-P5S1, T-P5S2)", () => {
+  it("T-P5S1: a failing created-teams read shows its own error and Retry; the Bedrock table and the LiteLLM panel keep rendering", async () => {
+    stubApi({ teams: teamsFor(), departments, orgUnits: () => apiError(500) });
+    renderWithProviders(<TeamsContent />, URL_PARAMS);
+
+    const bedrock = await screen.findByRole("region", { name: "Bedrock" });
+    const table = await within(bedrock).findByRole("table", {
+      name: "Teams",
+    });
+    expect(dataRows(table)).toHaveLength(3);
+    const alert = await within(bedrock).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      couldntLoad("teams without an AWS account"),
+    );
+    expect(
+      within(alert).getByRole("button", { name: /retry/i }),
+    ).toBeInTheDocument();
+    expect(within(bedrock).getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "LiteLLM" })).toBeVisible();
+  });
+
+  it("T-P5S2: Retry on that section reads the created teams again and shows them", async () => {
+    let failing = true;
+    const stub = stubApi({
+      teams: teamsFor(),
+      departments,
+      orgUnits: () =>
+        failing
+          ? apiError(500)
+          : apiResponse({
+              data: {
+                teams: [
+                  {
+                    id: "team-new",
+                    name: "Fresh Crew",
+                    departmentId: "dept-eng",
+                    hasAwsAccount: false,
+                  },
+                ],
+                departments: [{ id: "dept-eng", name: "Engineering" }],
+              },
+            }),
+    });
+    renderWithProviders(<TeamsContent />, URL_PARAMS);
+    const bedrock = await screen.findByRole("region", { name: "Bedrock" });
+    const retry = await within(bedrock).findByRole("button", {
+      name: /retry/i,
+    });
+    const before = stub.orgUnitsRequests().length;
+    failing = false;
+    await userEvent.setup().click(retry);
+
+    expect(
+      await within(bedrock).findByRole("table", {
+        name: "Teams without an AWS account",
+      }),
+    ).toBeVisible();
+    expect(stub.orgUnitsRequests().length).toBeGreaterThan(before);
   });
 });

@@ -75,7 +75,11 @@ export function TeamsBody({
         </div>
         <EmptyState
           icon={Users}
-          title={department ? "No results" : "No teams in this period"}
+          title={
+            department
+              ? "No results"
+              : `No teams with usage between ${range.dateFrom} and ${range.dateTo}`
+          }
           description={
             department
               ? "Nothing matches this department. Try another one."

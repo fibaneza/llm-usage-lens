@@ -5,6 +5,7 @@ import { DollarSign } from "lucide-react";
 import type { z } from "zod";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import { EmptyState } from "@/components/display/EmptyState";
 import { MetricCard } from "@/components/display/MetricCard";
 import {
   LITELLM_NOT_CONFIGURED,
@@ -173,7 +174,7 @@ export function TeamsLiteLLMPanel({ range }: { range: CombinedRange }) {
         Per app team. Rows overlap and do not add up to the total.
       </p>
       {org.appTeams.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No app teams</p>
+        <EmptyState size="sm" title="No app teams" />
       ) : isMobile ? (
         <TeamsCards teams={org.appTeams} range={range} />
       ) : (

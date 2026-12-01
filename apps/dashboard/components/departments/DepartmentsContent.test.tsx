@@ -13,7 +13,15 @@ import {
   NEVER,
   stubApi,
 } from "@/test/fakes/api-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { DepartmentsContent } from "./DepartmentsContent";
 
@@ -718,6 +726,32 @@ describe("DepartmentsContent -- loading, empty and error states", () => {
 
     expect(orderedNames(await loadedLinks())).toEqual(NAMES);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+// Design System - Section states (T-P5S1, T-P5S3, T-P5S5).
+describe("DepartmentsContent -- section states", () => {
+  it("T-P5S3: no departments is an EmptyState sentence naming the range, and says nothing about rows outside the scope (T-P5S5)", async () => {
+    stubApi({ departments: departmentsFor([], []) });
+    renderWithProviders(<DepartmentsContent />, URL_PARAMS);
+
+    await screen.findByText(`No departments with usage ${betweenRange(RANGE)}`);
+    expectEmptyState(`No departments with usage ${betweenRange(RANGE)}`);
+    expectScopeSafeEmptyText();
+  });
+
+  it('T-P5S1: a failing read shows "Couldn\'t load the departments." with Retry inside the section; the page header stays', async () => {
+    stubApi({ departments: () => apiError(500) });
+    renderWithProviders(<DepartmentsContent />, URL_PARAMS);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(couldntLoad("the departments"));
+    expect(
+      within(alert).getByRole("button", { name: /retry/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/cost, change, tokens and top model/i),
+    ).toBeInTheDocument();
   });
 });
 

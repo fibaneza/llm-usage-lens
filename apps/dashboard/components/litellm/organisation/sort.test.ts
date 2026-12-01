@@ -89,6 +89,19 @@ describe("sortRows (T-OS1, OS-D3)", () => {
     expect(out[2]).toBe(same[2]);
   });
 
+  // OS1 review follow-up, Design System OS-D3 / OS-D6: two missing values tie
+  // by name, then id (ascending), whichever the direction.
+  it("T-OS1: two missing values (null) tie by name, then id, ascending in both directions (OS-D3)", () => {
+    const rows = [
+      row("b", "beta", null),
+      row("z", "zeta", 5),
+      row("a", "beta", null),
+      row("c", "alpha", null),
+    ];
+    expect(order(rows, "v", "asc")).toEqual(["z", "c", "a", "b"]);
+    expect(order(rows, "v", "desc")).toEqual(["z", "c", "a", "b"]);
+  });
+
   it("T-OS1: a null or unknown key gives the input order, and the input is not mutated", () => {
     const rows = [row("c", "n", 3), row("a", "n", 1), row("b", "n", 2)];
     const before = [...rows];

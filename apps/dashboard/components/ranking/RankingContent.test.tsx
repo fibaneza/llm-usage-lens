@@ -19,7 +19,12 @@ import {
   rankingRowFixture,
   stubApi,
 } from "@/test/fakes/api-stubs";
+import { expectEmptyState } from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { RankingContent } from "./RankingContent";
 
@@ -32,6 +37,8 @@ import { RankingContent } from "./RankingContent";
 const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
 const PREVIOUS = previousRange(RANGE);
 const URL_PARAMS = { searchParams: RANGE };
+// Design System - Section states (T-P5S3): the empty sentence names the range.
+const EMPTY_TITLE = `No usage ${betweenRange(RANGE)}`;
 
 const SKELETON = '[data-slot="skeleton"]';
 
@@ -465,9 +472,7 @@ describe("RankingContent — pending state after a selection change (round 2 B1b
       for (const request of pending) request.resolve([]);
     });
 
-    expect(
-      await screen.findByText("No usage in this period"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(EMPTY_TITLE)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Model" })).toHaveFocus();
   });
 
@@ -1165,9 +1170,7 @@ describe("RankingContent — 'model usage only' note", () => {
         searchParams: { ...RANGE, tab },
       });
 
-      expect(
-        await screen.findByText("No usage in this period"),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(EMPTY_TITLE)).toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       const notes = await screen.findAllByText(NOTE);
       expect(notes[0]).toBeVisible();
@@ -1184,7 +1187,7 @@ describe("RankingContent — 'model usage only' note", () => {
         searchParams: { ...RANGE, tab },
       });
 
-      await screen.findByText("No usage in this period");
+      await screen.findByText(EMPTY_TITLE);
       await flushPromises();
 
       expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
@@ -1218,17 +1221,18 @@ describe("RankingContent — loading, empty and error states", () => {
     expect(screen.getByRole("tablist")).toBeInTheDocument();
   });
 
-  it("shows the 'No usage in this period' empty state when no rows come back", async () => {
+  it("T-P5S3: shows the empty state, naming the range, when no rows come back", async () => {
     stubApi({
       ranking: rankingFor({ departments: { current: [], previous: [] } }),
     });
     renderWithProviders(<RankingContent />, URL_PARAMS);
 
-    expect(
-      await screen.findByText("No usage in this period"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(EMPTY_TITLE)).toBeInTheDocument();
     expect(screen.queryByText("Engineering")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // An EmptyState (not a bare paragraph) that is scope-safe (T-P5S3, T-P5S5).
+    expectEmptyState(EMPTY_TITLE);
+    expectScopeSafeEmptyText();
   });
 
   it("shows an alert with Retry when the ranking fails, and recovers on Retry", async () => {
@@ -1489,7 +1493,7 @@ describe("RankingContent — compact workspace page frame", () => {
       ranking: rankingFor({ departments: { current: [], previous: [] } }),
     });
     renderWithProviders(<RankingContent />, URL_PARAMS);
-    await screen.findByText("No usage in this period");
+    await screen.findByText(EMPTY_TITLE);
 
     expect(screen.getByRole("combobox", { name: "Model" })).toBeInTheDocument();
   });

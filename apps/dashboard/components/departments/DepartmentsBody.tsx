@@ -58,7 +58,7 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
     return (
       <EmptyState
         icon={Building2}
-        title="No departments in this period"
+        title={`No departments with usage between ${range.dateFrom} and ${range.dateTo}`}
         description="Try a wider date range."
       />
     );

@@ -44,7 +44,10 @@ export function MeContent() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionBoundary title="your access" resetKeys={[]}>
+      <SectionBoundary
+        title="your access"
+        resetKeys={[range.dateFrom, range.dateTo]}
+      >
         <AccessNotice />
         <BudgetIncreaseLink />
         <RequestBudgetReset />
@@ -132,6 +135,7 @@ function OwnUsage({ range }: { range: DateRange }) {
     );
   }
   const { totals } = usage;
+  const modelSlices = toModelBreakdownSlices(usage.byModel, 0);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-3">
@@ -162,9 +166,14 @@ function OwnUsage({ range }: { range: DateRange }) {
           />
         </Panel>
         <Panel title="Spend by model" boundaryTitle="spend by model">
-          <LazyModelBreakdownChart
-            slices={toModelBreakdownSlices(usage.byModel, 0)}
-          />
+          {modelSlices.length === 0 ? (
+            <EmptyState
+              size="sm"
+              title={`No model spend between ${range.dateFrom} and ${range.dateTo}.`}
+            />
+          ) : (
+            <LazyModelBreakdownChart slices={modelSlices} />
+          )}
         </Panel>
       </div>
     </div>

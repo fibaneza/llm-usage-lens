@@ -1,4 +1,5 @@
 import { formatUsd } from "@/components/charts/chart-data";
+import { EmptyState } from "@/components/display/EmptyState";
 import {
   Table,
   TableBody,
@@ -16,9 +17,7 @@ type DailySpendProps = {
 // LD20: daily buckets are LiteLLM's UTC days, labelled as such.
 export function DailySpend({ daily }: DailySpendProps) {
   if (daily.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">No daily spend reported.</p>
-    );
+    return <EmptyState size="sm" title="No daily spend reported." />;
   }
   return (
     <Table>

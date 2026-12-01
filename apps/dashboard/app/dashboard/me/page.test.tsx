@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, apiResponse, NEVER } from "@/test/fakes/api-stubs";
@@ -10,6 +11,10 @@ import {
   stubSizedResizeObserver,
 } from "@/test/support/chart-test-utils";
 import { HIDDEN, personShow } from "@/test/fakes/combined-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import MePage from "./page";
@@ -552,5 +557,62 @@ describe("MePage budget reset control (MG-D10, MG-D11)", () => {
     expect(
       screen.queryByRole("button", { name: "Request a budget reset" }),
     ).toBeNull();
+  });
+});
+
+// Design System - Section states (unit P5S1): T-P5S1 (one section's read
+// fails, the others render), T-P5S2 (Retry re-reads; a new date range clears
+// the error), T-P5S3 (a charted section says what is empty and for which
+// range, as an EmptyState). The "your usage" failure, the Combined card
+// outage and the unlinked LiteLLM state are proved above; the shared
+// "No daily spend reported." empty is proved with DailySpend.
+describe("MePage section states (T-P5S1, T-P5S2, T-P5S3)", () => {
+  function meFailsFirst(failuresLeft: number) {
+    let left = failuresLeft;
+    return () => {
+      if (left > 0) {
+        left -= 1;
+        return Promise.resolve(apiError(500));
+      }
+      return Promise.resolve(apiResponse({ data: ME }));
+    };
+  }
+
+  it("T-P5S1, T-P5S2: a failing /api/me breaks only 'your access' with Retry; usage and LiteLLM render, and Retry re-reads", async () => {
+    stub(meFailsFirst(1), ok(USAGE));
+    renderWithProviders(await Promise.resolve(MePage()), {
+      searchParams: RANGE,
+    });
+
+    const message = await screen.findByText(couldntLoad("your access"));
+    expect(await screen.findByText("$12.50")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /litellm usage/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(couldntLoad("your usage"))).toBeNull();
+
+    const alert = message.closest('[role="alert"]') as HTMLElement;
+    await userEvent
+      .setup()
+      .click(within(alert).getByRole("button", { name: /retry/i }));
+    await waitFor(() =>
+      expect(screen.queryByText(couldntLoad("your access"))).toBeNull(),
+    );
+  });
+
+  it("T-P5S3: a range with usage but no model rows shows an EmptyState naming the range in 'Spend by model', not 'No data yet'", async () => {
+    stub(ok(ME), ok({ ...USAGE, byModel: [] }));
+    renderWithProviders(await Promise.resolve(MePage()), {
+      searchParams: RANGE,
+    });
+    const region = await screen.findByRole("region", {
+      name: "Spend by model",
+    });
+
+    await waitFor(() =>
+      expectEmptyState(/^No .*2026-01-11.*2026-01-20/, region),
+    );
+    expect(within(region).queryByText("No data yet")).toBeNull();
+    expect(within(region).queryByRole("alert")).toBeNull();
   });
 });

@@ -109,7 +109,7 @@ export function TeamDetailBody({ id, range, urlRange }: TeamDetailBodyProps) {
       ) : (
         <EmptyState
           icon={Users}
-          title="No usage in this period"
+          title={`No usage between ${range.dateFrom} and ${range.dateTo}`}
           description="Try a wider date range."
         />
       )}

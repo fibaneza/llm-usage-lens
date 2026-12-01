@@ -12,7 +12,15 @@ import {
   teamDetailFixture,
 } from "@/test/fakes/api-stubs";
 import { teamShow } from "@/test/fakes/combined-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { TeamDetailContent } from "./TeamDetailContent";
 
@@ -32,6 +40,8 @@ import { TeamDetailContent } from "./TeamDetailContent";
 const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
 const URL_PARAMS = { searchParams: RANGE };
 const SKELETON = '[data-slot="skeleton"]';
+// Design System - Section states (T-P5S3): each empty sentence names the range.
+const BETWEEN = betweenRange(RANGE);
 
 const attribution = (
   cost: number,
@@ -345,7 +355,9 @@ describe("TeamDetailContent -- services table", () => {
 
     const region = section("Services breakdown");
     expect(within(region).queryByRole("table")).not.toBeInTheDocument();
-    expect(within(region).getByText(/no services/i)).toBeInTheDocument();
+    // T-P5S3: an EmptyState naming the range; T-P5S5: scope-safe text.
+    expectEmptyState(`No services with usage ${BETWEEN}`, region);
+    expectScopeSafeEmptyText(region);
   });
 });
 
@@ -391,7 +403,8 @@ describe("TeamDetailContent -- users table", () => {
 
     const region = section("Users breakdown");
     expect(within(region).queryByRole("table")).not.toBeInTheDocument();
-    expect(within(region).getByText(/no users/i)).toBeInTheDocument();
+    expectEmptyState(`No users with usage ${BETWEEN}`, region);
+    expectScopeSafeEmptyText(region);
   });
 });
 
@@ -435,7 +448,7 @@ describe("TeamDetailContent -- model usage chart", () => {
     await loaded();
 
     const region = section("Model usage");
-    await within(region).findByText(/no data yet/i);
+    await within(region).findByText(`No model usage ${BETWEEN}`);
     expect(
       within(region).queryByRole("list", { name: /model legend/i }),
     ).not.toBeInTheDocument();
@@ -447,7 +460,11 @@ describe("TeamDetailContent -- model usage chart", () => {
     await loaded();
 
     const region = section("Model usage");
-    expect(await within(region).findByText(/no data yet/i)).toBeInTheDocument();
+    expect(
+      await within(region).findByText(`No model usage ${BETWEEN}`),
+    ).toBeInTheDocument();
+    // T-P5S3: the chart's empty is an EmptyState naming the range.
+    expectEmptyState(`No model usage ${BETWEEN}`, region);
     expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
   });
 });
@@ -471,7 +488,8 @@ describe("TeamDetailContent -- loading, empty, not found and errors", () => {
       URL_PARAMS,
     );
 
-    expect(await screen.findByText(/no usage/i)).toBeInTheDocument();
+    expect(await screen.findByText(`No usage ${BETWEEN}`)).toBeInTheDocument();
+    expectEmptyState(`No usage ${BETWEEN}`);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(view.container.querySelectorAll(SKELETON)).toHaveLength(0);
@@ -539,5 +557,37 @@ describe("TeamDetailContent -- combined card mount (L6)", () => {
     await loaded();
     expect(section("Services breakdown")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Combined usage" })).toBeNull();
+  });
+});
+
+// Design System - Section states, T-P5S1: a failing Combined usage read shows
+// "Couldn't load combined usage." with Retry inside that card only; the team
+// header and every Bedrock section keep rendering (Rule 40.4, 60.12).
+describe("TeamDetailContent -- failure isolation (T-P5S1)", () => {
+  it("a failing Combined usage read leaves the header and the Bedrock sections rendering", async () => {
+    stubApi({
+      teamDetail: detailFor(),
+      combinedTeam: () => apiError(500),
+    });
+    renderWithProviders(<TeamDetailContent id="team-a" />, URL_PARAMS);
+    await loaded();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(couldntLoad("combined usage"));
+    expect(
+      within(alert).getByRole("button", { name: /retry/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    for (const name of [
+      "Services breakdown",
+      "Users breakdown",
+      "Model usage",
+    ]) {
+      expect(section(name)).toBeInTheDocument();
+    }
+    expect(
+      within(section("Services breakdown")).getByRole("table"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Total cost" })).toBeVisible();
   });
 });

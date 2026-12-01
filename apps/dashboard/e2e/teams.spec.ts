@@ -181,7 +181,11 @@ test.describe("teams page", () => {
     await mockApi(page, []);
     await page.goto(PAGE_URL);
     await waitForHydration(page);
-    await expect(page.getByText("No teams in this period")).toBeVisible();
+    await expect(
+      page.getByText(
+        `No teams with usage between ${RANGE.dateFrom} and ${RANGE.dateTo}`,
+      ),
+    ).toBeVisible();
     await expect(
       page.getByRole("table", { name: "Teams", exact: true }),
     ).toHaveCount(0);

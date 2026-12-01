@@ -566,7 +566,7 @@ Sections are Panels in one scroll (no tabs; agent decision, 2026-11-16: short pa
 - **Plan decisions M5-D1 to M5-D7 (agent decisions, 2026-11-18, unit M5; Rule 00.3):**
   - **M5-D1 — The Bedrock figure is the page's own total, organisation-wide.** It is `Σ rows.cost` of the page's own Bedrock route for the range (`/api/teams`, `/api/users`, `/api/services`, with `dateFrom`/`dateTo` only). The Cost by team department filter narrows the table, not the three figures, because LiteLLM and Combined are organisation-wide. On Cost by user and Cost by service the figure is model usage only, like their tables. It shares the query key of the panel's unfiltered request. Reason: D18 "the page's own total for the range"; the Combined card shows its own parts, so no reader needs the three to agree.
   - **M5-D2 — L6's "Combined with LiteLLM" panel leaves Cost by team.** Its *Combined* column held both sources, which D17 forbids. `CombinedTeamsPanel` and its test are removed; `GET /api/litellm/combined/teams` stays with no UI consumer. Team Detail keeps `CombinedTeamCard` (a figure with its parts, not a mixed column).
-  - **M5-D3 — Created teams are a second table inside the Bedrock panel.** Teams with `hasAwsAccount === false` from `GET /api/access/org-units` render under the Bedrock table, captioned "Teams without an AWS account", each Bedrock cell "No AWS account", never `$0`, never in the Bedrock table, its sort, % of total or CSV. Reason: `GET /api/teams` and its schema are unchanged, and the Bedrock table and CSV stay rollup-only (Rule 20.3). The client parses org-units with a tolerant local schema (only an explicit `false` counts), so M5 works before and after M2.
+  - **M5-D3 — Created teams are a second table inside the Bedrock panel.** Teams with `hasAwsAccount === false` from `GET /api/access/org-units` render under the Bedrock table, captioned "Teams without an AWS account", each Bedrock cell "No AWS account", never `$0`, never in the Bedrock table, its sort, % of total or CSV. Reason: `GET /api/teams` and its schema are unchanged, and the Bedrock table and CSV stay rollup-only (Rule 20.3). ~~The client parses org-units with a tolerant local schema (only an explicit `false` counts), so M5 works before and after M2.~~ Superseded after M2 (2026-11-18; implementation-phases — M5 "Built after M2"): the panel reads through the strict shared `OrgUnitsResponseSchema`, so a team without `hasAwsAccount` fails the read and the section shows its error (unit P5S1, 2026-12-01).
   - **M5-D4 — The one-person pointer moves.** The Cost by user note "Combined … under Management → Users" is removed; the LiteLLM panel carries "The range figure for one person is under Management → LiteLLM → LiteLLM users" linking `/dashboard/manage/litellm/users`.
   - **M5-D5 — "Sum of members" on request** (builds on MI-D7, coordinator decision). A per-row button; the read (`GET /api/litellm/teams/[teamId]?include=memberSum`) runs only after the press, so the panel's first load makes no team request (App Teams AT6). Offered on a linked row (with *Why the figures differ*) and on an `open-team` row; not on an unlinked row whose `spend` the Organisation read already summed. Row states: `422 TOO_MANY_MEMBERS` "Too many members to sum (over 200)", `403 OPERATION_DISABLED` "Switched off", `503 LITELLM_UNAVAILABLE` "LiteLLM unavailable", `404` "Team not found"; other errors reach the panel boundary.
   - **M5-D6 — LiteLLM panels draw a table only when they have rows.** Not configured shows "LiteLLM not configured"; empty shows a one-line text. Reason: no empty grid, one table per page in the common empty state.
@@ -1125,7 +1125,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
     - **OS-D1 — In the browser, on the rows the route already sent.** No
       route change and no LiteLLM call [the answer already holds every row
       these tables show].
-    - **OS-D2 — The header is the one `SortableHeader`** (a button in the
+    - **OS-D2 — The header is the one `SortableHeader`** (amended by OS-D6) (a button in the
       `th`, `aria-sort`, an arrow that is not the only signal). It gains
       optional URL key names; its default stays `sort` and `dir`, so every
       other table is unchanged. The three tables keep separate state in the
@@ -1142,7 +1142,8 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
       "No limit" is a value larger than any budget. Ties fall back to the
       name, then the id; the sort is stable.
     - **OS-D4 — Pinned row and colours** [the colour follows the chart's spend rank, and a summary row is not data to sort]. The "n more models" row stays
-      last in every order. A model's colour mark stays with the model: it
+      last in every order: the sort orders only the ten listed model names,
+      and the summary row is appended after it. A model's colour mark stays with the model: it
       comes from the spend rank the chart uses, never from the row's place.
     - **OS-D5 — Narrow screens.** Below `md` the card lists follow the same
       order and get no sort control; between `md` and `lg` the Requests and
@@ -1515,6 +1516,18 @@ empty list: it never says or implies that rows exist outside the scope
 has no empty state. (Agent decisions, 2026-12-01: the definition, so
 "every section" can be counted; one failure case per page and one empty
 case per section class, Rule 60.24a.)
+
+*As built for the Usage pages (unit P5S1; agent decisions, 2026-12-01):*
+every Usage section reads in the browser (TanStack Query), so Retry
+refetches through the query and `refreshOnRetry` is not needed there; a
+section whose data comes from its parent's one read gets no skeleton of
+its own. The empty sentence names what is empty and the range: "No
+<what> with usage between <from> and <to>" (lists) or "No <what> between
+<from> and <to>." (charts) [the range is what the reader can change]. The
+Overview KPI row keeps real-sum zeros for an empty range and "—" for a
+missing value [Rule 20.12 forbids 0 only for a missing value; an empty
+range really sums to 0]. A chart's empty state is decided at the call
+site, so the shared `ChartEmptyState` of the other charts is unchanged.
 
 ## UX Standards (from UI UX Pro Max)
 

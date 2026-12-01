@@ -174,7 +174,7 @@ export function DepartmentDetailBody({
       ) : (
         <EmptyState
           icon={Building2}
-          title="No usage in this period"
+          title={`No usage between ${range.dateFrom} and ${range.dateTo}`}
           description="Try a wider date range."
         />
       )}

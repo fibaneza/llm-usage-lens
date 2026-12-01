@@ -24,6 +24,10 @@ import {
   syncedFixture,
 } from "@/test/fakes/api-stubs";
 import { orgShow } from "@/test/fakes/combined-stubs";
+import {
+  emptyStateTitles,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { OverviewContent } from "./OverviewContent";
@@ -778,5 +782,47 @@ describe("OverviewContent - Combined usage mount (L6)", () => {
       await screen.findByText("Couldn't load combined usage."),
     ).toBeInTheDocument();
     expect(await card("Total Cost")).toHaveTextContent("$1,234.56");
+  });
+});
+
+// Design System - Section states (unit P5S1): T-P5S3 (a chart section that
+// charts rows says what is empty and for which range, as an EmptyState, not a
+// bare "No data yet"), T-P5S5 (the text is that of a truly empty list and never
+// implies rows outside the caller's scope). T-P5S1, T-P5S2 and T-P5S4 for this
+// page are proved above. Contract: the sentence is the EmptyState title,
+// starts with "No " and names both ISO dates of the range.
+describe("OverviewContent - empty chart sections (T-P5S3, T-P5S5)", () => {
+  const RANGE_SENTENCE = /^No .*2026-01-11.*2026-01-20/;
+  const OUTSIDE_SCOPE = /\b(other|outside|all (teams|departments))\b/i;
+
+  it.each(["Cost trend", "Model distribution", "Top 5 departments"])(
+    "T-P5S3: an empty range shows an EmptyState naming the range in the %s panel, not an error or 'No data yet'",
+    async (title) => {
+      stubApi({
+        overview: () => apiResponse({ data: emptyOverviewFixture() }),
+        syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
+      });
+      renderWithProviders(<OverviewContent />, URL_PARAMS);
+      const region = await screen.findByRole("region", { name: title });
+
+      await waitFor(() => expectEmptyState(RANGE_SENTENCE, region));
+      expect(within(region).queryByText("No data yet")).toBeNull();
+      expect(within(region).queryByRole("alert")).toBeNull();
+      expect(region.querySelector(SKELETON)).toBeNull();
+    },
+  );
+
+  it("T-P5S5: the empty chart sentence never implies rows outside the caller's scope", async () => {
+    stubApi({
+      overview: () => apiResponse({ data: emptyOverviewFixture() }),
+      syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
+    });
+    renderWithProviders(<OverviewContent />, URL_PARAMS);
+    const region = await screen.findByRole("region", { name: "Cost trend" });
+    await waitFor(() => expectEmptyState(RANGE_SENTENCE, region));
+
+    for (const text of emptyStateTitles(region)) {
+      expect(text).not.toMatch(OUTSIDE_SCOPE);
+    }
   });
 });

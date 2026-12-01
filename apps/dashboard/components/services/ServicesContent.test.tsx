@@ -11,7 +11,15 @@ import {
   stubApi,
 } from "@/test/fakes/api-stubs";
 import { orgShow } from "@/test/fakes/combined-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { ServicesContent } from "./ServicesContent";
 
@@ -234,6 +242,9 @@ describe("ServicesContent -- states", () => {
 
     expect(await screen.findByText(/no services/i)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // T-P5S3: the sentence names the range; T-P5S5: it implies no hidden rows.
+    expectEmptyState(`No services with usage ${betweenRange(RANGE)}`);
+    expectScopeSafeEmptyText();
   });
 
   it("keeps the table and adds a notice above it when every row is untagged", async () => {
@@ -370,5 +381,45 @@ describe("ServicesContent -- source panels (M5)", () => {
     const bedrock = await screen.findByTestId("source-figure-bedrock");
     await waitFor(() => expect(bedrock).toHaveTextContent("$100.00"));
     expect(bedrock).toHaveTextContent(/estimated/i);
+  });
+});
+
+// Design System - Section states, T-P5S1: each source section fails alone.
+describe("ServicesContent -- failure isolation (T-P5S1)", () => {
+  it("a failing Bedrock read shows its own error with Retry; the LiteLLM panel keeps its gap line and the header stays", async () => {
+    stubApi({ services: () => apiError(500) });
+    renderWithProviders(<ServicesContent />, URL_PARAMS);
+
+    const bedrock = await screen.findByRole("region", { name: "Bedrock" });
+    expect(await within(bedrock).findByRole("alert")).toHaveTextContent(
+      couldntLoad("the services"),
+    );
+    const litellm = screen.getByRole("region", { name: "LiteLLM" });
+    expect(
+      await within(litellm).findByText(
+        "LiteLLM does not report cost by service.",
+      ),
+    ).toBeVisible();
+    expect(within(litellm).queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText(/cost and usage by service tag/i),
+    ).toBeInTheDocument();
+  });
+
+  it("a failing LiteLLM read shows one error in the LiteLLM panel (not two nested ones); the Bedrock table keeps rendering", async () => {
+    stubApi({
+      services: servicesFor(),
+      combinedOrganisation: () => apiError(500),
+    });
+    renderWithProviders(<ServicesContent />, URL_PARAMS);
+
+    const bedrock = await screen.findByRole("region", { name: "Bedrock" });
+    expect(await within(bedrock).findByRole("table")).toBeVisible();
+    expect(within(bedrock).queryByRole("alert")).toBeNull();
+    const litellm = screen.getByRole("region", { name: "LiteLLM" });
+    await within(litellm).findByRole("alert");
+    expect(
+      within(litellm).getAllByText(couldntLoad("the LiteLLM figures")),
+    ).toHaveLength(1);
   });
 });

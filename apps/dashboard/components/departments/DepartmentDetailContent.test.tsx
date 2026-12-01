@@ -12,7 +12,12 @@ import {
   NEVER,
   stubApi,
 } from "@/test/fakes/api-stubs";
+import { expectEmptyState } from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
+import {
+  betweenRange,
+  expectScopeSafeEmptyText,
+} from "@/test/support/usage-empty-states";
 
 import { DepartmentDetailContent } from "./DepartmentDetailContent";
 
@@ -33,6 +38,8 @@ const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
 const PREVIOUS = previousRange(RANGE);
 const URL_PARAMS = { searchParams: RANGE };
 const SKELETON = '[data-slot="skeleton"]';
+// Design System - Section states (T-P5S3): each empty sentence names the range.
+const BETWEEN = betweenRange(RANGE);
 
 const CURRENT: DepartmentDetailResponse = departmentDetailFixture({
   teamCount: 2,
@@ -391,7 +398,9 @@ describe("DepartmentDetailContent -- teams table", () => {
 
     const region = section("Teams breakdown");
     expect(within(region).queryByRole("table")).not.toBeInTheDocument();
-    expect(within(region).getByText(/no teams/i)).toBeInTheDocument();
+    // T-P5S3: an EmptyState, not a bare paragraph; T-P5S5: scope-safe text.
+    expectEmptyState(`No teams with usage ${BETWEEN}`, region);
+    expectScopeSafeEmptyText(region);
   });
 });
 
@@ -417,8 +426,10 @@ describe("DepartmentDetailContent -- cost over time by team", () => {
 
     const region = section("Cost by team over time");
     expect(
-      await within(region).findByText(/no (cost|usage|data)/i),
+      await within(region).findByText(`No cost by team ${BETWEEN}`),
     ).toBeInTheDocument();
+    // T-P5S3: the chart's empty is an EmptyState naming the range.
+    expectEmptyState(`No cost by team ${BETWEEN}`, region);
     expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
   });
 });
@@ -455,9 +466,8 @@ describe("DepartmentDetailContent -- top users", () => {
     renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
     await loaded();
 
-    expect(
-      within(section("Top users")).getByText(/no users/i),
-    ).toBeInTheDocument();
+    expectEmptyState(`No users with usage ${BETWEEN}`, section("Top users"));
+    expectScopeSafeEmptyText(section("Top users"));
   });
 });
 
@@ -502,7 +512,8 @@ describe("DepartmentDetailContent -- loading, empty, not found and errors", () =
       URL_PARAMS,
     );
 
-    expect(await screen.findByText(/no usage/i)).toBeInTheDocument();
+    expect(await screen.findByText(`No usage ${BETWEEN}`)).toBeInTheDocument();
+    expectEmptyState(`No usage ${BETWEEN}`);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(view.container.querySelectorAll(SKELETON)).toHaveLength(0);
@@ -540,6 +551,35 @@ describe("DepartmentDetailContent -- loading, empty, not found and errors", () =
     );
 
     await loaded();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+// Design System - Section states, T-P5S1: one read feeds every section, so the
+// section that can fail on its own is the non-blocking previous period; it
+// never costs the page its sections (Rule 40.4, 60.12).
+describe("DepartmentDetailContent -- failure isolation (T-P5S1)", () => {
+  it("a failing previous-period read leaves every section rendering, with no alert", async () => {
+    const ok = detailFor();
+    stubApi({
+      departmentDetail: (url) =>
+        url.searchParams.get("dateFrom") === PREVIOUS.dateFrom
+          ? apiError(500)
+          : ok(url),
+    });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    for (const name of [
+      "Teams breakdown",
+      "Cost by team over time",
+      "Top users",
+    ]) {
+      expect(section(name)).toBeInTheDocument();
+    }
+    expect(
+      within(section("Teams breakdown")).getByRole("table"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

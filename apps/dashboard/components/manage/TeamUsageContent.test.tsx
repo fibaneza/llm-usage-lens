@@ -5,7 +5,14 @@ import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiResponse } from "@/test/fakes/api-stubs";
+import { resolvePreset } from "@/lib/date-range";
+import { DateRangePicker } from "@/components/filters/DateRangePicker";
+import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import {
+  couldntLoad,
+  emptyStateTitles,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { TeamUsageContent } from "./TeamUsageContent";
@@ -260,3 +267,89 @@ describe("TeamUsageContent server rendering (Rules 40.4, 60.12)", () => {
     expect(api.urls).toHaveLength(0);
   });
 });
+
+// Design System - Section states (unit P5S1): T-P5S1 (the Team spend read
+// fails, the page frame stays), T-P5S2 (Retry re-reads; a new date range
+// clears the error), T-P5S3 and T-P5S5 (no teams: an EmptyState that is the
+// text of a truly empty list and never implies other teams exist). The
+// daily-spend empty is proved with DailySpend.
+describe("TeamUsageContent section states (T-P5S1, T-P5S2, T-P5S3, T-P5S5)", () => {
+  const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
+
+  it("T-P5S1, T-P5S2: a failing team read shows 'Couldn't load team spend.' with Retry inside the panel, the frame stays, and Retry re-reads", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1;
+        return calls === 1
+          ? apiError(500)
+          : apiResponse({ data: DETAIL["/api/litellm/teams/t1"] });
+      }),
+    );
+    renderContent({}, { searchParams: RANGE });
+
+    const spend = await screen.findByRole("region", { name: "Team spend" });
+    const message = await within(spend).findByText(couldntLoad("team spend"));
+    expect(
+      screen.getByText("LiteLLM-reported spend for your teams"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Team" })).toBeInTheDocument();
+
+    const alert = message.closest('[role="alert"]') as HTMLElement;
+    await userEvent
+      .setup()
+      .click(within(alert).getByRole("button", { name: /retry/i }));
+
+    expect(await within(spend).findByText("$111.11")).toBeInTheDocument();
+    expect(screen.queryByText(couldntLoad("team spend"))).toBeNull();
+    expect(calls).toBe(2);
+  });
+
+  it("T-P5S2: a new date range clears a failed Team spend panel without a Retry click", async () => {
+    const seven = resolveSevenDayFrom();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        return url.searchParams.get("dateFrom") === seven
+          ? apiResponse({ data: DETAIL["/api/litellm/teams/t1"] })
+          : apiError(500);
+      }),
+    );
+    renderWithProviders(
+      <>
+        <DateRangePicker />
+        <TeamUsageContent
+          teams={TEAMS}
+          includeMemberSum={false}
+          scopeLabel={null}
+        />
+      </>,
+      { searchParams: RANGE },
+    );
+    await screen.findByText(couldntLoad("team spend"));
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /7d — last 7 days/i }));
+
+    expect(await screen.findByText("$111.11")).toBeInTheDocument();
+    expect(screen.queryByText(couldntLoad("team spend"))).toBeNull();
+  });
+
+  it("T-P5S3, T-P5S5: with no teams the page shows an EmptyState saying the caller has none, never implying other teams exist", () => {
+    stub();
+    renderContent({ teams: [], scopeLabel: "Showing teams you lead" });
+
+    expectEmptyState("You have no teams to show.");
+    for (const title of emptyStateTitles()) {
+      expect(title).not.toMatch(/\b(other|outside|all teams|more)\b/i);
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+function resolveSevenDayFrom(): string {
+  return resolvePreset("7d").dateFrom;
+}

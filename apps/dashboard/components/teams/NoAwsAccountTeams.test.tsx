@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiError, apiResponse, stubApi } from "@/test/fakes/api-stubs";
+import { apiError, apiResponse, NEVER, stubApi } from "@/test/fakes/api-stubs";
+import { couldntLoad } from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { NoAwsAccountTeams } from "./NoAwsAccountTeams";
@@ -58,11 +59,20 @@ describe("NoAwsAccountTeams", () => {
     expect(stub.orgUnitsRequests()).toHaveLength(1);
   });
 
-  it("M5-D3: only an explicit hasAwsAccount false counts (absent = a registry team, before M2)", async () => {
+  // M5-D3 and implementation-phases M5 "Built after M2 (2026-11-18)": the
+  // tolerant local schema is removed; the read uses the shared
+  // OrgUnitsResponseSchema, where hasAwsAccount is a required boolean. A team
+  // without the flag is a contract violation, so the read fails (never listed
+  // as a created team, never silently dropped).
+  it("M5-D3 (after M2): a team without hasAwsAccount fails the strict shared schema and shows the section error", async () => {
     const stub = stubApi({ orgUnits: () => unitsBody([LEGACY, REGISTRY]) });
-    const view = renderWithProviders(<NoAwsAccountTeams department={null} />);
-    await waitFor(() => expect(stub.orgUnitsRequests()).toHaveLength(1));
-    await waitFor(() => expect(view.container).toBeEmptyDOMElement());
+    renderWithProviders(<NoAwsAccountTeams department={null} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      couldntLoad("teams without an AWS account"),
+    );
+    expect(stub.orgUnitsRequests().length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText("Legacy")).toBeNull();
   });
 
@@ -94,14 +104,27 @@ describe("NoAwsAccountTeams", () => {
     expect(within(table).queryByText("Fresh Crew")).toBeNull();
   });
 
-  it("a failed read is a handled one-line state, not a crash", async () => {
+  // Design System - Section states: a titled table is a section with its own
+  // boundary (T-P5S1) and a skeleton while it loads. Rule 60.17: a failed read
+  // is an error with Retry, never a quiet one-liner. Supersedes the
+  // role=status "could not be loaded" line.
+  it("T-P5S1: a failed read is the section's own \"Couldn't load ...\" error with Retry, and no table", async () => {
     stubApi({ orgUnits: () => apiError(500) });
     renderWithProviders(<NoAwsAccountTeams department={null} />);
-    expect(
-      await screen.findByText(
-        "Teams without an AWS account could not be loaded",
-      ),
-    ).toBeVisible();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      couldntLoad("teams without an AWS account"),
+    );
+    expect(within(alert).getByRole("button", { name: /retry/i })).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("T-P5S1: shows a skeleton, not a blank, while the created teams load", () => {
+    stubApi({ orgUnits: NEVER });
+    const view = renderWithProviders(<NoAwsAccountTeams department={null} />);
+    expect(
+      view.container.querySelector('[data-slot="skeleton"]'),
+    ).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

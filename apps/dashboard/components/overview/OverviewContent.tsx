@@ -13,10 +13,11 @@ import {
   LazyTopDepartmentsChart,
 } from "@/components/charts/LazyCharts";
 import { CombinedOrganisationSection } from "@/components/litellm/combined/CombinedOrganisationSection";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { useDefaultPreset } from "@/components/providers/DefaultPresetProvider";
-import { resolveUrlRange } from "@/lib/date-range";
+import { resolveUrlRange, type DateRange } from "@/lib/date-range";
 import { dateRangeSearchParams } from "@/lib/date-range-search-params";
 
 import { KpiRow } from "./KpiRow";
@@ -62,9 +63,16 @@ export function OverviewContent() {
         >
           <OverviewChartBody
             range={range}
-            render={(overview) => (
-              <LazyCostTrendChart data={overview.dailyTrend} groupBy="model" />
-            )}
+            render={(overview) =>
+              overview.dailyTrend.length === 0 ? (
+                <EmptyChart what="cost" range={range} />
+              ) : (
+                <LazyCostTrendChart
+                  data={overview.dailyTrend}
+                  groupBy="model"
+                />
+              )
+            }
           />
         </Panel>
 
@@ -76,14 +84,17 @@ export function OverviewContent() {
         >
           <OverviewChartBody
             range={range}
-            render={(overview) => (
-              <LazyModelBreakdownChart
-                slices={toModelBreakdownSlices(
-                  overview.byModel,
-                  overview.nonModelCost,
-                )}
-              />
-            )}
+            render={(overview) => {
+              const slices = toModelBreakdownSlices(
+                overview.byModel,
+                overview.nonModelCost,
+              );
+              return slices.length === 0 ? (
+                <EmptyChart what="model usage" range={range} />
+              ) : (
+                <LazyModelBreakdownChart slices={slices} />
+              );
+            }}
           />
         </Panel>
       </div>
@@ -97,11 +108,14 @@ export function OverviewContent() {
         >
           <OverviewChartBody
             range={range}
-            render={(overview) => (
-              <LazyTopDepartmentsChart
-                bars={toTopDepartmentBars(overview.topDepartments)}
-              />
-            )}
+            render={(overview) => {
+              const bars = toTopDepartmentBars(overview.topDepartments);
+              return bars.length === 0 ? (
+                <EmptyChart what="department cost" range={range} />
+              ) : (
+                <LazyTopDepartmentsChart bars={bars} />
+              );
+            }}
           />
         </Panel>
 
@@ -115,5 +129,16 @@ export function OverviewContent() {
         </Panel>
       </div>
     </div>
+  );
+}
+
+// Design System - Section states (T-P5S3, T-P5S5): one sentence naming what is
+// empty and the range; no wording that implies rows outside the caller's scope.
+function EmptyChart({ what, range }: { what: string; range: DateRange }) {
+  return (
+    <EmptyState
+      size="sm"
+      title={`No ${what} between ${range.dateFrom} and ${range.dateTo}.`}
+    />
   );
 }
