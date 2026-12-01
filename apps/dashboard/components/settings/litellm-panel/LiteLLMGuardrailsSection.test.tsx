@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SettingsSection } from "@/components/settings/SettingsSection";
 import { apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
@@ -19,6 +20,7 @@ import { LiteLLMGuardrailsSection } from "./LiteLLMGuardrailsSection";
 // contract: PUT /api/litellm/toggles { version, toggles } | { version, reset }.
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function stubOne() {
@@ -822,17 +824,28 @@ describe("LiteLLMGuardrailsSection loading and error states", () => {
     expect(screen.getByTestId("litellm-toggles-loading")).toBeInTheDocument();
   });
 
-  it("shows an inline error when the toggles request fails", async () => {
+  // Design System -- Section states (unit P5S2, T-P5S1; replaces the inline
+  // error this case asserted before), Rule 60.17: a failed read reaches the
+  // section boundary the Settings page gives it ("Couldn't load <title>." with
+  // Retry); the server message is not shown inline.
+  it('T-P5S1: a failing toggles read is "Couldn\'t load Guardrails." with Retry, not an inline message', async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     stub({
       togglesResponse: apiResponse(
         { error: { code: "INTERNAL_ERROR", message: "Toggles unavailable" } },
         500,
       ),
     });
-    renderWithProviders(<LiteLLMGuardrailsSection canEdit />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Toggles unavailable",
+    renderWithProviders(
+      <SettingsSection heading="LiteLLM" title="Guardrails">
+        <LiteLLMGuardrailsSection canEdit />
+      </SettingsSection>,
     );
+    expect(
+      await screen.findByText("Couldn't load Guardrails."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Toggles unavailable")).toBeNull();
     expect(screen.queryAllByRole("switch")).toHaveLength(0);
   });
 });

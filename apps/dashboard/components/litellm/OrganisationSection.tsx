@@ -16,6 +16,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { LiteLLMOrgResponseSchema } from "@llm-usage-lens/shared";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Empty, Unavailable } from "./LiteLLMSection";
 import { OrgModelsTable } from "./organisation/OrgModelsTable";
 import { OrgSpendPanel } from "./organisation/OrgSpendPanel";
@@ -84,7 +85,7 @@ export function OrganisationSection() {
     litellmTeams,
   } = result.data;
   if (configured && litellmTeams.length === 0) {
-    return <Empty>No teams</Empty>;
+    return <EmptyState size="sm" title="No teams" />;
   }
   return (
     <div className="flex flex-col gap-4">

@@ -17,6 +17,9 @@ type PanelProps = {
   skeleton?: ReactNode;
   resetKeys?: readonly unknown[];
   onReset?: () => void;
+  // A server-rendered section: Retry also refreshes the route so the server
+  // read runs again (Design System - Section states, T-P5S2).
+  refreshOnRetry?: boolean;
   busy?: boolean;
   // Renders the body without padding so a table fills the panel edge to edge.
   flush?: boolean;
@@ -38,6 +41,7 @@ export function Panel({
   skeleton,
   resetKeys,
   onReset,
+  refreshOnRetry = false,
   busy = false,
   flush = false,
   className,
@@ -96,6 +100,7 @@ export function Panel({
           fallback={skeleton}
           resetKeys={resetKeys}
           onRetry={onReset}
+          refreshOnRetry={refreshOnRetry}
         >
           {children}
         </SectionBoundary>

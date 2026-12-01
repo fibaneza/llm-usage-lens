@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { FieldHelp } from "@/components/display/FieldHelp";
 import { Panel } from "@/components/display/Panel";
 import { GrantRoleDialog } from "@/components/manage/users/detail/GrantRoleDialog";
@@ -123,7 +124,7 @@ export function UserRolesPanel({
       }
     >
       {grants.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No roles granted here.</p>
+        <EmptyState size="sm" title="No roles granted here." />
       ) : (
         <ul className="flex flex-col gap-2">
           {grants.map((item) => (

@@ -338,7 +338,7 @@ for (const role of ["internal-admin", "internal-org-admin"] as const) {
       ]);
 
       await panel
-        .getByRole("button", { name: "Add sam@example.test to team" })
+        .getByRole("button", { name: "Add to team — sam@example.test" })
         .click();
       const add = page.getByRole("alertdialog");
       await expect(add).toContainText("sam@example.test");

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { cloneElement, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -99,7 +100,11 @@ vi.mock("@/lib/api/team-directory", () => ({
   findTeamEntry: async (teamId: string) =>
     DIRECTORY.find((e) => e.teamId === teamId) ?? null,
 }));
+// Design System - Section states, T-P5S2: a server-rendered section's Retry
+// refreshes the route (SectionBoundary refreshOnRetry, passed through Panel).
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -544,6 +549,37 @@ describe("TeamEditPage section isolation (Rule 40.4, 60.12)", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("add-member")).toBeInTheDocument();
+    quiet.mockRestore();
+  });
+
+  // Design System - Section states, T-P5S1 (inventory rows 19, 23).
+  it('T-P5S1: a failing Details read says "Couldn\'t load details." with Retry, not an empty state', async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    details.mockRejectedValueOnce(new Error("dynamo down") as never);
+    as(["internal-admin"]);
+    await show(CREATED);
+    const region = screen.getByRole("region", { name: "Details" });
+    expect(
+      within(region).getByText("Couldn't load details."),
+    ).toBeInTheDocument();
+    expect(
+      within(region).getByRole("button", { name: "Retry" }),
+    ).toBeInTheDocument();
+    quiet.mockRestore();
+  });
+
+  it("Retry on a failed Details read runs the server read again (router.refresh)", async () => {
+    // Design System - Section states, T-P5S2: Retry runs the read again.
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    refresh.mockClear();
+    details.mockRejectedValueOnce(new Error("dynamo down") as never);
+    as(["internal-admin"]);
+    await show(CREATED);
+    const region = screen.getByRole("region", { name: "Details" });
+    await userEvent.click(
+      within(region).getByRole("button", { name: "Retry" }),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
     quiet.mockRestore();
   });
 

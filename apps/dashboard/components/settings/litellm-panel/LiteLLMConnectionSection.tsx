@@ -12,6 +12,7 @@ import { PanelSkeleton } from "@/components/settings/litellm-panel/PanelSkeleton
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 
 // Source: docs/specs/2026-11-10-litellm.md — "Page and Settings" and "Security
 // architecture" item 6: the Admin panel shows the connection URL, the edition
@@ -101,16 +102,10 @@ export function LiteLLMConnectionSection({ canEdit }: { canEdit: boolean }) {
       ),
   });
 
-  if (status.isError) {
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {status.error.message}
-      </p>
-    );
-  }
-  if (status.data === undefined) return <PanelSkeleton />;
+  // A failed read throws to the section boundary (Couldn't load + Retry).
+  const s = sectionData(status);
+  if (s === undefined) return <PanelSkeleton />;
 
-  const s = status.data;
   const formKey = `${s.version}:${s.baseUrl ?? ""}`;
   const fieldValue =
     draft?.key === formKey

@@ -4,6 +4,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { FormField } from "@/components/settings/access/form-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,7 +47,7 @@ export function UserKeyList({
         {help}
       </div>
       {keys.length === 0 ? (
-        <p className="text-muted-foreground text-sm">None yet.</p>
+        <EmptyState size="sm" title={`No ${heading.toLowerCase()} yet.`} />
       ) : (
         <ul className="flex flex-col gap-1">
           {keys.map((key) => (

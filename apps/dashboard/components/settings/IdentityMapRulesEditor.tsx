@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 import { requestErrorMessage } from "@/lib/query/request-error-message";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Usage-identity mapping
@@ -252,11 +254,11 @@ export function IdentityMapRulesEditor({ isAdmin }: { isAdmin: boolean }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: RULES_KEY }),
   });
 
-  if (query.isPending) return <PanelSkeleton />;
-  if (query.isError)
-    return <ErrorLine message={requestErrorMessage(query.error)} />;
+  // A failed read throws to the section boundary (Couldn't load + Retry).
+  const stored = sectionData(query);
+  if (stored === undefined) return <PanelSkeleton />;
 
-  const rules = query.data.rules;
+  const rules = stored.rules;
   const busy = save.isPending || query.isFetching;
   const serverError = save.isError ? requestErrorMessage(save.error) : null;
 
@@ -298,7 +300,7 @@ export function IdentityMapRulesEditor({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       {rules.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No mapping rules yet.</p>
+        <EmptyState size="sm" title="No mapping rules yet." />
       ) : (
         <Table>
           <TableHeader>

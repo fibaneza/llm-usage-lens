@@ -2,6 +2,7 @@
 
 import { AccessReviewSection } from "@/components/settings/access/AccessReviewSection";
 import { FieldHelp } from "@/components/display/FieldHelp";
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { AccessSection } from "@/components/settings/access/AccessSection";
 import { AuditLogSection } from "@/components/settings/access/AuditLogSection";
 import { accessCapabilities } from "@/components/settings/access/capabilities";
@@ -141,8 +142,12 @@ export function AccessSections({
           title="the identity mapping"
         >
           <div className="flex flex-col gap-6">
-            <IdentityMapRulesEditor isAdmin={canEditLinks} />
-            <IdentityLinkSuggestions isAdmin={canEditLinks} />
+            <SectionBoundary title="the usage-identity mapping rules">
+              <IdentityMapRulesEditor isAdmin={canEditLinks} />
+            </SectionBoundary>
+            <SectionBoundary title="the suggested links">
+              <IdentityLinkSuggestions isAdmin={canEditLinks} />
+            </SectionBoundary>
           </div>
         </AccessSection>
       ) : null}

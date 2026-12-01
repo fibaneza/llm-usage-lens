@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { Unavailable } from "@/components/litellm/LiteLLMSection";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 
 import { useProxyUser } from "./use-proxy-user";
@@ -15,9 +16,7 @@ function TeamsBody({ litellmUserId }: { litellmUserId: string }) {
   const teams = result.data.teams;
   if (teams === undefined) return null;
   if (teams.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">Not in any LiteLLM team</p>
-    );
+    return <EmptyState size="sm" title="Not in any LiteLLM team" />;
   }
   return (
     <ul className="flex flex-col gap-1 text-sm">

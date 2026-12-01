@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
@@ -32,7 +33,16 @@ import { LiteLLMTeamMembersPanel } from "./LiteLLMTeamMembersPanel";
 //   or /reset-budget (no body).
 // LiteLLMTeamLinksSection gains a table named "LiteLLM teams" with one row per
 // `litellmTeams` entry and a button `Members of ${alias}` that shows the panel.
-afterEach(() => vi.unstubAllGlobals());
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 type Call = { method: string; path: string };
 
@@ -258,4 +268,70 @@ describe("LiteLLMTeamLinksSection LiteLLM teams table (RS2, T-RS7)", () => {
       ).toBe(buttons);
     },
   );
+});
+
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2, T-P5S3), Rule
+// 60.17: the members read's failure reaches a section boundary ("Couldn't
+// load ..." with Retry, the server message not shown inline); no member is the
+// shared EmptyState. The panel is rendered in a boundary, as the proxy team
+// page's Members Panel and the teams table's inline panel give it one.
+describe("LiteLLMTeamMembersPanel section states (T-P5S1..T-P5S3)", () => {
+  const MEMBERS_PATH = "/api/litellm/proxy-teams/ll-111/members";
+  const inBoundary = () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return renderWithProviders(
+      <SectionBoundary title="members">
+        <LiteLLMTeamMembersPanel
+          litellmTeamId="ll-111"
+          teamName="Alpha"
+          canReset
+        />
+      </SectionBoundary>,
+    );
+  };
+
+  it('T-P5S1: a failing members read is "Couldn\'t load" with Retry, not an inline message or an empty state', async () => {
+    stub(apiError(500, "INTERNAL_ERROR", "Members exploded"));
+    inBoundary();
+    expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Members exploded")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+  });
+
+  it("T-P5S2: Retry runs the members read again and the table then renders", async () => {
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        if (path !== MEMBERS_PATH) {
+          return Promise.resolve(apiError(404, "NOT_FOUND", "no stub"));
+        }
+        reads += 1;
+        return Promise.resolve(
+          reads === 1
+            ? apiError(500, "INTERNAL_ERROR", "boom")
+            : apiResponse({ data: MEMBERS }),
+        );
+      }),
+    );
+    inBoundary();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("table", { name: "Members of Alpha" }),
+    ).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+
+  it("T-P5S3: a team with no member is the EmptyState and no table", async () => {
+    stub({ ...MEMBERS, items: [] });
+    inBoundary();
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      /no members in alpha/i,
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+  });
 });

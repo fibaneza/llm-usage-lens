@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { cloneElement, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Sources: Design System - Management pages, Team, "List, then the team
@@ -70,10 +72,14 @@ const ROWS = [
   memberCount: 2,
   litellmTeamId: teamId === "team-a" ? "alpha-llm" : null,
 }));
+const listTeamRows = vi.fn(async () => ROWS);
 vi.mock("@/lib/manage/team-list", () => ({
-  listTeamRows: async () => ROWS,
+  // The page may pass its scope filter; the mock ignores it.
+  listTeamRows: () => listTeamRows(),
 }));
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh, push: vi.fn() }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -97,6 +103,14 @@ vi.mock("@/components/manage/TeamListTable", () => ({
     </div>
   ),
 }));
+
+// The page header's New team button is a client component; a plain button
+// stands in so the header's presence is what the tests see.
+vi.mock("@/components/manage/TeamCreateTrigger", () => ({
+  TeamCreateTrigger: () => <button type="button">New team</button>,
+}));
+
+import { renderWithProviders } from "@/test/support/render-providers";
 
 import TeamPage from "./page";
 
@@ -159,7 +173,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
     ],
   ])("%s gets the list (Who)", async (_n, roles, authorization) => {
     as(roles, authorization);
-    render(await open());
+    render(await settled(await open()));
     expect(screen.getByTestId("list")).toBeInTheDocument();
   });
 
@@ -197,19 +211,19 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
     ["the auditor", ["internal-auditor"], {}],
   ])("%s sees every team (global reader)", async (_n, roles, authorization) => {
     as(roles, authorization);
-    render(await open());
+    render(await settled(await open()));
     expect(listed()).toBe(ROWS.map((r) => r.teamId).join(","));
   });
 
   it("a team Lead sees only the teams of its team scopes", async () => {
     as(["internal-viewer"], teamLead("team-a"));
-    render(await open());
+    render(await settled(await open()));
     expect(listed()).toBe("team-a");
   });
 
   it("a department Lead sees every team of its department, registry and created, and none of another (Access Control - Created app teams)", async () => {
     as(["internal-viewer"], deptLead("dept-eng"));
-    render(await open());
+    render(await settled(await open()));
     expect(listed()).toBe(
       "t1,team-a,appteam-00000000-0000-4000-8000-000000000001",
     );
@@ -222,7 +236,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
         { source: "manual", scopeType: "department", scopeId: "dept-eng" },
       ],
     });
-    render(await open());
+    render(await settled(await open()));
     expect(listed()).toBe(
       "t1,team-a,team-c,appteam-00000000-0000-4000-8000-000000000001",
     );
@@ -239,7 +253,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
     "%s gets the LiteLLM team id and the linked state in the rows",
     async (_n, roles, authorization) => {
       as(roles, authorization);
-      render(await open());
+      render(await settled(await open()));
       const rows = passedRows();
       expect(rows.find((r) => r.teamId === "team-a")).toMatchObject({
         litellmTeamId: "alpha-llm",
@@ -258,7 +272,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
     "%s gets only a linked state: no LiteLLM team id reaches the rows",
     async (_n, authorization) => {
       as(["internal-viewer"], authorization);
-      render(await open());
+      render(await settled(await open()));
       const rows = passedRows();
       expect(rows.find((r) => r.teamId === "team-a")).toMatchObject({
         litellmLinked: true,
@@ -292,7 +306,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
     "%s gets canCreateTeam=%s (D-TM4; New team: admin and org-admin only)",
     async (_n, roles, authorization, create) => {
       as(roles, authorization);
-      render(await open());
+      render(await settled(await open()));
       expect(screen.getByTestId("list")).toHaveAttribute("data-create", create);
     },
   );
@@ -304,7 +318,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
     "%s gets the scope label (scopeLabelFor)",
     async (_n, authorization, label) => {
       as(["internal-viewer"], authorization);
-      render(await open());
+      render(await settled(await open()));
       expect(screen.getByTestId("list")).toHaveAttribute(
         "data-scope-label",
         label,
@@ -314,7 +328,7 @@ describe("TeamPage list (/dashboard/manage/team; D-TM1)", () => {
 
   it("a global reader gets no scope label", async () => {
     as(["internal-admin"]);
-    render(await open());
+    render(await settled(await open()));
     expect(screen.getByTestId("list")).toHaveAttribute("data-scope-label", "");
   });
 });
@@ -331,7 +345,7 @@ describe("TeamPage ?team= redirect (TM1 agent decision)", () => {
     "%s with an empty ?team= gets the list",
     async (_n, roles, authorization) => {
       as(roles, authorization);
-      render(await open({ team: "" }));
+      render(await settled(await open({ team: "" })));
       expect(screen.getByTestId("list")).toBeInTheDocument();
     },
   );
@@ -381,4 +395,185 @@ describe("TeamPage ?team= redirect (TM1 agent decision)", () => {
   it("a Viewer with ?team= gets notFound() (the gate runs first)", async () => {
     await expect(open({ team: "t1" })).rejects.toThrow("NEXT_NOT_FOUND");
   });
+});
+
+// Resolves the async Server Components inside a returned tree (as a server
+// would) so jsdom can render it. An async component that rejects becomes a
+// component that throws, so the nearest error boundary decides what the page
+// shows (Rule 40.4, 60.12).
+async function settled(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map((n) => settled(n)));
+  if (!isValidElement(node)) return node;
+  const element = node as React.ReactElement<Record<string, unknown>>;
+  const props: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(element.props)) {
+    props[key] =
+      key === "children" || isValidElement(value) || Array.isArray(value)
+        ? await settled(value as ReactNode)
+        : value;
+  }
+  const type = element.type as unknown;
+  if (typeof type === "function" && type.constructor.name === "AsyncFunction") {
+    try {
+      return await settled(
+        await (type as (p: unknown) => Promise<ReactNode>)(element.props),
+      );
+    } catch (error) {
+      const Thrower = () => {
+        throw error;
+      };
+      return <Thrower />;
+    }
+  }
+  return cloneElement(element, props);
+}
+
+// Design System - Section states (unit P5S2, inventory row 10), T-P5S1 and
+// Rules 40.4, 60.12, 60.17: the list read sits in its own async section inside
+// a boundary and a skeleton. A failing read says "Couldn't load <title>." with
+// Retry; it is never the empty text, and the page does not wait for it. Retry
+// on this server-rendered section runs router.refresh() (T-P5S2).
+describe("TeamPage list section failure (T-P5S1; Rule 60.12, 60.17)", () => {
+  it('T-P5S1: a failing list read shows "Couldn\'t load" the teams with Retry, not the empty text, and the page still returns', async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    listTeamRows.mockRejectedValueOnce(new Error("dynamo down"));
+    as(["internal-admin"]);
+    renderWithProviders(<>{await settled(await open())}</>);
+    expect(
+      screen.getByText(/^Couldn't load .*teams.*\.$/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByTestId("list")).not.toBeInTheDocument();
+    expect(screen.queryByText(/no teams/i)).toBeNull();
+    expect(screen.queryByText(/dynamo down/)).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it("the page does not wait for the list read: it returns while listTeamRows is still pending (Rule 60.12)", async () => {
+    listTeamRows.mockReturnValueOnce(new Promise(() => {}));
+    as(["internal-admin"]);
+    const outcome = await Promise.race([
+      open().then(() => "returned"),
+      new Promise((done) => setImmediate(() => done("waited"))),
+    ]);
+    expect(outcome).toBe("returned");
+  });
+});
+
+// (Design System -- Section states, T-P5S2 "Retry runs the read
+// again"): the list is a server-rendered section, so its boundary must be
+// rendered with refreshOnRetry and Retry must call router.refresh().
+describe("TeamPage list Retry runs the read again (T-P5S2)", () => {
+  // The "does not wait" case above leaves its once-value queued; start clean.
+  beforeEach(() => {
+    listTeamRows.mockReset();
+    listTeamRows.mockImplementation(async () => ROWS);
+  });
+
+  it("T-P5S2: Retry on the failed list calls router.refresh() once", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    listTeamRows.mockRejectedValueOnce(new Error("dynamo down"));
+    as(["internal-admin"]);
+    renderWithProviders(<>{await settled(await open())}</>);
+    expect(refresh).not.toHaveBeenCalled();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    quiet.mockRestore();
+  });
+});
+
+// Like settled(), but an async section that has not answered by the next
+// macrotask suspends, as a pending server read does behind its Suspense.
+async function settledOrPending(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) {
+    return Promise.all(node.map((n) => settledOrPending(n)));
+  }
+  if (!isValidElement(node)) return node;
+  const element = node as React.ReactElement<Record<string, unknown>>;
+  const props: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(element.props)) {
+    props[key] =
+      key === "children" || isValidElement(value) || Array.isArray(value)
+        ? await settledOrPending(value as ReactNode)
+        : value;
+  }
+  const type = element.type as unknown;
+  if (typeof type === "function" && type.constructor.name === "AsyncFunction") {
+    const outcome = await Promise.race([
+      (type as (p: unknown) => Promise<ReactNode>)(element.props).then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      ),
+      new Promise<"pending">((done) => setImmediate(() => done("pending"))),
+    ]);
+    if (outcome === "pending") {
+      const Pending = () => {
+        throw new Promise(() => {});
+      };
+      return <Pending />;
+    }
+    if ("error" in outcome) {
+      const Thrower = () => {
+        throw outcome.error;
+      };
+      return <Thrower />;
+    }
+    return settledOrPending(outcome.value);
+  }
+  return cloneElement(element, props);
+}
+
+// (Design System -- Section states; Rule 60.12): the list's
+// Suspense and boundary must not hide the page header. While the list read is
+// pending and after it fails, the description and (for a caller who may
+// create) the New team button stay visible.
+describe("TeamPage header stays outside the list section (Section states)", () => {
+  // The "does not wait" case above leaves its once-value queued; start clean.
+  beforeEach(() => {
+    listTeamRows.mockReset();
+    listTeamRows.mockImplementation(async () => ROWS);
+  });
+
+  const DESCRIPTION =
+    /teams you may open, with their members and LiteLLM team/i;
+
+  it.each([
+    ["an admin (may create)", ["internal-admin"], true],
+    ["the auditor (may not create)", ["internal-auditor"], false],
+  ])(
+    "for %s the header is visible while the list is pending",
+    async (_n, roles, canCreate) => {
+      listTeamRows.mockReturnValueOnce(new Promise(() => {}));
+      as(roles);
+      const { container } = renderWithProviders(
+        <>{await settledOrPending(await open())}</>,
+      );
+      expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+      expect(screen.getByText(DESCRIPTION)).toBeVisible();
+      expect(!!screen.queryByRole("button", { name: "New team" })).toBe(
+        canCreate,
+      );
+    },
+  );
+
+  it.each([
+    ["an admin (may create)", ["internal-admin"], true],
+    ["the auditor (may not create)", ["internal-auditor"], false],
+  ])(
+    "for %s the header is visible after the list read fails",
+    async (_n, roles, canCreate) => {
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      listTeamRows.mockRejectedValueOnce(new Error("dynamo down"));
+      as(roles);
+      renderWithProviders(<>{await settled(await open())}</>);
+      expect(screen.getByRole("alert")).toHaveTextContent(/Couldn't load/);
+      expect(screen.getByText(DESCRIPTION)).toBeVisible();
+      expect(!!screen.queryByRole("button", { name: "New team" })).toBe(
+        canCreate,
+      );
+      quiet.mockRestore();
+    },
+  );
 });

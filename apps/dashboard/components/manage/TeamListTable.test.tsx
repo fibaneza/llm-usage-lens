@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiResponse } from "@/test/fakes/api-stubs";
+import { emptyStateTitles } from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { TeamListTable } from "./TeamListTable";
@@ -173,6 +174,36 @@ describe("TeamListTable (List, then the team; D-TM1)", () => {
     renderList({ rows: [] });
     expect(screen.getByText(/no teams/i)).toBeInTheDocument();
     expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  // Design System - Section states, T-P5S3 (inventory row 10).
+  it("T-P5S3: no rows is an EmptyState, not an error, a blank or a bare paragraph", () => {
+    renderList({ rows: [] });
+    expect(emptyStateTitles()).toHaveLength(1);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  // Design System - Section states, T-P5S5 (security; Access Control -
+  // Enforcement): a scoped caller's empty state is the text of a truly empty
+  // list. A lead with no team in scope and an admin with no teams read the
+  // same words, and nothing says or counts that teams exist outside the scope.
+  it("T-P5S5: a lead with no team in scope and an admin with no teams see the identical empty text, with no count and no hint of hidden teams", () => {
+    const admin = renderList({ rows: [], scopeLabel: null });
+    const adminText = emptyStateTitles();
+    admin.unmount();
+    renderList({ rows: [], scopeLabel: "Showing teams you lead" });
+    const leadText = emptyStateTitles();
+    expect(leadText).toHaveLength(1);
+    expect(leadText).toEqual(adminText);
+    expect(leadText[0]).not.toMatch(
+      /\d|hidden|other|outside|scope|access|permission|you lead|more|not allowed|no teams? (that )?you/i,
+    );
+    // The empty state carries no description or action beside its sentence.
+    const title = document.body.querySelector(
+      "p.font-semibold.text-foreground",
+    );
+    expect(title?.parentElement?.textContent?.trim()).toBe(leadText[0]);
   });
 
   it("states a lead's scope when a scope label is given (ScopeLine)", () => {

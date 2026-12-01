@@ -3,7 +3,8 @@
 import { useQueryStates } from "nuqs";
 import Link from "next/link";
 
-import { TeamCreateTrigger } from "@/components/manage/TeamCreateTrigger";
+import { EmptyState } from "@/components/display/EmptyState";
+import { TeamListHeader } from "@/components/manage/TeamListHeader";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
   SORT_PARAMS,
@@ -22,9 +23,6 @@ import type { TeamListRow } from "@/lib/manage/team-list";
 
 const COLUMNS = ["team", "department", "members", "litellm"] as const;
 
-const DESCRIPTION =
-  "The teams you may open, with their members and LiteLLM team.";
-
 // The Team list (Design System - Management pages, "List, then the team", unit
 // TM1; D-TM1, D-TM4). The page filters the rows by scope and, for a caller who
 // is not a global reader, withholds the LiteLLM team id; New team stays here.
@@ -32,10 +30,13 @@ export function TeamListTable({
   rows,
   canCreateTeam,
   scopeLabel,
+  hideHeader = false,
 }: {
   rows: readonly TeamListRow[];
   canCreateTeam: boolean;
   scopeLabel?: string | null;
+  // The page renders the description and New team itself, outside the list.
+  hideHeader?: boolean;
 }) {
   const [params] = useQueryStates(SORT_PARAMS);
   // A lead's rows carry no LiteLLM team id, so that column is not offered.
@@ -55,21 +56,22 @@ export function TeamListTable({
           : [a.teamName, b.teamName];
     return sign * x.localeCompare(y);
   });
-  const createTrigger = canCreateTeam ? <TeamCreateTrigger /> : undefined;
+
+  const scopeLine = scopeLabel
+    ? { label: scopeLabel, names: rows.map((r) => r.teamName) }
+    : undefined;
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        description={DESCRIPTION}
-        actions={createTrigger}
-        scopeLine={
-          scopeLabel
-            ? { label: scopeLabel, names: rows.map((r) => r.teamName) }
-            : undefined
-        }
-      />
+      {hideHeader ? (
+        scopeLine ? (
+          <PageHeader scopeLine={scopeLine} />
+        ) : null
+      ) : (
+        <TeamListHeader canCreateTeam={canCreateTeam} scopeLine={scopeLine} />
+      )}
       {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No teams to show.</p>
+        <EmptyState title="No teams to show." />
       ) : (
         <Table>
           <TableHeader>

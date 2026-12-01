@@ -5,9 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 import { requestErrorMessage } from "@/lib/query/request-error-message";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Usage-identity mapping
@@ -99,7 +101,9 @@ export function IdentityLinkSuggestions({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
-  if (query.isPending) {
+  // A failed read throws to the section boundary (Couldn't load + Retry).
+  const data = sectionData(query);
+  if (data === undefined) {
     return (
       <div className="flex flex-col gap-2">
         <Skeleton className="h-5 w-64" />
@@ -107,15 +111,8 @@ export function IdentityLinkSuggestions({ isAdmin }: { isAdmin: boolean }) {
       </div>
     );
   }
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {requestErrorMessage(query.error)}
-      </p>
-    );
-  }
 
-  const groups = groupByPattern(query.data.items);
+  const groups = groupByPattern(data.items);
 
   return (
     <section
@@ -131,7 +128,7 @@ export function IdentityLinkSuggestions({ isAdmin }: { isAdmin: boolean }) {
         </p>
       ) : null}
       {groups.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No suggested links.</p>
+        <EmptyState size="sm" title="No suggested links." />
       ) : (
         groups.map(([pattern, items]) => {
           const headingId = `suggestions-${pattern}`;

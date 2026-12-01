@@ -676,7 +676,7 @@ test.describe("journey: lead places a person by hand (INV2)", () => {
     await expect.poll(() => written.length).toBe(1);
 
     await panel
-      .getByRole("button", { name: "Add sam@example.test to team" })
+      .getByRole("button", { name: "Add to team — sam@example.test" })
       .click();
     await page
       .getByRole("alertdialog")

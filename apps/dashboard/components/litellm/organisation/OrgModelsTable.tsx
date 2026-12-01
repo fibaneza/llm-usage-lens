@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { z } from "zod";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import {
   Table,
@@ -111,7 +112,7 @@ export function OrgModelsTable({
     () => rowsOf(dailyByModel ?? [], otherModels),
     [dailyByModel, otherModels],
   );
-  const reported = (dailyByModel?.length ?? 0) > 0;
+  const reported = dailyByModel !== undefined && dailyByModel.length > 0;
 
   return (
     <Panel
@@ -121,6 +122,8 @@ export function OrgModelsTable({
     >
       {!reported ? (
         <p className="text-muted-foreground text-sm">Not reported by LiteLLM</p>
+      ) : rows.length === 0 ? (
+        <EmptyState size="sm" title="No models reported." />
       ) : isMobile ? (
         <ul role="list" aria-label="Models" className="space-y-3">
           {rows.map((row) => (

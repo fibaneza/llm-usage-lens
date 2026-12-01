@@ -320,6 +320,70 @@ describe("AccessSections - identity mapping editors (D27)", () => {
   });
 });
 
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2), Rule 60.17: on
+// the Access > Identities page the mapping rules and the suggested links are
+// two sections of the "Identity mapping" group. A failing read of one is that
+// section's own "Couldn't load ..." with Retry (the server message never shown
+// inline) and the other still renders; Retry runs the failed read again.
+describe("AccessSections - identity mapping sections fail apart (T-P5S1, T-P5S2)", () => {
+  const RULES = "GET /api/governance/identity-map-rules";
+  const SUGGESTIONS = "GET /api/governance/identity-map-rules/suggestions";
+  const routes = (): RouteTable => ({
+    ...baseRoutes(),
+    [RULES]: { rules: [], version: 0 },
+    [SUGGESTIONS]: { items: [] },
+  });
+  const wrapper = () => document.getElementById("identity-mapping")!;
+
+  it.each([
+    ["mapping rules", RULES, /suggested links/i],
+    ["suggested links", SUGGESTIONS, /usage-identity mapping rules/i],
+  ] as const)(
+    'T-P5S1: a failing %s read is a "Couldn\'t load" with Retry and the other section still renders',
+    async (_name, endpoint, otherHeading) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      stubAccessApi({
+        ...routes(),
+        [endpoint]: () => fail(500, "INTERNAL", "Mapping exploded"),
+      });
+      renderSections(ADMIN);
+      const group = await screen.findByRole("heading", {
+        level: 2,
+        name: "Identity mapping",
+      });
+      expect(group).toBeInTheDocument();
+      expect(
+        await within(wrapper()).findByText(/couldn't load/i),
+      ).toBeInTheDocument();
+      expect(
+        within(wrapper()).getByRole("button", { name: "Retry" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Mapping exploded")).toBeNull();
+      expect(
+        await within(wrapper()).findByRole("heading", { name: otherHeading }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("T-P5S2: Retry runs the failed suggestions read again and the empty list then shows", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let reads = 0;
+    stubAccessApi({
+      ...routes(),
+      [SUGGESTIONS]: () =>
+        ++reads === 1 ? fail(500, "INTERNAL") : ok({ items: [] }),
+    });
+    renderSections(ADMIN);
+    await userEvent
+      .setup()
+      .click(await within(wrapper()).findByRole("button", { name: "Retry" }));
+    expect(
+      await within(wrapper()).findByText(/no suggested links/i),
+    ).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+});
+
 describe("AccessSections - one failure never breaks the others (Rule 40.4)", () => {
   it.each([
     ["members", "GET /api/teams/team-pay/members", /couldn't load .*members/i],

@@ -20,6 +20,12 @@ import { ProxyUserTeamsPanel } from "./ProxyUserTeamsPanel";
 // Contract: ProxyUserTeamsPanel({ litellmUserId }) in
 // components/litellm/proxy-user/ProxyUserTeamsPanel.tsx: a Panel region
 // "LiteLLM teams" reading the shared useProxyUser entry.
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -52,6 +58,25 @@ describe("ProxyUserTeamsPanel (T-LP8)", () => {
       await within(region).findByText(/not in any litellm team/i),
     ).toBeVisible();
     expect(within(region).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  // Design System -- Section states (unit P5S2, T-P5S3): no team is the shared
+  // EmptyState inside the panel; a Lead's answer (no `teams`) is not "empty".
+  it("T-P5S3: a user in no LiteLLM team is the EmptyState, not a bare paragraph", async () => {
+    stubProxyUser({ user: PROXY_USER_UNLINKED });
+    render();
+    const region = await panel();
+    expect(await within(region).findByTestId("empty-state")).toHaveTextContent(
+      /not in any litellm team/i,
+    );
+  });
+
+  it("T-P5S3: with teams listed there is no EmptyState", async () => {
+    stubProxyUser();
+    render();
+    const region = await panel();
+    await within(region).findByRole("link", { name: "Payments LLM" });
+    expect(within(region).queryByTestId("empty-state")).toBeNull();
   });
 
   it("T-LP10 shape: an answer with no `teams` (a Lead's) renders no list and no link, and no error", async () => {

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import { EmptyState } from "@/components/display/EmptyState";
 import { ConfirmAction } from "@/components/litellm/team/write-parts";
 import { PanelSkeleton } from "@/components/settings/litellm-panel/PanelSkeleton";
 import {
@@ -18,6 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 
 // Source: LiteLLM spec - API routes (GET /api/litellm/proxy-teams/[id]/members,
 // the two member POST routes, RS2 D-RS4, D-RS6); Design System - "Reset any
@@ -44,23 +46,14 @@ export function LiteLLMTeamMembersPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {query.error.message}
-      </p>
-    );
-  }
-  if (query.data === undefined) return <PanelSkeleton />;
-  const { items, enabledOperations } = query.data;
+  // The read's error reaches the section boundary (Rule 40.4, 60.17).
+  const data = sectionData(query);
+  if (data === undefined) return <PanelSkeleton />;
+  const { items, enabledOperations } = data;
   const ops = new Set(enabledOperations);
-  const truncated = "truncated" in query.data && query.data.truncated === true;
+  const truncated = "truncated" in data && data.truncated === true;
   if (items.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        {`No members in ${teamName}.`}
-      </p>
-    );
+    return <EmptyState size="sm" title={`No members in ${teamName}.`} />;
   }
 
   async function reset(userId: string, action: string) {

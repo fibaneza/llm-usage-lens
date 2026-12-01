@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SectionBoundary } from "./SectionBoundary";
 
+// next/navigation's router, for the refreshOnRetry cases below.
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
+}));
+
 // Rule 40.4 / 60.12: every page section sits in its own Suspense +
 // ErrorBoundary with a Skeleton fallback, so one slow or failing section never
 // blocks or breaks the page (Design System -- Component Inventory,
@@ -171,5 +177,62 @@ describe("SectionBoundary", () => {
 
     expect(screen.getByText("Loading cost trend")).toBeInTheDocument();
     expect(screen.getByText("donut content")).toBeInTheDocument();
+  });
+});
+
+// Design System -- Section states, T-P5S2 "Retry runs the read again": a
+// SERVER-rendered section (an async Server Component inside the boundary)
+// cannot refetch on a client reset, so Retry must also run
+// router.refresh(), which re-runs the server read. Contract: the optional
+// boolean prop `refreshOnRetry` on SectionBoundary. Absent (a client section
+// whose TanStack query refetches via the reset) Retry never calls the router.
+describe("SectionBoundary refreshOnRetry (T-P5S2)", () => {
+  afterEach(() => {
+    refresh.mockClear();
+  });
+
+  function flaky() {
+    const state = { failing: true };
+    function Flaky() {
+      if (state.failing) throw new Error("transient");
+      return <Ok text="recovered content" />;
+    }
+    return { state, Flaky };
+  }
+
+  it("T-P5S2: with refreshOnRetry, Retry calls router.refresh() once and resets the boundary so the child renders again", async () => {
+    const user = userEvent.setup();
+    const { state, Flaky } = flaky();
+    render(
+      <SectionBoundary title="the teams" refreshOnRetry>
+        <Flaky />
+      </SectionBoundary>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load the teams.",
+    );
+    expect(refresh).not.toHaveBeenCalled();
+
+    state.failing = false;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("recovered content")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("T-P5S2: a client section (no refreshOnRetry) does not call router.refresh() on Retry, its query refetch handles it", async () => {
+    const user = userEvent.setup();
+    const { state, Flaky } = flaky();
+    render(
+      <SectionBoundary title="Cost trend">
+        <Flaky />
+      </SectionBoundary>,
+    );
+    state.failing = false;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(screen.getByText("recovered content")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

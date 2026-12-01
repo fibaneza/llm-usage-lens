@@ -106,15 +106,28 @@ describe("NotificationBell unread count (MG-D13)", () => {
     expect(await bell(0)).not.toHaveTextContent(/\d/);
   });
 
-  it.each([
-    [99, "99"],
-    [100, "99+"],
-    [250, "99+"],
-  ])("%i unread shows %s (boundary)", async (count, shown) => {
-    stub({ items: [], unreadCount: count });
+  it("99 unread shows 99 (boundary)", async () => {
+    stub({ items: [], unreadCount: 99 });
     renderWithProviders(<NotificationBell />);
-    expect(await bell(count)).toHaveTextContent(shown);
+    expect(await bell(99)).toHaveTextContent("99");
   });
+
+  // WCAG 2.5.3 Label in Name (Design System -- Accessibility, unit P5S2): the
+  // visible badge reads "99+" over 99 unread, so the accessible name must
+  // contain "99" (it named the real count, 250, which does not contain the
+  // visible text).
+  it.each([100, 250])(
+    "%i unread shows 99+ and the button's accessible name contains 99 (WCAG 2.5.3)",
+    async (count) => {
+      stub({ items: [], unreadCount: count });
+      renderWithProviders(<NotificationBell />);
+      const button = await screen.findByRole("button", {
+        name: /^Notifications/,
+      });
+      await vi.waitFor(() => expect(button).toHaveTextContent("99+"));
+      expect(button).toHaveAccessibleName(/99/);
+    },
+  );
 
   it("an empty list says so", async () => {
     stub({ items: [], unreadCount: 0 });

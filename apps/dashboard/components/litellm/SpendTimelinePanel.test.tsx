@@ -57,6 +57,12 @@ vi.mock("@/components/charts/LazyCharts", () => ({
   ),
 }));
 
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 afterEach(() => vi.restoreAllMocks());
 
 const D1 = "2026-11-14";
@@ -344,5 +350,27 @@ describe("SpendTimelinePanel (T-LP15)", () => {
     panel({ rows: [] }, { view: "table" });
     expect(screen.getByText("No daily spend reported.")).toBeInTheDocument();
     expect(screen.queryAllByRole("row").length).toBeLessThanOrEqual(1);
+  });
+
+  // Design System -- Section states (unit P5S2, T-P5S3): no rows is the shared
+  // EmptyState in both views, not a bare paragraph; the sentence is kept.
+  it.each([
+    ["Chart", {}],
+    ["Table", { view: "table" }],
+  ] as const)(
+    "T-P5S3: with no rows the %s view shows the EmptyState and no chart or table",
+    (_name, params) => {
+      panel({ rows: [] }, params);
+      expect(screen.getByTestId("empty-state")).toHaveTextContent(
+        "No daily spend reported.",
+      );
+      expect(screen.queryByRole("img")).toBeNull();
+      expect(screen.queryByRole("table")).toBeNull();
+    },
+  );
+
+  it("T-P5S3: with rows the EmptyState is absent", () => {
+    panel();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
   });
 });

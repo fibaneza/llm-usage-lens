@@ -13,6 +13,7 @@ import { PanelSkeleton } from "@/components/settings/litellm-panel/PanelSkeleton
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 
 // Source: docs/specs/2026-11-10-litellm.md -- "Combined usage and My usage
 // (L6)": Gateway configuration and Where each figure appears (Settings ->
@@ -278,15 +279,9 @@ export function LiteLLMGatewaySection({ canEdit }: { canEdit: boolean }) {
     },
   });
 
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {query.error.message}
-      </p>
-    );
-  }
-  if (query.data === undefined) return <PanelSkeleton />;
-  const view = query.data;
+  // A failed read throws to the section boundary (Couldn't load + Retry).
+  const view = sectionData(query);
+  if (view === undefined) return <PanelSkeleton />;
   if (!canEdit) return <ReadOnly view={view} />;
   return (
     <Editor

@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { globalRolesOf, resolveScope } from "@/lib/auth/policy";
 import { isMatrixWriter } from "@/lib/auth/write-policy";
+import { SectionBoundary } from "@/components/display/SectionBoundary";
+import { TeamListHeader } from "@/components/manage/TeamListHeader";
 import { TeamListTable } from "@/components/manage/TeamListTable";
 import { authorizationFor } from "@/lib/litellm/route-guard";
 import { managementAccessFor } from "@/lib/manage-access";
@@ -42,21 +44,48 @@ export default async function TeamListPage({
     redirect(`/dashboard/manage/team/${encodeURIComponent(team)}${suffix}`);
   }
 
+  // The list read is its own section: a failing read says "Couldn't load the
+  // teams." with Retry, and the page does not wait for it (Design System -
+  // Section states; Rules 40.4, 60.12, 60.17).
+  const canCreateTeam = isMatrixWriter(roles);
+  return (
+    <div className="flex flex-col gap-4">
+      <TeamListHeader canCreateTeam={canCreateTeam} />
+      <SectionBoundary title="the teams" refreshOnRetry>
+        <TeamListSection
+          scope={scope}
+          global={access.global}
+          canCreateTeam={canCreateTeam}
+        />
+      </SectionBoundary>
+    </div>
+  );
+}
+
+async function TeamListSection({
+  scope,
+  global,
+  canCreateTeam,
+}: {
+  scope: ReturnType<typeof resolveScope>;
+  global: boolean;
+  canCreateTeam: boolean;
+}) {
   const allowed = (t: { teamId: string; departmentId: string }) =>
-    teamInScope(scope, access.global, t);
+    teamInScope(scope, global, t);
   const rows: TeamListRow[] = (await listTeamRows(allowed))
     .filter(allowed)
     .map((r) => ({
       ...r,
-      litellmTeamId: access.global ? r.litellmTeamId : null,
+      litellmTeamId: global ? r.litellmTeamId : null,
       litellmLinked: r.litellmTeamId !== null,
     }));
-
   return (
     <TeamListTable
       rows={rows}
-      canCreateTeam={isMatrixWriter(roles)}
-      scopeLabel={access.global ? null : scopeLabelFor(scope)}
+      canCreateTeam={canCreateTeam}
+      hideHeader
+      scopeLabel={global ? null : scopeLabelFor(scope)}
     />
   );
 }

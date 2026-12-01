@@ -5,6 +5,7 @@ import { useMemo } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
 import { LazySpendTimelineChart } from "@/components/charts/LazyCharts";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import {
   Table,
@@ -159,9 +160,7 @@ export function SpendTimelinePanel({
           />
         </div>
         {rows.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            No daily spend reported.
-          </p>
+          <EmptyState size="sm" title="No daily spend reported." />
         ) : view === "chart" ? (
           <LazySpendTimelineChart
             days={days}

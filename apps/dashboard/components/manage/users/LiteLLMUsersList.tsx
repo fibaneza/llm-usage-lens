@@ -15,6 +15,8 @@ import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ResetMemberSpendDialog } from "@/components/litellm/ResetMemberSpendDialog";
+import { EmptyState } from "@/components/display/EmptyState";
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { Empty, Unavailable } from "@/components/litellm/LiteLLMSection";
 import {
   useLiteLLMQueryState,
@@ -86,6 +88,7 @@ function useDropRefusedSpendSort(query: { isError: boolean; error: unknown }) {
   useEffect(() => {
     if (refused) void setParams({ sort: null, dir: null });
   }, [refused, setParams]);
+  return refused;
 }
 
 const sortQuery = (sort: Sort) =>
@@ -410,24 +413,20 @@ function RowsView({
   );
 }
 
-// Pending, failed and unavailable answers, shared by the three views.
-function queryNotice(query: {
-  isPending: boolean;
-  isError: boolean;
-  error: unknown;
-  data?: { status: string } | undefined;
-}): ReactNode {
-  if (query.isPending) return <Skeleton className="h-24 w-full" />;
-  if (query.isError) {
-    const error = query.error;
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {error instanceof ApiRequestError || error instanceof Error
-          ? error.message
-          : "Could not load users."}
-      </p>
-    );
-  }
+// Pending and unavailable answers, shared by the three views. A failed read
+// throws to the section boundary (Rule 40.4, 60.17); only a refused spend sort
+// waits (as a skeleton) for the sort to be dropped and the list to reload.
+function queryNotice(
+  query: {
+    isPending: boolean;
+    isError: boolean;
+    error: unknown;
+    data?: { status: string } | undefined;
+  },
+  refused = false,
+): ReactNode {
+  if (query.isPending || refused) return <Skeleton className="h-24 w-full" />;
+  if (query.isError) throw query.error;
   return query.data?.status === "ok" ? null : <Unavailable />;
 }
 
@@ -466,12 +465,13 @@ function ListView({
     `/api/litellm/users?${params.toString()}${sortQuery(sort)}`,
     UsersListResponseSchema,
   );
-  useDropRefusedSpendSort(query);
-  const notice = queryNotice(query);
+  const refused = useDropRefusedSpendSort(query);
+  const notice = queryNotice(query, refused);
   if (notice) return notice;
   if (query.data?.status !== "ok") return null;
   const { users, hasMore, enabledOperations, mayLink } = query.data.data;
-  if (users.length === 0 && page === 1) return <Empty>No users found</Empty>;
+  if (users.length === 0 && page === 1)
+    return <EmptyState size="sm" title="No users found" />;
   return (
     <RowsView
       state={{
@@ -497,13 +497,14 @@ function SearchView({ ownOid, term }: ViewProps) {
     `/api/litellm/users?${params.toString()}${sortQuery(sort)}`,
     LiteLLMUserSearchResponseSchema,
   );
-  useDropRefusedSpendSort(query);
-  const notice = queryNotice(query);
+  const refused = useDropRefusedSpendSort(query);
+  const notice = queryNotice(query, refused);
   if (notice) return notice;
   if (query.data?.status !== "ok") return null;
   const { users, enabledOperations, mayLink, callerLitellmUserId } =
     query.data.data;
-  if (users.length === 0) return <Empty>No users found</Empty>;
+  if (users.length === 0)
+    return <EmptyState size="sm" title="No users found" />;
   return (
     <RowsView
       state={{
@@ -548,7 +549,8 @@ function ProxyTeamView({
       m.email.toLowerCase().includes(needle) ||
       m.userId.toLowerCase().includes(needle),
   );
-  if (shown.length === 0) return <Empty>No users found</Empty>;
+  if (shown.length === 0)
+    return <EmptyState size="sm" title="No users found" />;
   return (
     <RowsView
       state={{
@@ -623,14 +625,21 @@ function TeamMode({
       </div>
       {!chosen ? (
         <Empty>Choose a team to list its members</Empty>
-      ) : chosen.linkedAppTeam ? (
-        <ListView {...props} team={chosen.linkedAppTeam.teamId} />
       ) : (
-        <ProxyTeamView
-          {...props}
-          litellmTeamId={chosen.litellmTeamId}
-          canReset={canReset}
-        />
+        <SectionBoundary
+          title="LiteLLM users"
+          resetKeys={[chosen.litellmTeamId]}
+        >
+          {chosen.linkedAppTeam ? (
+            <ListView {...props} team={chosen.linkedAppTeam.teamId} />
+          ) : (
+            <ProxyTeamView
+              {...props}
+              litellmTeamId={chosen.litellmTeamId}
+              canReset={canReset}
+            />
+          )}
+        </SectionBoundary>
       )}
     </div>
   );
@@ -709,17 +718,19 @@ export function LiteLLMUsersList({ canReset = false }: { canReset?: boolean }) {
           ) : null}
         </div>
       </div>
-      {mode === "team" ? (
-        <TeamMode
-          {...view}
-          canReset={canReset}
-          onTeamChange={() => setPage(1)}
-        />
-      ) : term ? (
-        <SearchView {...view} />
-      ) : (
-        <ListView {...view} team={null} />
-      )}
+      <SectionBoundary title="LiteLLM users" resetKeys={[mode, term, page]}>
+        {mode === "team" ? (
+          <TeamMode
+            {...view}
+            canReset={canReset}
+            onTeamChange={() => setPage(1)}
+          />
+        ) : term ? (
+          <SearchView {...view} />
+        ) : (
+          <ListView {...view} team={null} />
+        )}
+      </SectionBoundary>
     </div>
   );
 }

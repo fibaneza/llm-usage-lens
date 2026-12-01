@@ -4,6 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import {
+  emptyStateTitles,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { UserDetailContent } from "./UserDetailContent";
@@ -1196,5 +1200,57 @@ describe("the LiteLLM block links to the LiteLLM user page (T-LP10)", () => {
   it("T-LP10: a person with no LiteLLM user has no link, even with canOpenLiteLLM", () => {
     show(detailOf({ litellm: { state: "none" } }), { canOpenLiteLLM: true });
     expect(within(region("LiteLLM")).queryAllByRole("link")).toHaveLength(0);
+  });
+});
+
+// Design System - Section states (units P5S1, P5S2; inventory rows 6-9).
+describe("user page section states (T-P5S2, T-P5S3)", () => {
+  const RANGE = { dateFrom: "2026-11-01", dateTo: "2026-11-20" };
+
+  // T-P5S2: Retry on the LiteLLM usage block runs the read again.
+  it("T-P5S2: Retry on a failed LiteLLM usage block reads again and shows the spend", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    let reads = 0;
+    overrides["GET /api/litellm/users/lu-alice"] = () => {
+      reads += 1;
+      return reads === 1
+        ? apiError(500, "INTERNAL_ERROR", "boom")
+        : apiResponse({ data: USAGE });
+    };
+    show(detailOf(), { searchParams: RANGE });
+    await screen.findByText(/Couldn't load/);
+    await userEvent
+      .setup()
+      .click(
+        within(region("LiteLLM usage")).getByRole("button", { name: "Retry" }),
+      );
+    expect(await screen.findByText(/\$12\.5/)).toBeVisible();
+    expect(reads).toBe(2);
+    quiet.mockRestore();
+  });
+
+  // T-P5S3, inventory rows 7-9: one case per section class; each list with no
+  // rows is an EmptyState, not a bare paragraph.
+  it("T-P5S3: Team with no team is an EmptyState", async () => {
+    show(pamOf());
+    await within(region("Team")).findByText("No team.");
+    expectEmptyState("No team.", region("Team"));
+  });
+
+  it("T-P5S3: Global roles with no grants is an EmptyState", async () => {
+    show(pamOf());
+    await screen.findByText(/No roles granted/);
+    expect(emptyStateTitles(region("Global roles"))).toHaveLength(1);
+  });
+
+  it("T-P5S3: Usage identities and aliases with no keys are each an EmptyState", async () => {
+    show(pamOf());
+    await screen.findByRole("region", { name: "Usage identities" });
+    // Design System -- Section states: an empty list says what is empty
+    // (not "None yet."), as the other P5S2 empty states do.
+    expect(emptyStateTitles(region("Usage identities"))).toEqual([
+      "No usage identities yet.",
+      "No aliases yet.",
+    ]);
   });
 });

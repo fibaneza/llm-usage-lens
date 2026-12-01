@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 
 import { FieldHelp } from "@/components/display/FieldHelp";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { ResetMemberSpendDialog } from "@/components/litellm/ResetMemberSpendDialog";
 import { LiteLLMSyncButton } from "@/components/manage/users/LiteLLMSyncButton";
@@ -197,11 +198,7 @@ function People({
     void queryClient.invalidateQueries({ queryKey: USERS_KEY });
 
   if (rows.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        {term ? "No people match." : "No people yet."}
-      </p>
-    );
+    return <EmptyState title={term ? "No people match." : "No people yet."} />;
   }
   return (
     <div className="flex flex-col gap-3">

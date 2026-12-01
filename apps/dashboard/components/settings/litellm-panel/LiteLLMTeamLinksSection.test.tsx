@@ -2,10 +2,17 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiResponse } from "@/test/fakes/api-stubs";
+import { LiteLLMSection } from "@/components/litellm/LiteLLMSection";
+import { apiError, apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { LiteLLMTeamLinksSection } from "./LiteLLMTeamLinksSection";
+
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
 
 // Source: Design System "Management pages" - LiteLLM area, LiteLLM teams tab
 // (D2/D3/D4a, 2026-11-17); LiteLLM spec LD24 (Admin and org-admin link teams;
@@ -16,7 +23,7 @@ import { LiteLLMTeamLinksSection } from "./LiteLLMTeamLinksSection";
 // litellmTeamsUnavailable?, configured? }) and, for an editor or creator,
 // GET /api/access/org-units (the app teams of the Team picker).
 // Copy fixed by the empty-state tests (unit A2 / G7):
-//   no links, all roles:  role="status" containing "No LiteLLM team is linked yet."
+//   no links, all roles:  the EmptyState containing "No LiteLLM team is linked yet." (P5S2)
 //   no links, canEdit:    + "... The form below links one."
 //   no links, read-only:  + "An Admin or org-admin links teams."
 afterEach(() => {
@@ -132,7 +139,7 @@ describe("LiteLLMTeamLinksSection - empty state when no team is linked (G7)", ()
   it("an editor is told what linking does and where to link", async () => {
     stub({ links: [] });
     renderWithProviders(<LiteLLMTeamLinksSection canEdit />);
-    const status = await screen.findByRole("status");
+    const status = await screen.findByTestId("empty-state");
     expect(status).toHaveTextContent("No LiteLLM team is linked yet.");
     expect(status).toHaveTextContent(/spend, budget and members/i);
     expect(status).toHaveTextContent(/the form below links one/i);
@@ -142,10 +149,25 @@ describe("LiteLLMTeamLinksSection - empty state when no team is linked (G7)", ()
     ).toBeInTheDocument();
   });
 
+  // Design System -- Section states (T-P5S3) keeps the a11y of the text it
+  // replaced: the pre-P5S2 empty text was an element with role="status".
+  it.each([
+    ["an editor", true],
+    ["a read-only caller", false],
+  ])(
+    'for %s "No LiteLLM team is linked yet." sits in a role="status" element',
+    async (_n, canEdit) => {
+      stub({ links: [] });
+      renderWithProviders(<LiteLLMTeamLinksSection canEdit={canEdit} />);
+      const text = await screen.findByText("No LiteLLM team is linked yet.");
+      expect(text.closest('[role="status"]')).not.toBeNull();
+    },
+  );
+
   it("a read-only caller is told who links teams, and has no form", async () => {
     stub({ links: [] });
     renderWithProviders(<LiteLLMTeamLinksSection canEdit={false} />);
-    const status = await screen.findByRole("status");
+    const status = await screen.findByTestId("empty-state");
     expect(status).toHaveTextContent("No LiteLLM team is linked yet.");
     expect(status).toHaveTextContent(/an admin or org-admin links teams/i);
     expect(status).not.toHaveTextContent(/form below/i);
@@ -158,14 +180,14 @@ describe("LiteLLMTeamLinksSection - empty state when no team is linked (G7)", ()
       vi.fn(() => new Promise<Response>(() => {})),
     );
     const pending = renderWithProviders(<LiteLLMTeamLinksSection canEdit />);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
     pending.unmount();
     vi.unstubAllGlobals();
 
     stub({ links: [LINK] });
     renderWithProviders(<LiteLLMTeamLinksSection canEdit />);
     expect(await screen.findByText("ll-111")).toBeInTheDocument();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
   });
 });
 
@@ -894,5 +916,114 @@ describe("LiteLLMTeamLinksSection - Budget resets column (LP1, MG-D10)", () => {
         "/api/budget-resets?dateFrom=2026-10-01&dateTo=2026-10-10",
       ),
     );
+  });
+});
+
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2, T-P5S3), Rule
+// 40.4 / 60.12 / 60.17: the section is rendered as the LiteLLM teams page
+// renders it (inside <LiteLLMSection title="LiteLLM teams">). A failed read
+// is the boundary's "Couldn't load ..." with Retry, never an inline message
+// and never an empty state; a list with no rows is the shared EmptyState.
+describe("LiteLLMTeamLinksSection section states (T-P5S1..T-P5S3)", () => {
+  const TEAM_LINKS = "/api/litellm/team-links";
+  const MEMBERS = "/api/litellm/proxy-teams/ll-111/members";
+
+  // `answers` maps a path to its responses in call order (the last repeats).
+  function route(answers: Record<string, Response[]>) {
+    const seen: Record<string, number> = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        seen[path] = (seen[path] ?? 0) + 1;
+        const list = answers[path];
+        if (list) {
+          return Promise.resolve(
+            list[Math.min(seen[path] - 1, list.length - 1)],
+          );
+        }
+        if (path === "/api/access/org-units") {
+          return Promise.resolve(apiResponse({ data: ORG_UNITS }));
+        }
+        if (path === "/api/budget-resets") {
+          return Promise.resolve(
+            apiResponse({ data: { teams: [], own: { count: 0, amount: 0 } } }),
+          );
+        }
+        return Promise.resolve(apiError(404, "NOT_FOUND", "no stub"));
+      }),
+    );
+    return (path: string) => seen[path] ?? 0;
+  }
+  const linksAnswer = (extra: Body = {}) =>
+    apiResponse({
+      data: {
+        items: [LINK],
+        configured: true,
+        litellmTeams: LITELLM_TEAMS,
+        ...extra,
+      },
+    });
+  const renderPage = () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return renderWithProviders(
+      <LiteLLMSection title="LiteLLM teams">
+        <LiteLLMTeamLinksSection canEdit={false} />
+      </LiteLLMSection>,
+    );
+  };
+
+  it('T-P5S1: a failing team-links read is "Couldn\'t load LiteLLM teams." with Retry, not an inline message or an empty state', async () => {
+    route({
+      [TEAM_LINKS]: [apiError(500, "INTERNAL_ERROR", "Team links exploded")],
+    });
+    renderPage();
+    expect(
+      await screen.findByText(/couldn't load litellm teams\./i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Team links exploded")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+  });
+
+  it("T-P5S2: Retry runs the team-links read again and the section then renders", async () => {
+    const count = route({
+      [TEAM_LINKS]: [apiError(500, "INTERNAL_ERROR", "boom"), linksAnswer()],
+    });
+    renderPage();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("table", { name: "LiteLLM teams" }),
+    ).toBeInTheDocument();
+    expect(count(TEAM_LINKS)).toBe(2);
+  });
+
+  it("T-P5S3: links with no LiteLLM team to list is the EmptyState for the team table, not a blank", async () => {
+    route({ [TEAM_LINKS]: [linksAnswer({ litellmTeams: [] })] });
+    renderPage();
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      /no .*teams/i,
+    );
+    expect(screen.queryByRole("table", { name: "LiteLLM teams" })).toBeNull();
+    expect(screen.queryByText(/couldn't load/i)).toBeNull();
+  });
+
+  it('T-P5S1: a failing members read inside the table is its own "Couldn\'t load" with Retry; the teams table stays', async () => {
+    route({
+      [TEAM_LINKS]: [linksAnswer()],
+      [MEMBERS]: [apiError(500, "INTERNAL_ERROR", "Members exploded")],
+    });
+    renderPage();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Members of Alpha" }));
+    expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Members exploded")).toBeNull();
+    expect(
+      screen.getByRole("table", { name: "LiteLLM teams" }),
+    ).toBeInTheDocument();
   });
 });

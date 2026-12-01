@@ -73,7 +73,7 @@ export default async function TeamDetailPage({
       canRaiseLimits={roles.includes(INTERNAL_ADMIN_ROLE)}
       scopeLabel={access.global ? null : scopeLabelFor(scope)}
       summary={
-        <SectionBoundary title="summary">
+        <SectionBoundary title="summary" refreshOnRetry>
           <TeamSummarySection
             entry={entry}
             global={access.global}

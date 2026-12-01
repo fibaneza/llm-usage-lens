@@ -1,7 +1,8 @@
 "use client";
 
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { Component, Suspense, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Component, Suspense, useTransition, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,15 @@ type SectionBoundaryProps = {
   // Rendered above the alert while the section is in error, for controls the
   // user needs to change the request that failed.
   errorControls?: ReactNode;
+  // For a section the server renders: Retry also re-runs the server render
+  // (router.refresh()) in the same transition as the boundary reset.
+  refreshOnRetry?: boolean;
   children: ReactNode;
 };
 
 type ErrorBoundaryProps = {
   title: string;
+  refreshOnRetry: boolean;
   errorControls?: ReactNode;
   resetKeys: readonly unknown[];
   onReset: () => void;
@@ -35,6 +40,29 @@ type ErrorBoundaryState = { hasError: boolean };
 // React has no hook-based error boundary, so this is the one place a class
 // component is required. It isolates one failing section from the page
 // (Rule 40.4, 60.12; Design System -- Component Inventory, `ErrorBoundary`).
+// The router is read only here, so a boundary without refreshOnRetry never
+// needs one.
+function RefreshRetry({ onRetry }: { onRetry: () => void }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={pending}
+      onClick={() =>
+        startTransition(() => {
+          onRetry();
+          router.refresh();
+        })
+      }
+    >
+      Retry
+    </Button>
+  );
+}
+
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   override state: ErrorBoundaryState = { hasError: false };
 
@@ -65,9 +93,18 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
         className="flex items-center justify-between gap-3 py-2"
       >
         <p className="text-cell font-medium">{`Couldn't load ${this.props.title}.`}</p>
-        <Button type="button" variant="outline" size="sm" onClick={this.retry}>
-          Retry
-        </Button>
+        {this.props.refreshOnRetry ? (
+          <RefreshRetry onRetry={this.retry} />
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={this.retry}
+          >
+            Retry
+          </Button>
+        )}
       </Alert>
     );
     if (this.props.errorControls === undefined) return alert;
@@ -88,6 +125,7 @@ export function SectionBoundary({
   resetKeys = [],
   onRetry,
   errorControls,
+  refreshOnRetry = false,
   children,
 }: SectionBoundaryProps) {
   // Clears TanStack Query's error state so Retry refetches a query that threw
@@ -98,6 +136,7 @@ export function SectionBoundary({
     <ErrorBoundary
       title={title}
       errorControls={errorControls}
+      refreshOnRetry={refreshOnRetry}
       resetKeys={resetKeys}
       onReset={() => {
         reset();

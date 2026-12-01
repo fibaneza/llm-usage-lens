@@ -15,6 +15,12 @@ import { LiteLLMSection } from "./LiteLLMSection";
 // to every Management page"), Date Filtering; Rule 20.1 (UTC days), 20.8 (90-day
 // cap). /api/litellm/audit parses DateRangeQuerySchema, so the request must carry the URL
 // range (nuqs dateFrom/dateTo via resolveUrlRange), else the route answers 400.
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -146,6 +152,35 @@ describe("AuditSection edition state (D-LF2)", () => {
     renderWithProviders(<Subject />, { searchParams: RANGE });
     expect(await screen.findByText("No audit entries.")).toBeTruthy();
     expect(screen.queryByText("LiteLLM unavailable")).toBeNull();
+  });
+
+  // Design System -- Section states (unit P5S2; T-P5S1, T-P5S3), Rule 60.17: a
+  // range with no entry is the shared EmptyState, not a bare paragraph; a
+  // failed read is the section's "Couldn't load" with Retry and never "No
+  // audit entries.".
+  it("T-P5S3: a range with no audit entry is the EmptyState and no table", async () => {
+    answer(() =>
+      apiResponse({
+        data: { items: [], page: 1, totalPages: 1, total: 0 },
+      }),
+    );
+    renderWithProviders(<Subject />, { searchParams: RANGE });
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      "No audit entries.",
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("T-P5S1: a failing audit read is \"Couldn't load audit\" with Retry, not 'No audit entries.'", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    answer(() => apiError(500, "INTERNAL_ERROR", "boom"));
+    renderWithProviders(<Subject />, { searchParams: RANGE });
+    expect(
+      await screen.findByText(/couldn't load audit\./i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+    expect(screen.queryByText("No audit entries.")).toBeNull();
   });
 });
 

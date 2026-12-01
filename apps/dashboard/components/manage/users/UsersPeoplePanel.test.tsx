@@ -2,7 +2,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiResponse } from "@/test/fakes/api-stubs";
+import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import {
+  couldntLoad,
+  expectEmptyState,
+} from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { PendingLinksList } from "./PendingLinksList";
@@ -209,6 +213,16 @@ describe("UsersPeoplePanel people list (D15)", () => {
     stub([]);
     show();
     expect(await screen.findByText("No people yet.")).toBeInTheDocument();
+  });
+
+  // Design System - Section states, T-P5S3 (inventory row 1): a list with no
+  // rows is an EmptyState, not a bare paragraph.
+  it("T-P5S3: an empty People list is an EmptyState, not an error or a blank", async () => {
+    stub([]);
+    show();
+    await screen.findByText("No people yet.");
+    expectEmptyState("No people yet.");
+    expect(screen.queryByText(/Couldn't load/)).toBeNull();
   });
 });
 
@@ -1348,5 +1362,88 @@ describe("UsersPeoplePanel re-reads after a write (T-UP16)", () => {
     const before = snapshot(reads);
     await u.click(within(confirm).getByRole("button", { name: "Remove link" }));
     await reread(reads, before, false);
+  });
+});
+
+// Design System - Section states, T-P5S1 and T-P5S2 (inventory row 2): on the
+// Users page one failing section shows "Couldn't load <title>." and Retry
+// inside that section only; People still renders. The read error is not shown
+// inline in the panel any more, and the error is never an empty state
+// (Rule 60.17).
+describe("Users page section failure (T-P5S1, T-P5S2)", () => {
+  const PENDING = {
+    email: "p01@example.com",
+    litellmUserId: "lu-1",
+    version: 1,
+    createdAt: "2026-11-20T10:00:00.000Z",
+  };
+
+  function stubPendingFailing() {
+    let pendingReads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/identities/pending-links") {
+          pendingReads += 1;
+          return Promise.resolve(
+            pendingReads === 1
+              ? apiError(500, "INTERNAL_ERROR", "pending-links exploded")
+              : apiResponse({ data: { items: [PENDING] } }),
+          );
+        }
+        if (url.pathname === "/api/identities/directory") {
+          return Promise.resolve(apiResponse({ data: { items: [LINKED] } }));
+        }
+        return Promise.resolve(
+          apiResponse({ data: { departments: [], teams: [] } }),
+        );
+      }),
+    );
+    return () => pendingReads;
+  }
+
+  it("T-P5S1: a failing Not signed in yet read shows its own error and Retry while People renders", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubPendingFailing();
+    renderWithProviders(
+      <>
+        <UsersPeoplePanel
+          steps={STEPS.admin}
+          ownOid="oid-me"
+          canCreate
+          litellmConfigured
+          authMethod="entra"
+          stepUp={stepUp}
+        />
+        <PendingLinksList canRemove steps={STEPS.admin} stepUp={stepUp} />
+      </>,
+    );
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(
+      await screen.findByText(couldntLoad("the people not signed in yet")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    // The read error is the boundary's, not an inline message or an empty state.
+    expect(screen.queryByText(/pending-links exploded/)).toBeNull();
+    expect(screen.queryByText("The list could not load.")).toBeNull();
+    expect(screen.queryByText(/Nobody is waiting/)).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it("T-P5S2: Retry on Not signed in yet runs the read again", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reads = stubPendingFailing();
+    renderWithProviders(
+      <PendingLinksList canRemove steps={STEPS.admin} stepUp={stepUp} />,
+    );
+    await screen.findByText(couldntLoad("the people not signed in yet"));
+    expect(reads()).toBe(1);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("p01@example.com")).toBeInTheDocument();
+    expect(reads()).toBe(2);
+    quiet.mockRestore();
   });
 });

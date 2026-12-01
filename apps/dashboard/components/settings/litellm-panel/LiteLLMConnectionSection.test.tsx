@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SettingsSection } from "@/components/settings/SettingsSection";
 import { apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
@@ -19,6 +20,7 @@ import { LiteLLMConnectionSection } from "./LiteLLMConnectionSection";
 // versioned); LD19 (wildcard warning from the test result, code-only).
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function stub() {
@@ -166,26 +168,71 @@ describe("LiteLLMConnectionSection status (Security architecture item 6)", () =>
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
   });
 
-  it("shows an inline error, not a crash, when the status request fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          apiResponse(
-            {
-              error: {
-                code: "FORBIDDEN",
-                message: "internal-admin role required",
-              },
-            },
-            403,
-          ),
-        ),
-      ),
-    );
-    renderWithProviders(<LiteLLMConnectionSection canEdit />);
-    const alert = await screen.findByRole("alert");
-    expect(within(alert).getByText(/./)).toBeInTheDocument();
+  // Design System -- Section states (unit P5S2; T-P5S1, T-P5S2; replaces the
+  // inline error this case asserted before), Rule 60.17: a failed status read
+  // reaches the section boundary the Settings page gives it, with Retry; the
+  // server message is not shown inline; Retry runs the read again.
+  describe("status read failure (T-P5S1, T-P5S2)", () => {
+    function failThenSucceed() {
+      let reads = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => {
+          reads += 1;
+          return Promise.resolve(
+            reads === 1
+              ? apiResponse(
+                  {
+                    error: {
+                      code: "INTERNAL_ERROR",
+                      message: "Status exploded",
+                    },
+                  },
+                  500,
+                )
+              : apiResponse({
+                  data: {
+                    baseUrl: "https://litellm.example.internal",
+                    version: 1,
+                    edition: "oss",
+                    serviceKeyConfigured: true,
+                  },
+                }),
+          );
+        }),
+      );
+      return () => reads;
+    }
+    const renderInPage = () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      return renderWithProviders(
+        <SettingsSection heading="LiteLLM" title="Connection">
+          <LiteLLMConnectionSection canEdit />
+        </SettingsSection>,
+      );
+    };
+
+    it('T-P5S1: shows "Couldn\'t load Connection." with Retry, not an inline message', async () => {
+      failThenSucceed();
+      renderInPage();
+      expect(
+        await screen.findByText("Couldn't load Connection."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(screen.queryByText("Status exploded")).toBeNull();
+    });
+
+    it("T-P5S2: Retry runs the status read again and the details then show", async () => {
+      const reads = failThenSucceed();
+      renderInPage();
+      await userEvent
+        .setup()
+        .click(await screen.findByRole("button", { name: "Retry" }));
+      expect(
+        await screen.findByText("https://litellm.example.internal"),
+      ).toBeInTheDocument();
+      expect(reads()).toBe(2);
+    });
   });
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { DecisionButtons } from "@/components/notifications/DecisionButtons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,11 +27,13 @@ function List({ teamId, canApprove }: { teamId: string; canApprove: boolean }) {
         Budget reset requests
       </h3>
       {data.items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {data.count === undefined || data.count === 0
-            ? "No open requests."
-            : `${data.count} open ${data.count === 1 ? "request" : "requests"}.`}
-        </p>
+        data.count !== undefined && data.count > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {`${data.count} open ${data.count === 1 ? "request" : "requests"}.`}
+          </p>
+        ) : (
+          <EmptyState size="sm" title="No open requests." />
+        )
       ) : (
         <ul className="flex flex-col gap-3">
           {data.items.map((request) => (

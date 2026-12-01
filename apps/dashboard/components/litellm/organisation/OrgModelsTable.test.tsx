@@ -1,5 +1,5 @@
 import { screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/support/render-providers";
 
@@ -17,6 +17,12 @@ import { OrgModelsTable } from "./OrgModelsTable";
 // one decimal, a thin bar, "—" when the total is 0).
 // Contract: <OrgModelsTable dailyByModel otherModels? totalSpend /> in a Panel
 // titled "Models"; the table is named "Models"; below md a list named "Models".
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 const D1 = "2026-11-14";
 const D2 = "2026-11-15";
 
@@ -168,6 +174,9 @@ describe("OrgModelsTable (T-OC17)", () => {
     expect(el.className).toMatch(/font-mono/);
   });
 
+  // T-OC17 (Design System, Organisation models, ~line 1103): both an empty
+  // and an absent breakdown read "Not reported by LiteLLM". The P5S2 EmptyState
+  // case for [] is withdrawn: the spec does not amend T-OC17.
   it.each([
     ["empty", []],
     ["absent", undefined],
@@ -179,6 +188,7 @@ describe("OrgModelsTable (T-OC17)", () => {
         screen.getByRole("heading", { name: "Models" }),
       ).toBeInTheDocument();
       expect(screen.getByText("Not reported by LiteLLM")).toBeInTheDocument();
+      expect(screen.queryByTestId("empty-state")).toBeNull();
       expect(screen.queryByRole("table")).toBeNull();
     },
   );

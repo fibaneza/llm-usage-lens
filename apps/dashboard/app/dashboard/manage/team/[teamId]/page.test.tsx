@@ -74,6 +74,9 @@ vi.mock("@/lib/api/team-directory", () => ({
     DIRECTORY.find((e) => e.teamId === teamId) ?? null,
 }));
 vi.mock("next/navigation", () => ({
+  // Design System - Section states, T-P5S2: the Summary boundary refreshes the
+  // server read on Retry (SectionBoundary refreshOnRetry).
+  useRouter: () => ({ refresh: vi.fn() }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -574,6 +577,20 @@ describe("TeamDetailPage summary and Edit team (TP1)", () => {
     expect(screen.getByTestId("access-sections")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.queryByTestId("summary")).not.toBeInTheDocument();
+    quiet.mockRestore();
+  });
+
+  // Design System - Section states, T-P5S1 (inventory row 12): the failing
+  // section says "Couldn't load <title>." with Retry, never an empty state.
+  it('T-P5S1: a failing summary read shows "Couldn\'t load summary." with Retry and no empty state', async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    loadTeamSummary.mockRejectedValueOnce(new Error("dynamo down"));
+    as(["internal-admin"]);
+    renderWithProviders(<>{await settled(await open(CREATED))}</>);
+    expect(screen.getByText("Couldn't load summary.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByTestId("access-sections")).toBeInTheDocument();
+    expect(screen.queryByText(/dynamo down/)).toBeNull();
     quiet.mockRestore();
   });
 

@@ -48,7 +48,8 @@ import {
 
 import { NativeSelect } from "./native-select";
 import type { TeamPanelProps } from "./panel-props";
-import { Empty, NotConnected, Unavailable } from "../LiteLLMSection";
+import { EmptyState } from "@/components/display/EmptyState";
+import { NotConnected, Unavailable } from "../LiteLLMSection";
 import {
   ActionButton,
   ConfirmAction,
@@ -343,7 +344,7 @@ function PlaceAction({
     return (
       <>
         <ConfirmAction
-          label={`Add ${email} to team`}
+          label={`Add to team — ${email}`}
           text="Add to team"
           title="Add to team?"
           description={`Adds ${identityName ?? identityEmail ?? email}${identityEmail ? ` (${identityEmail})` : ""} to ${teamName} in the dashboard. They signed in as this person; LiteLLM reported ${email} and it is not verified. Recorded in the audit log.`}
@@ -747,9 +748,9 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
       ) : null}
       <WriteError message={error} />
       {items.length === 0 ? (
-        <Empty>No members in this team.</Empty>
+        <EmptyState size="sm" title="No members in this team." />
       ) : shown.length === 0 ? (
-        <Empty>No members match</Empty>
+        <EmptyState size="sm" title="No members match" />
       ) : isMobile ? (
         <ul role="list" aria-label="Team members" className="space-y-3">
           {shown.map((member) => {

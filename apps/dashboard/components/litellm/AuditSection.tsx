@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Empty, Unavailable } from "./LiteLLMSection";
 import { LiteLLMAuditResponseSchema } from "@llm-usage-lens/shared";
 import { formatSydneyTime } from "@/lib/sydney-time";
@@ -57,7 +58,7 @@ export function AuditSection() {
   }
   const { items, total, totalPages } = result.data;
   if (items.length === 0 && page === 1) {
-    return <Empty>No audit entries.</Empty>;
+    return <EmptyState size="sm" title="No audit entries." />;
   }
   return (
     <>

@@ -2,11 +2,12 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiError } from "@/test/fakes/api-stubs";
+import { apiError, apiResponse } from "@/test/fakes/api-stubs";
 import {
   PROXY_TEAM_CAPPED,
   PROXY_TEAM_DAILY_CAPPED,
   PROXY_TEAM_ID,
+  PROXY_TEAM_MEMBERS,
   stubProxyTeam,
 } from "@/test/fixtures/proxy-team";
 import { renderWithProviders } from "@/test/support/render-providers";
@@ -240,5 +241,55 @@ describe("ProxyTeamPageContent (T-LP4, T-LP5)", () => {
     ).toHaveLength(1);
     expect(container.querySelector("nav b")).toBeNull();
     await screen.findByRole("region", { name: "Summary" });
+  });
+});
+
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2), Rule 60.17: the
+// failing Members read is the Members panel's own "Couldn't load Members." with
+// Retry (the server message never shown inline); the other sections render;
+// Retry runs the members read again.
+describe("ProxyTeamPageContent section states (T-P5S1, T-P5S2)", () => {
+  it('T-P5S1: a failing members read shows "Couldn\'t load Members." and Retry in the Members panel while Summary and the link panel render', async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubProxyTeam({
+      members: () => apiError(500, "INTERNAL_ERROR", "Members exploded"),
+    });
+    render();
+    const members = await screen.findByRole("region", { name: "Members" });
+    expect(
+      await within(members).findByText("Couldn't load Members."),
+    ).toBeInTheDocument();
+    expect(
+      within(members).getByRole("button", { name: "Retry" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Members exploded")).toBeNull();
+    expect(await screen.findByText("Payments LLM")).toBeInTheDocument();
+    expect(
+      await within(
+        await screen.findByRole("region", { name: "Linked dashboard team" }),
+      ).findByText("Ada Lovelace"),
+    ).toBeInTheDocument();
+  });
+
+  it("T-P5S2: Retry runs the members read again and the members then list", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let reads = 0;
+    stubProxyTeam({
+      members: () => {
+        reads += 1;
+        return reads === 1
+          ? apiError(500, "INTERNAL_ERROR", "boom")
+          : apiResponse({ data: PROXY_TEAM_MEMBERS });
+      },
+    });
+    render();
+    const members = await screen.findByRole("region", { name: "Members" });
+    await userEvent
+      .setup()
+      .click(await within(members).findByRole("button", { name: "Retry" }));
+    expect(
+      await within(members).findByText("ada@example.test"),
+    ).toBeInTheDocument();
+    expect(reads).toBe(2);
   });
 });

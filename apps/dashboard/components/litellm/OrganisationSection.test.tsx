@@ -1,4 +1,5 @@
 import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useQueryStates } from "nuqs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,6 +33,12 @@ import { OrganisationSection } from "./OrganisationSection";
 // totals.spend; an open-team row has no spend and a link to
 // /dashboard/team-usage?team=<teamId> (M2 Verify: the open-team row opens Team
 // usage for that team; AT6); both lists empty -> "No teams".
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -738,5 +745,78 @@ describe("OrganisationSection -- OC2 teams table (T-OC12)", () => {
       expect(card).toHaveTextContent("1,234");
       expect(card).toHaveTextContent("5,000,000");
     });
+  });
+});
+
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2, T-P5S3), Rule
+// 60.17 (a failed read is never an empty state): the Organisation read's
+// failure is the section's "Couldn't load organisation." with Retry; Retry
+// runs the read again; no team is the shared EmptyState, "not configured" is
+// neutral (Rule 20.9 spirit; LD37).
+describe("OrganisationSection section states (T-P5S1..T-P5S3)", () => {
+  function failThenSucceed() {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        calls += 1;
+        return Promise.resolve(
+          calls === 1
+            ? apiError(500, "INTERNAL_ERROR", "boom")
+            : apiResponse({ data: ORG }),
+        );
+      }),
+    );
+    return () => calls;
+  }
+
+  it('T-P5S1: a failing read shows "Couldn\'t load organisation." with Retry, not an empty state', async () => {
+    stub(() => apiError(500, "INTERNAL_ERROR", "boom"));
+    renderSection();
+    expect(
+      await screen.findByText("Couldn't load organisation."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Organisation" })).toBeTruthy();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+  });
+
+  it("T-P5S2: Retry runs the read again and the section then renders", async () => {
+    const calls = failThenSucceed();
+    renderSection();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("table", { name: "LiteLLM teams" }),
+    ).toBeInTheDocument();
+    expect(calls()).toBe(2);
+  });
+
+  it("T-P5S3: configured with no LiteLLM team is the EmptyState, not an error or a blank", async () => {
+    stub(() =>
+      apiResponse({
+        data: { ...ORG, litellmTeams: [], totals: { spend: 0 }, daily: [] },
+      }),
+    );
+    renderSection();
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      /no teams/i,
+    );
+    expect(screen.queryByText(/couldn't load/i)).toBeNull();
+  });
+
+  it("T-P5S4 / LD37: 'LiteLLM not configured' stays a neutral message, never an error", async () => {
+    stub(() =>
+      apiResponse({
+        data: { ...ORG, configured: false, litellmTeams: [], daily: [] },
+      }),
+    );
+    renderSection();
+    expect(
+      await screen.findByText(/LiteLLM not configured/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load/i)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -126,6 +126,12 @@ const resetUrl = (oid: string) =>
 const rowOf = (name: string) =>
   screen.getByRole("row", { name: new RegExp(name) });
 
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -816,7 +822,7 @@ describe("MembersPanel members with no app membership (RS1 D6; INV2 Invite)", ()
 
     expect(
       within(rowOf("Ada Lovelace")).queryByRole("button", {
-        name: /invite|add .* to team|approve/i,
+        name: /invite|add to team|approve/i,
       }),
     ).not.toBeInTheDocument();
   });
@@ -840,7 +846,7 @@ describe("MembersPanel members with no app membership (RS1 D6; INV2 Invite)", ()
     expect(within(row).getByText(NOTE)).toBeVisible();
     expect(
       screen.queryByRole("button", {
-        name: /invite|add .* to team|approve/i,
+        name: /invite|add to team|approve/i,
       }),
     ).not.toBeInTheDocument();
   });
@@ -1203,12 +1209,12 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
       within(r)
         .queryAllByRole("button")
         .map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "")
-        .filter((n) => /invite|add .* to team|approve/i.test(n));
+        .filter((n) => /invite|add to team|approve/i.test(n));
     expect(names(await rowByEmail("ext1@example.test"))).toEqual([
       "Invite ext1@example.test",
     ]);
     expect(names(await rowByEmail("sam@example.test"))).toEqual([
-      "Add sam@example.test to team",
+      "Add to team — sam@example.test",
     ]);
     expect(names(await rowByEmail("ivy@example.test"))).toEqual([
       "Approve ivy@example.test",
@@ -1221,7 +1227,7 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
     renderPanel();
     const r = await rowByEmail("sam@example.test");
     await u.click(
-      within(r).getByRole("button", { name: "Add sam@example.test to team" }),
+      within(r).getByRole("button", { name: "Add to team — sam@example.test" }),
     );
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("sam@example.test");
@@ -1308,7 +1314,7 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
     await rowByEmail("sam@example.test");
     expect(
       screen.queryByRole("button", {
-        name: /invite|add .* to team|approve/i,
+        name: /invite|add to team|approve/i,
       }),
     ).not.toBeInTheDocument();
   });
@@ -1329,7 +1335,7 @@ describe("MembersPanel placing a person by hand (INV2)", () => {
     renderPanel();
     const r = await rowByEmail("sam@example.test");
     await u.click(
-      within(r).getByRole("button", { name: "Add sam@example.test to team" }),
+      within(r).getByRole("button", { name: "Add to team — sam@example.test" }),
     );
     await u.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -1370,5 +1376,29 @@ describe("MembersPanel Not signed in yet (T-AP8)", () => {
     await screen.findByText("Pat Quinn");
     expect(rowOf("Pat Quinn")).toHaveTextContent("Not signed in yet");
     expect(rowOf("Ada Lovelace")).not.toHaveTextContent("Not signed in yet");
+  });
+});
+
+// Design System -- Section states (unit P5S2, T-P5S3): a team with no members
+// is the shared EmptyState, not a bare paragraph; a read that fails is the
+// section's error (Rule 60.17), never this empty state.
+describe("MembersPanel empty state (T-P5S3)", () => {
+  it("T-P5S3: a team with no members shows the EmptyState and no table", async () => {
+    stub(ALL_OPS, {
+      "GET /api/litellm/teams/t1/members": () =>
+        apiResponse({ data: { connected: true, candidates: [], items: [] } }),
+    });
+    renderPanel();
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      /no members in this team/i,
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("T-P5S3: a team with members shows no EmptyState", async () => {
+    stub();
+    renderPanel();
+    await screen.findByText("Ada Lovelace");
+    expect(screen.queryByTestId("empty-state")).toBeNull();
   });
 });

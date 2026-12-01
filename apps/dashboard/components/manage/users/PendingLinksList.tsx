@@ -9,6 +9,7 @@ import {
   PendingLinksPageSchema,
 } from "@llm-usage-lens/shared";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { AddUserDialog } from "@/components/manage/users/AddUserDialog";
 import { SearchInput } from "@/components/table/SearchInput";
@@ -18,6 +19,7 @@ import type {
   StepUpActions,
 } from "@/components/settings/access/types";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { AddUserSteps } from "@/lib/auth/add-user-steps";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 
@@ -46,6 +48,13 @@ type Placing =
   | { kind: "invite"; email: string }
   | { kind: "add-user"; email: string }
   | null;
+
+// A failed read reaches the Panel's boundary by throwing (Rule 60.17); only
+// the remove error, a write, stays inline.
+function ReadGate({ error }: { error: unknown }) {
+  if (error) throw error;
+  return null;
+}
 
 export function PendingLinksList({
   canRemove,
@@ -84,10 +93,13 @@ export function PendingLinksList({
   const [removeError, setRemoveError] = useState<string | null>(null);
   const items: Item[] = list.data?.pages.flatMap((page) => page.items) ?? [];
   const cursor = list.hasNextPage;
-  const loading = list.isPending;
-  const error =
-    removeError ??
-    (list.isError ? messageOf(list.error, "The list could not load.") : null);
+  // While a Retry runs the cached error is not shown again (T-P5S2).
+  // The error is shown only if it is newer than the last Retry click, because
+  // the observer reports the retried read a tick late.
+  const [clearedAt, setClearedAt] = useState(0);
+  const failed = list.isError && list.errorUpdatedAt > clearedAt;
+  const loading = list.isPending || (list.isError && !failed);
+  const error = removeError;
   const load = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: PENDING_KEY }),
@@ -116,7 +128,12 @@ export function PendingLinksList({
       title="Not signed in yet"
       boundaryTitle="the people not signed in yet"
       description="People known only from LiteLLM. They are linked when they sign in."
+      onReset={() => {
+        setClearedAt(Date.now());
+        void list.refetch();
+      }}
     >
+      <ReadGate error={failed ? list.error : null} />
       {error ? (
         <p role="alert" className="text-destructive text-sm">
           {error}
@@ -132,13 +149,11 @@ export function PendingLinksList({
         maxLength={100}
       />
       {loading ? (
-        <p role="status" className="text-muted-foreground text-sm">
-          Loading…
-        </p>
+        <Skeleton className="h-24 w-full" />
       ) : items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {term ? "No one matches." : "Nobody is waiting to sign in."}
-        </p>
+        <EmptyState
+          title={term ? "No one matches." : "Nobody is waiting to sign in."}
+        />
       ) : (
         <ul className="text-cell flex flex-col gap-1">
           {items.map((item) => (

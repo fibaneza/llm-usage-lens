@@ -20,6 +20,8 @@ import {
 } from "@/components/settings/litellm-panel/TeamLinkForm";
 import { TeamLinkNewTeamForm } from "@/components/settings/litellm-panel/TeamLinkNewTeamForm";
 import { TeamLinkRow } from "@/components/settings/litellm-panel/TeamLinkRow";
+import { EmptyState } from "@/components/display/EmptyState";
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { OrgResetCell } from "@/components/budget-resets/BudgetResetCount";
 import { useUrlRange } from "@/components/litellm/use-litellm-query";
 import { SearchInput } from "@/components/table/SearchInput";
@@ -39,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 
 const TEAM_SORT_KEYS = ["team"] as const;
 
@@ -70,22 +73,17 @@ export function LiteLLMTeamLinksSection({
     enabled: canEdit || canCreateTeam,
   });
 
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {query.error.message}
-      </p>
-    );
-  }
-  if (query.data === undefined) return <PanelSkeleton />;
+  // The read's error reaches the section boundary (Rule 40.4, 60.17).
+  const data = sectionData(query);
+  if (data === undefined) return <PanelSkeleton />;
 
   const appTeams: AppTeamChoices = orgUnits.data
     ? { state: "ready", teams: orgUnits.data.teams }
     : { state: "unavailable" };
   const litellmTeams: LiteLLMTeamList =
-    query.data.litellmTeams !== undefined
-      ? { state: "ready", teams: query.data.litellmTeams }
-      : query.data.configured === false
+    data.litellmTeams !== undefined
+      ? { state: "ready", teams: data.litellmTeams }
+      : data.configured === false
         ? { state: "not-configured" }
         : { state: "unavailable" };
   const teamSort = readSort(
@@ -108,14 +106,14 @@ export function LiteLLMTeamLinksSection({
   const matches = (...fields: (string | undefined)[]) =>
     fields.some((f) => f?.toLowerCase().includes(needle));
   const appTeamName = (teamId: string) =>
-    query.data.appTeams?.find((t) => t.teamId === teamId)?.teamName;
+    data.appTeams?.find((t) => t.teamId === teamId)?.teamName;
   const aliasOf = (litellmTeamId: string) =>
     litellmTeams.state === "ready"
       ? litellmTeams.teams.find((t) => t.litellmTeamId === litellmTeamId)?.alias
       : undefined;
   const linkedAppTeamId = (litellmTeamId: string) =>
-    query.data.items.find((l) => l.litellmTeamId === litellmTeamId)?.teamId;
-  const items = query.data.items.filter((link) =>
+    data.items.find((l) => l.litellmTeamId === litellmTeamId)?.teamId;
+  const items = data.items.filter((link) =>
     matches(
       link.teamId,
       link.litellmTeamId,
@@ -127,21 +125,24 @@ export function LiteLLMTeamLinksSection({
     matches(
       team.alias,
       team.litellmTeamId,
-      ...query.data.items
+      ...data.items
         .filter((l) => l.litellmTeamId === team.litellmTeamId)
         .flatMap((l) => [l.teamId, appTeamName(l.teamId)]),
     ),
   );
   return (
     <div className="flex max-w-[72ch] flex-col gap-3">
-      {query.data.items.length === 0 ? (
-        <div role="status" className="text-muted-foreground text-sm">
-          <p>No LiteLLM team is linked yet.</p>
-          <p>
-            {canEdit
-              ? "Linking a dashboard team to a LiteLLM team shows that team's LiteLLM spend, budget and members in the dashboard. The form below links one."
-              : "An Admin or org-admin links teams."}
-          </p>
+      {data.items.length === 0 ? (
+        <div role="status">
+          <EmptyState
+            size="sm"
+            title="No LiteLLM team is linked yet."
+            description={
+              canEdit
+                ? "Linking a dashboard team to a LiteLLM team shows that team's LiteLLM spend, budget and members in the dashboard. The form below links one."
+                : "An Admin or org-admin links teams."
+            }
+          />
         </div>
       ) : null}
       <SearchInput
@@ -152,7 +153,7 @@ export function LiteLLMTeamLinksSection({
         onChange={setTerm}
       />
       {items.length === 0 ? (
-        query.data.items.length === 0 ? null : (
+        data.items.length === 0 ? null : (
           <p className="text-muted-foreground text-sm">No matching teams</p>
         )
       ) : (
@@ -162,6 +163,9 @@ export function LiteLLMTeamLinksSection({
           ))}
         </ul>
       )}
+      {litellmTeams.state === "ready" && litellmTeams.teams.length === 0 ? (
+        <EmptyState size="sm" title="No LiteLLM teams." />
+      ) : null}
       {litellmTeams.state === "ready" && litellmTeams.teams.length > 0 ? (
         <>
           <Table>
@@ -226,29 +230,36 @@ export function LiteLLMTeamLinksSection({
             </TableBody>
           </Table>
           {litellmTeams.teams.find((t) => t.litellmTeamId === openTeam) ? (
-            <LiteLLMTeamMembersPanel
+            <SectionBoundary
               key={openTeam}
-              litellmTeamId={openTeam ?? ""}
-              teamName={
+              title={`members of ${
                 litellmTeams.teams.find((t) => t.litellmTeamId === openTeam)
                   ?.alias ?? ""
-              }
-              canReset={canEdit}
-            />
+              }`}
+            >
+              <LiteLLMTeamMembersPanel
+                litellmTeamId={openTeam ?? ""}
+                teamName={
+                  litellmTeams.teams.find((t) => t.litellmTeamId === openTeam)
+                    ?.alias ?? ""
+                }
+                canReset={canEdit}
+              />
+            </SectionBoundary>
           ) : null}
         </>
       ) : null}
-      <SpendSourceTable appTeams={query.data.appTeams} />
+      <SpendSourceTable appTeams={data.appTeams} />
       {canEdit && orgUnits.isPending ? <PanelSkeleton /> : null}
       {canEdit && !orgUnits.isPending ? (
         <TeamLinkForm
-          links={query.data.items}
+          links={data.items}
           appTeams={appTeams}
           litellmTeams={litellmTeams}
         />
       ) : null}
       {canCreateTeam && !orgUnits.isPending ? (
-        <TeamLinkNewTeamForm links={query.data.items} appTeams={appTeams} />
+        <TeamLinkNewTeamForm links={data.items} appTeams={appTeams} />
       ) : null}
     </div>
   );

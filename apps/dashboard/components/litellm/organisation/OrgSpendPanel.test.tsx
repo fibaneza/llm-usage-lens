@@ -57,6 +57,12 @@ vi.mock("@/components/charts/LazyCharts", () => ({
   ),
 }));
 
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
+
 afterEach(() => vi.restoreAllMocks());
 
 const RANGE = { dateFrom: "2026-11-14", dateTo: "2026-11-16" };
@@ -712,5 +718,26 @@ describe("OrgSpendPanel -- By model (T-OC16)", () => {
     panel(MODEL_PROPS);
     expect(option("Breakdown", "By model")).toBeEnabled();
     expect(screen.queryByText("Not reported by LiteLLM")).toBeNull();
+  });
+});
+
+// Design System -- Section states (unit P5S2, T-P5S3): a chart with no rows is
+// the shared EmptyState inside the panel, not a drawn empty chart. The read's
+// error stays with the Organisation boundary (one read).
+describe("OrgSpendPanel empty state (T-P5S3)", () => {
+  it("T-P5S3: no daily rows show the EmptyState under the panel heading and draw no chart", () => {
+    panel({ daily: [], dailyByTeam: [] });
+    expect(
+      screen.getByRole("heading", { name: "Spend over time" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("empty-state")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByText(/couldn't load/i)).toBeNull();
+  });
+
+  it("T-P5S3: with rows the EmptyState is absent and the chart is drawn", () => {
+    panel();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+    expect(screen.getByRole("img")).toBeInTheDocument();
   });
 });

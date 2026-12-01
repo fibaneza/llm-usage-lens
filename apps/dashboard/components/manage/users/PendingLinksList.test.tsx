@@ -3,7 +3,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiResponse } from "@/test/fakes/api-stubs";
+import { apiResponse, NEVER } from "@/test/fakes/api-stubs";
+import { expectEmptyState } from "@/test/support/manage-section-states";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { PendingLinksList } from "./PendingLinksList";
@@ -103,6 +104,23 @@ describe("PendingLinksList (Design System - Sync from LiteLLM)", () => {
       await within(panel).findByText(/nobody|no one/i),
     ).toBeInTheDocument();
     expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  // Design System - Section states, T-P5S3 (inventory row 2).
+  it("T-P5S3: no pending people is an EmptyState, and the load is a skeleton, not a 'Loading…' line", async () => {
+    stub([{ items: [] }]);
+    renderWithProviders(<PendingLinksList canRemove />);
+    const panel = await region();
+    await within(panel).findByText("Nobody is waiting to sign in.");
+    expectEmptyState("Nobody is waiting to sign in.", panel);
+  });
+
+  it("T-P5S3: while the read is pending the panel shows a skeleton, not 'Loading…' text", async () => {
+    vi.stubGlobal("fetch", vi.fn(NEVER));
+    renderWithProviders(<PendingLinksList canRemove />);
+    const panel = await region();
+    expect(within(panel).queryByText("Loading…")).toBeNull();
+    expect(panel.querySelector('[data-slot="skeleton"]')).not.toBeNull();
   });
 
   it("pages with Show more, sending the opaque cursor", async () => {

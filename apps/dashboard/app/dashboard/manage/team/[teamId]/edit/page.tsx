@@ -70,7 +70,7 @@ export default async function TeamEditPage({
         ]}
       />
       {created && (writer || auditor) ? (
-        <Panel {...panel("Details")}>
+        <Panel {...panel("Details")} refreshOnRetry>
           <TeamDetailsSection
             entry={entry}
             global={access.global}
@@ -98,7 +98,7 @@ export default async function TeamEditPage({
         </Panel>
       ) : null}
       {created && writer ? (
-        <Panel {...panel("Delete team")}>
+        <Panel {...panel("Delete team")} refreshOnRetry>
           <DeleteTeamSection entry={entry} global={access.global} />
         </Panel>
       ) : null}

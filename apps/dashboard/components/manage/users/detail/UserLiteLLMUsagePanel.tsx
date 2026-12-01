@@ -2,6 +2,7 @@
 
 import { LiteLLMUserDetailResponseSchema } from "@llm-usage-lens/shared";
 import { CircleDollarSign, Wallet } from "lucide-react";
+import { useState } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
 import { MetricCard } from "@/components/display/MetricCard";
@@ -22,13 +23,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 // thrown into the Panel's own boundary (Rule 60.12, 60.17).
 function UsageBody({
   result,
+  retrying,
 }: {
+  retrying: boolean;
   result: ReturnType<
     typeof useLiteLLMQueryState<typeof LiteLLMUserDetailResponseSchema>
   >;
 }) {
-  if (result.isError) throw result.error;
-  if (!result.data) return <Skeleton className="h-24 w-full" />;
+  // A Retry refetches (Panel onReset); until the read answers again, show the
+  // skeleton, not the cached error (T-P5S2).
+  if (result.isError && !retrying) throw result.error;
+  if (!result.data || result.isError)
+    return <Skeleton className="h-24 w-full" />;
   if (result.data.status === "unavailable") return <Unavailable />;
   const { spend, maxBudget } = result.data.data;
   return (
@@ -57,6 +63,7 @@ function UsageBody({
 
 function UsageContent({ litellmUserId }: { litellmUserId: string }) {
   const { keyParts, query } = useUrlRange();
+  const [clearedAt, setClearedAt] = useState(0);
   const result = useLiteLLMQueryState(
     ["user", litellmUserId, ...keyParts],
     `/api/litellm/users/${idPath(litellmUserId)}?${query}`,
@@ -66,8 +73,18 @@ function UsageContent({ litellmUserId }: { litellmUserId: string }) {
     return null;
   }
   return (
-    <Panel title="LiteLLM usage" boundaryTitle="the LiteLLM usage">
-      <UsageBody result={result} />
+    <Panel
+      title="LiteLLM usage"
+      boundaryTitle="the LiteLLM usage"
+      onReset={() => {
+        setClearedAt(Date.now());
+        void result.refetch();
+      }}
+    >
+      <UsageBody
+        result={result}
+        retrying={result.errorUpdatedAt <= clearedAt}
+      />
     </Panel>
   );
 }

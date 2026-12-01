@@ -35,7 +35,7 @@ export function NotificationBell() {
           variant="ghost"
           size="icon"
           className="relative"
-          aria-label={`Notifications, ${unread} unread`}
+          aria-label={`Notifications, ${badgeText(unread)} unread`}
         >
           <Bell aria-hidden="true" />
           {unread > 0 ? (

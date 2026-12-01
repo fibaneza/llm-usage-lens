@@ -21,7 +21,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { Empty, NotConnected, Unavailable } from "../LiteLLMSection";
+import { EmptyState } from "@/components/display/EmptyState";
+import { NotConnected, Unavailable } from "../LiteLLMSection";
 import { formatSydneyTime } from "@/lib/sydney-time";
 import type { TeamPanelProps } from "./panel-props";
 import { NativeSelect } from "./native-select";
@@ -302,7 +303,7 @@ function KeysPanelContent({ teamId }: TeamPanelProps) {
         />
       ) : null}
       {items.length === 0 ? (
-        <Empty>No keys for this team.</Empty>
+        <EmptyState size="sm" title="No keys for this team." />
       ) : isMobile ? (
         <ul role="list" aria-label="Team keys" className="space-y-3">
           {items.map((key) => {

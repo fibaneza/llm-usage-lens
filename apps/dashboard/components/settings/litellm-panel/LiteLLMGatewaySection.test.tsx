@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SettingsSection } from "@/components/settings/SettingsSection";
 import { apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
@@ -33,6 +34,7 @@ import { LiteLLMGatewaySection } from "./LiteLLMGatewaySection";
 //   and editable -> the same text plus the Add controls).
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const VIEW = {
@@ -227,5 +229,65 @@ describe("LiteLLMGatewaySection - read only (Auditor, org-admin)", () => {
       "No gateway configured.",
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2, T-P5S4), Rule
+// 60.17: a failed gateway read reaches the section boundary the Settings page
+// gives it, with Retry, never an inline message and never "No gateway
+// configured."; Retry runs the read again. "No gateway configured." is the
+// neutral message of a gateway that was never set up (above), kept as it is.
+describe("LiteLLMGatewaySection read failure (T-P5S1, T-P5S2)", () => {
+  function failThenSucceed() {
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        reads += 1;
+        return Promise.resolve(
+          reads === 1
+            ? apiResponse(
+                {
+                  error: {
+                    code: "INTERNAL_ERROR",
+                    message: "Gateway exploded",
+                  },
+                },
+                500,
+              )
+            : apiResponse({ data: VIEW }),
+        );
+      }),
+    );
+    return () => reads;
+  }
+  const renderInPage = () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return renderWithProviders(
+      <SettingsSection heading="LiteLLM" title="Gateway">
+        <LiteLLMGatewaySection canEdit={false} />
+      </SettingsSection>,
+    );
+  };
+
+  it("T-P5S1: shows \"Couldn't load Gateway.\" with Retry, not an inline message or 'No gateway configured.'", async () => {
+    failThenSucceed();
+    renderInPage();
+    expect(
+      await screen.findByText("Couldn't load Gateway."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Gateway exploded")).toBeNull();
+    expect(screen.queryByText("No gateway configured.")).toBeNull();
+  });
+
+  it("T-P5S2: Retry runs the gateway read again and the configuration then shows", async () => {
+    const reads = failThenSucceed();
+    renderInPage();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("litellm-gateway")).toBeInTheDocument();
+    expect(reads()).toBe(2);
   });
 });

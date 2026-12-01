@@ -2,6 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LiteLLMSection } from "@/components/litellm/LiteLLMSection";
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
@@ -9,6 +10,11 @@ import { LiteLLMUsersList } from "./LiteLLMUsersList";
 
 const mobile = vi.hoisted(() => ({ on: false }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mobile.on }));
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
 
 // Source: Design System - Management improvements, LiteLLM users tab (D16a):
 // opens on a list, All users or Members of one team, 25 a page from the
@@ -236,6 +242,7 @@ function stub(options: Options = { mayLink: true }) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("LiteLLMUsersList (D16a)", () => {
@@ -1528,5 +1535,115 @@ describe("LiteLLMUsersList user cell links to the page (T-LP9)", () => {
     expect(
       screen.getByRole("button", { name: "Create LiteLLM user" }),
     ).toBeInTheDocument();
+  });
+});
+
+// Design System -- Section states (unit P5S2; T-P5S1, T-P5S2, T-P5S3), Rule
+// 60.17: rendered as the LiteLLM users page renders it (inside
+// <LiteLLMSection title="LiteLLM users">). A failing list read is the
+// boundary's "Couldn't load ..." with Retry (the server message is not shown
+// inline) and never "No users found"; no user is the shared EmptyState; the
+// "Choose a team" prompt is a prompt, not an empty or error state.
+describe("LiteLLMUsersList section states (T-P5S1..T-P5S3)", () => {
+  // Wraps the stubbed fetch: the first `failures` answers for `path` are 500.
+  function failing(path: string, failures = 1) {
+    const base = globalThis.fetch;
+    let seen = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (new URL(String(input), "http://localhost").pathname === path) {
+          seen += 1;
+          if (seen <= failures) {
+            return Promise.resolve(
+              apiError(500, "INTERNAL_ERROR", "Users exploded"),
+            );
+          }
+        }
+        return base(input, init);
+      }),
+    );
+    return () => seen;
+  }
+  const renderPage = () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return renderWithProviders(
+      <LiteLLMSection title="LiteLLM users">
+        <LiteLLMUsersList />
+      </LiteLLMSection>,
+    );
+  };
+
+  it("T-P5S1: a failing list read is \"Couldn't load\" with Retry, not an inline message or 'No users found'", async () => {
+    stub();
+    failing("/api/litellm/users", Number.POSITIVE_INFINITY);
+    renderPage();
+    expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Users exploded")).toBeNull();
+    expect(screen.queryByText("No users found")).toBeNull();
+  });
+
+  it("T-P5S1: a failing team-picker read (the Organisation read) is the same boundary error, not an inline message", async () => {
+    stub();
+    failing("/api/litellm/org", Number.POSITIVE_INFINITY);
+    renderPage();
+    await screen.findByText("Ada Lovelace");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("radio", { name: "Members of one team" }));
+    expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Users exploded")).toBeNull();
+  });
+
+  it("T-P5S2: Retry runs the list read again and the users then show", async () => {
+    stub();
+    const reads = failing("/api/litellm/users", 1);
+    renderPage();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(reads()).toBe(2);
+  });
+
+  it("T-P5S3: no user at all is the EmptyState, not an error or a blank", async () => {
+    stub({ users: [] });
+    renderPage();
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      "No users found",
+    );
+    expect(screen.queryByText(/couldn't load/i)).toBeNull();
+  });
+
+  it("T-P5S3: a LiteLLM team with no member is the EmptyState", async () => {
+    stub({ proxyMembers: [] });
+    renderPage();
+    await screen.findByText("Ada Lovelace");
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("radio", { name: "Members of one team" }),
+    );
+    await user.selectOptions(
+      await screen.findByLabelText("Team"),
+      "Shared platform",
+    );
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      "No users found",
+    );
+  });
+
+  it("the 'Choose a team' prompt is kept and is not an error", async () => {
+    stub();
+    renderPage();
+    await screen.findByText("Ada Lovelace");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("radio", { name: "Members of one team" }));
+    expect(
+      await screen.findByText("Choose a team to list its members"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load/i)).toBeNull();
   });
 });

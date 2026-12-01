@@ -3,10 +3,17 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { IdentityMapRulesEditor } from "./IdentityMapRulesEditor";
+
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
 
 // Source: docs/specs/2026-11-10-access-control.md - "Usage-identity mapping
 // rules (D27)": an internal-admin defines rules in Settings (a pattern with one
@@ -136,11 +143,36 @@ describe("IdentityMapRulesEditor -- list", () => {
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
   });
 
-  it("shows a readable error when the list cannot be loaded", async () => {
-    vi.stubGlobal("fetch", async () => apiError(500, "INTERNAL", "boom"));
-    renderWithProviders(<IdentityMapRulesEditor isAdmin />);
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  // Design System -- Section states (unit P5S2, T-P5S1; replaces the inline
+  // alert this case asserted before), Rule 60.17: a failed read reaches the
+  // section boundary (the Access > Identities page gives it one); the server
+  // message is not shown inline and the empty state is not shown.
+  it('T-P5S1: a failing list read reaches the boundary as "Couldn\'t load" with Retry, not an inline message', async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () =>
+      apiError(500, "INTERNAL", "Rules exploded"),
+    );
+    renderWithProviders(
+      <SectionBoundary title="the mapping rules">
+        <IdentityMapRulesEditor isAdmin />
+      </SectionBoundary>,
+    );
+    expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Rules exploded")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("T-P5S3: no rule is the EmptyState, with the Add control kept for an admin", async () => {
+    stubRules([]);
+    renderWithProviders(<IdentityMapRulesEditor isAdmin />);
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      /no mapping rules/i,
+    );
+    expect(
+      screen.getByRole("button", { name: /add rule/i }),
+    ).toBeInTheDocument();
   });
 });
 

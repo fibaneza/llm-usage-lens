@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { sectionData } from "@/lib/query/section-data";
 
 const TOGGLES_KEY = ["litellm", "toggles"] as const;
 
@@ -47,14 +48,9 @@ function TogglesSection({ canEdit }: { canEdit: boolean }) {
     },
   });
 
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {query.error.message}
-      </p>
-    );
-  }
-  if (query.data === undefined) {
+  // A failed read throws to the section boundary (Couldn't load + Retry).
+  const data = sectionData(query);
+  if (data === undefined) {
     return (
       <div
         data-testid="litellm-toggles-loading"
@@ -66,7 +62,6 @@ function TogglesSection({ canEdit }: { canEdit: boolean }) {
     );
   }
 
-  const data = query.data;
   const toggle = (op: string, enabled: boolean) =>
     save.mutate({
       version: data.version === 0 ? null : data.version,

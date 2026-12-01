@@ -6,6 +6,7 @@ import { ArrowRightLeft, ShieldPlus, ShieldX, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { PersonPlacement } from "@/components/manage/users/PersonPlacement";
 import { MoveTeamDialog } from "@/components/manage/users/detail/MoveTeamDialog";
@@ -123,7 +124,7 @@ export function UserTeamPanel({
       <div className="flex flex-col gap-3">
         {memberTeamId === null && leadScopes.length === 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-muted-foreground text-sm">No team.</p>
+            <EmptyState size="sm" title="No team." />
             <PersonPlacement
               oid={detail.oid}
               name={name}

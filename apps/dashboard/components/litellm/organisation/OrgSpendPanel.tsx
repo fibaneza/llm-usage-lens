@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { formatUsd } from "@/components/charts/chart-data";
 import { ChartLegend } from "@/components/charts/ChartLegend";
 import { LazySpendTimelineChart } from "@/components/charts/LazyCharts";
+import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import {
   Table,
@@ -276,101 +277,111 @@ export function OrgSpendPanel({
       boundaryTitle="spend over time"
       description="LiteLLM-reported, per UTC day."
     >
-      <div className="flex flex-col gap-4">
-        <p className="text-muted-foreground text-sm">{subtitle}</p>
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <OptionGroup
-            label="Metric"
-            options={METRICS.map((m) => ({ value: m, label: METRIC_LABEL[m] }))}
-            value={metric}
-            disabled={unavailableMetrics}
-            onChange={(next) => void setParams({ metric: next })}
-          />
-          <OptionGroup
-            label="Breakdown"
-            options={[
-              { value: "total", label: "Total" },
-              { value: "team", label: "By team" },
-              { value: "model", label: "By model" },
-            ]}
-            value={by}
-            disabled={unavailableBreakdowns}
-            onChange={(next) => void setParams({ by: next })}
-          />
-          <OptionGroup
-            label="View"
-            options={[
-              { value: "chart", label: "Chart" },
-              { value: "table", label: "Table" },
-            ]}
-            value={view}
-            disabled={noViews}
-            onChange={(next) => void setParams({ view: next })}
-          />
-          <OptionGroup
-            label="Bucket size"
-            options={[
-              { value: "daily", label: "Daily" },
-              { value: "weekly", label: "Weekly" },
-            ]}
-            value={params.bucket}
-            disabled={noBuckets}
-            onChange={(next) =>
-              void setParams({ bucket: next === "daily" ? null : next })
-            }
-          />
-        </div>
-        {view === "chart" ? (
-          <div>
-            <LazySpendTimelineChart
-              days={days}
-              series={series}
-              format={format}
-              label={label}
-              labelFor={weekly ? (key) => labels.get(key) ?? key : undefined}
+      {daily.length === 0 ? (
+        <EmptyState size="sm" title="No daily spend reported." />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <p className="text-muted-foreground text-sm">{subtitle}</p>
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+            <OptionGroup
+              label="Metric"
+              options={METRICS.map((m) => ({
+                value: m,
+                label: METRIC_LABEL[m],
+              }))}
+              value={metric}
+              disabled={unavailableMetrics}
+              onChange={(next) => void setParams({ metric: next })}
             />
-            {by !== "total" ? <ChartLegend items={series} /> : null}
+            <OptionGroup
+              label="Breakdown"
+              options={[
+                { value: "total", label: "Total" },
+                { value: "team", label: "By team" },
+                { value: "model", label: "By model" },
+              ]}
+              value={by}
+              disabled={unavailableBreakdowns}
+              onChange={(next) => void setParams({ by: next })}
+            />
+            <OptionGroup
+              label="View"
+              options={[
+                { value: "chart", label: "Chart" },
+                { value: "table", label: "Table" },
+              ]}
+              value={view}
+              disabled={noViews}
+              onChange={(next) => void setParams({ view: next })}
+            />
+            <OptionGroup
+              label="Bucket size"
+              options={[
+                { value: "daily", label: "Daily" },
+                { value: "weekly", label: "Weekly" },
+              ]}
+              value={params.bucket}
+              disabled={noBuckets}
+              onChange={(next) =>
+                void setParams({ bucket: next === "daily" ? null : next })
+              }
+            />
           </div>
-        ) : (
-          <Table>
-            <TableCaption className="mt-0 mb-2 text-left">
-              {`${METRIC_LABEL[metric]} per ${weekly ? "week" : "day"}`}
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{weekly ? "Week (UTC)" : "Date (UTC)"}</TableHead>
-                {series.map((s) => (
-                  <TableHead key={s.key} className="text-right">
-                    {s.label}
-                  </TableHead>
-                ))}
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tableDays.map((day) => (
-                <TableRow key={day}>
-                  <TableCell className="font-mono tabular-nums">
-                    {weekly ? (labels.get(day) ?? day) : day}
-                  </TableCell>
+          {view === "chart" ? (
+            <div>
+              <LazySpendTimelineChart
+                days={days}
+                series={series}
+                format={format}
+                label={label}
+                labelFor={weekly ? (key) => labels.get(key) ?? key : undefined}
+              />
+              {by !== "total" ? <ChartLegend items={series} /> : null}
+            </div>
+          ) : (
+            <Table>
+              <TableCaption className="mt-0 mb-2 text-left">
+                {`${METRIC_LABEL[metric]} per ${weekly ? "week" : "day"}`}
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{weekly ? "Week (UTC)" : "Date (UTC)"}</TableHead>
                   {series.map((s) => (
-                    <TableCell key={s.key} className={NUMERIC}>
-                      {s.values[day] === undefined
-                        ? "—"
-                        : format(s.values[day])}
-                    </TableCell>
+                    <TableHead key={s.key} className="text-right">
+                      {s.label}
+                    </TableHead>
                   ))}
-                  <TableCell className={NUMERIC}>
-                    {format(
-                      series.reduce((sum, s) => sum + (s.values[day] ?? 0), 0),
-                    )}
-                  </TableCell>
+                  <TableHead className="text-right">Total</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
+              </TableHeader>
+              <TableBody>
+                {tableDays.map((day) => (
+                  <TableRow key={day}>
+                    <TableCell className="font-mono tabular-nums">
+                      {weekly ? (labels.get(day) ?? day) : day}
+                    </TableCell>
+                    {series.map((s) => (
+                      <TableCell key={s.key} className={NUMERIC}>
+                        {s.values[day] === undefined
+                          ? "—"
+                          : format(s.values[day])}
+                      </TableCell>
+                    ))}
+                    <TableCell className={NUMERIC}>
+                      {format(
+                        series.reduce(
+                          (sum, s) => sum + (s.values[day] ?? 0),
+                          0,
+                        ),
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      )}
     </Panel>
   );
 }

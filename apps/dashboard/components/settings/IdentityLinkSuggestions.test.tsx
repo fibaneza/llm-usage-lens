@@ -2,10 +2,17 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { IdentityLinkSuggestions } from "./IdentityLinkSuggestions";
+
+// The shared EmptyState is a probe (Design System -- Section states, T-P5S3).
+vi.mock(
+  "@/components/display/EmptyState",
+  () => import("@/test/support/empty-state-probe"),
+);
 
 // Source: docs/specs/2026-11-10-access-control.md - "Usage-identity mapping
 // rules (D27)": the Identity links section SUGGESTS a link for each non-person
@@ -165,7 +172,10 @@ describe("IdentityLinkSuggestions -- list", () => {
   it("shows an empty state when no rule maps a usage key to an existing identity", async () => {
     stub([]);
     renderWithProviders(<IdentityLinkSuggestions isAdmin />);
-    expect(await screen.findByText(/no suggested links/i)).toBeInTheDocument();
+    // Design System -- Section states (unit P5S2, T-P5S3): the shared EmptyState.
+    expect(await screen.findByTestId("empty-state")).toHaveTextContent(
+      /no suggested links/i,
+    );
   });
 
   it("shows a skeleton while loading", () => {
@@ -177,10 +187,24 @@ describe("IdentityLinkSuggestions -- list", () => {
     expect(screen.queryByText(/no suggested links/i)).not.toBeInTheDocument();
   });
 
-  it("shows a readable error when suggestions cannot be loaded", async () => {
-    vi.stubGlobal("fetch", async () => apiError(500, "INTERNAL", "boom"));
-    renderWithProviders(<IdentityLinkSuggestions isAdmin />);
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  // Design System -- Section states (unit P5S2, T-P5S1; replaces the inline
+  // alert this case asserted before), Rule 60.17: a failed read reaches the
+  // section boundary, with Retry; the server message is not shown inline and
+  // the empty state is not shown.
+  it('T-P5S1: a failing suggestions read reaches the boundary as "Couldn\'t load" with Retry, not an inline message', async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () =>
+      apiError(500, "INTERNAL", "Suggestions exploded"),
+    );
+    renderWithProviders(
+      <SectionBoundary title="the suggested links">
+        <IdentityLinkSuggestions isAdmin />
+      </SectionBoundary>,
+    );
+    expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Suggestions exploded")).toBeNull();
+    expect(screen.queryByTestId("empty-state")).toBeNull();
   });
 
   it("never links anything on its own: rendering sends no write and no link read", async () => {
