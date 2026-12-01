@@ -4,6 +4,8 @@ import type { StepUpSection } from "@/lib/auth/step-up";
 // "Recent authentication". Plain data the Settings page resolves on the server
 // and hands to the client (Rule 10.3, 50.3).
 export type AccessViewer = {
+  // The caller's own id, so a row of the caller carries no action (TL1, D-TL-3).
+  oid?: string;
   roles: string[];
   authMethod: "entra" | "master" | "local" | "password";
   // Seconds since the epoch of the last interactive sign-in, when known.

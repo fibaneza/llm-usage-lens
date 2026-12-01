@@ -84,5 +84,11 @@ export async function loadSettingsAccessViewer(
   // Effective roles: the claim plus in-app grants, read per request (B1; Rule
   // 60.10). The write actor already merged them.
   const roles = [...new Set([...viewer.roles, ...(actor?.roles ?? [])])];
-  return { ...viewer, roles };
+  // TL1 (D-TL-3): the caller's own id, so their row carries no action.
+  const oid = session?.user?.oid;
+  return {
+    ...viewer,
+    roles,
+    ...(typeof oid === "string" ? { oid } : {}),
+  };
 }

@@ -365,9 +365,9 @@ test.describe("journey: lead (team admin)", () => {
 
   // Design System - Management pages (Team: the ScopeLine for a lead; the lead's
   // team-scoped access actions) and the B2 review: the Team admins table has no
-  // clipped action at 375. The row action is the "Revoke admin <name>" icon
-  // button; TM2 (T-TM5) moved Team admins to the Edit page.
-  test("the Team page states the lead's scope and the Edit page's Team admins actions fit at 375", async ({
+  // clipped action at 375. The row action is the small "Make team lead" /
+  // "Make regular member" / "Remove as lead" button (TL1); TM2 (T-TM5) moved Team admins to the Edit page.
+  test("the Team page states the lead's scope and the Edit page's Team leads actions fit at 375", async ({
     context,
     page,
   }) => {
@@ -381,7 +381,11 @@ test.describe("journey: lead (team admin)", () => {
     await page.goto(`${TEAM_ITEM.path}/${PROBE_TEAM}/edit`);
     await waitForHydration(page);
 
-    const revoke = page.getByRole("button", { name: /^Revoke admin / });
+    // D-TL-3: no action on the lead's own row; the seeded "member" probe is a
+    // member of this team, so its "Make team lead <name>" button is guaranteed.
+    const revoke = page.getByRole("button", {
+      name: /^(Make team lead|Make regular member|Remove as lead) /,
+    });
     await expect(revoke.first()).toBeVisible();
     for (const button of await revoke.all()) {
       await button.scrollIntoViewIfNeeded();

@@ -137,7 +137,7 @@ test.describe("Team page, one button (T-TM5)", () => {
     await expect(editLink(page)).toHaveAttribute("href", editUrl(team));
     await expect(page.getByRole("dialog")).toHaveCount(0);
     for (const name of [
-      "Team admins",
+      "Team leads",
       "Visibility",
       "Pending and stale access",
     ]) {
@@ -181,7 +181,7 @@ test.describe("Edit page (T-TM5, T-TM7; T-TP3, T-TP7 moved here)", () => {
       for (const name of [
         "Details",
         "Add member",
-        "Team admins",
+        "Team leads",
         "Visibility",
       ]) {
         await expect(panel(page, name)).toBeVisible();
@@ -258,7 +258,7 @@ test.describe("Edit page (T-TM5, T-TM7; T-TP3, T-TP7 moved here)", () => {
     await signInAsTestUser(context, { roles: ["internal-admin"] });
     await openEdit(page, REGISTRY_TEAM);
     await expect(panel(page, "Details")).toHaveCount(0);
-    for (const name of ["Add member", "Team admins", "Visibility"]) {
+    for (const name of ["Add member", "Team leads", "Visibility"]) {
       await expect(panel(page, name)).toBeVisible();
     }
   });
@@ -273,7 +273,7 @@ test.describe("Edit page (T-TM5, T-TM7; T-TP3, T-TP7 moved here)", () => {
     const details = panel(page, "Details");
     await expect(details).toBeVisible();
     await expect(details.getByRole("button", { name: "Save" })).toHaveCount(0);
-    for (const name of ["Add member", "Team admins", "Visibility"]) {
+    for (const name of ["Add member", "Team leads", "Visibility"]) {
       await expect(panel(page, name)).toHaveCount(0);
     }
   });
@@ -308,6 +308,164 @@ test.describe("Edit page (T-TM5, T-TM7; T-TP3, T-TP7 moved here)", () => {
         size.scrollWidth,
         `Edit page overflows at ${width}px`,
       ).toBeLessThanOrEqual(size.clientWidth);
+      await waitForAnimations(page);
+      await expectNoBlockingViolations(page);
+    });
+  }
+});
+
+// Unit TL1, T-TL8 (Access Control - Team leads from the member list, D-TL-1,
+// D-TL-2; Design System - Team leads from the member list): make a member a
+// lead and back, by mouse and by keyboard; axe with the confirmation open at
+// 375px and desktop. The members and admins reads and writes are answered by a
+// small stateful stub for the one team (the harness holds no person to add
+// through the real routes); the routes' own rules are tested in their route
+// tests (T-TL6).
+const PERSON = {
+  oid: "oid-e2e-ann",
+  displayName: "Ann Archer",
+  email: "ann.archer@example.com",
+};
+
+async function stubLeads(page: Page, team: { teamId: string }) {
+  let lead: { version: number } | null = null;
+  const base = new RegExp(`/api/teams/${team.teamId}/(members|admins)`);
+  await page.route(base, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const isMembers = url.pathname.endsWith("/members");
+    if (isMembers && method === "GET") {
+      return route.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                ...PERSON,
+                teamId: team.teamId,
+                source: "ui",
+                version: 2,
+                signedIn: true,
+                createdAt: "2026-11-10T09:00:00.000Z",
+                updatedAt: "2026-11-10T09:00:00.000Z",
+                createdBy: "oid-admin",
+              },
+            ],
+          },
+        },
+      });
+    }
+    if (method === "GET") {
+      return route.fulfill({
+        json: {
+          data: {
+            items: lead
+              ? [
+                  {
+                    ...PERSON,
+                    scopeType: "team",
+                    scopeId: team.teamId,
+                    source: "ui",
+                    version: lead.version,
+                    createdAt: "2026-11-10T09:00:00.000Z",
+                    createdBy: "oid-admin",
+                  },
+                ]
+              : [],
+          },
+        },
+      });
+    }
+    if (method === "POST") {
+      expect(request.postDataJSON()).toEqual({ oid: PERSON.oid });
+      lead = { version: 1 };
+      return route.fulfill({ status: 201, json: { data: {} } });
+    }
+    expect(method).toBe("DELETE");
+    expect(request.postDataJSON()).toEqual({ version: 1 });
+    lead = null;
+    return route.fulfill({ json: { data: { oid: PERSON.oid } } });
+  });
+}
+
+const ann = (page: Page) =>
+  panel(page, "Team leads").getByRole("row", { name: /Ann Archer/ });
+
+test.describe("Team leads from the member list (T-TL8)", () => {
+  for (const mode of ["mouse", "keyboard"] as const) {
+    test(`an admin makes a member a team lead and back to a regular member, by ${mode}`, async ({
+      page,
+      context,
+    }) => {
+      await signInAsTestUser(context, { roles: ["internal-admin"] });
+      const team = await createTeam(page, `E2E Leads ${mode} ${run}`);
+      await stubLeads(page, team);
+      await page.goto(editUrl(team));
+      await waitForHydration(page);
+      await expect(panel(page, "Team leads")).toBeVisible();
+      await expect(
+        ann(page).getByText("Member", { exact: true }),
+      ).toBeVisible();
+      // No email field on Team edit (D-TL-5).
+      await expect(
+        panel(page, "Team leads").getByRole("textbox", { name: /email/i }),
+      ).toHaveCount(0);
+
+      const make = ann(page).getByRole("button", { name: /make team lead/i });
+      if (mode === "mouse") await make.click();
+      else {
+        await make.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect(
+        ann(page).getByText("Team lead", { exact: true }),
+      ).toBeVisible();
+      await expect(panel(page, "Team leads").getByRole("status")).toContainText(
+        "Ann Archer is now a team lead of",
+      );
+
+      const back = ann(page).getByRole("button", {
+        name: /make regular member/i,
+      });
+      if (mode === "mouse") await back.click();
+      else {
+        await back.focus();
+        await page.keyboard.press("Enter");
+      }
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Ann Archer");
+      const confirm = dialog.getByRole("button", {
+        name: /^(revoke|make regular member)$/i,
+      });
+      if (mode === "mouse") await confirm.click();
+      else {
+        await confirm.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect(
+        ann(page).getByText("Member", { exact: true }),
+      ).toBeVisible();
+    });
+  }
+
+  for (const width of [375, 1440]) {
+    test(`axe is clean at ${width}px with the confirmation open`, async ({
+      page,
+      context,
+    }) => {
+      await signInAsTestUser(context, { roles: ["internal-admin"] });
+      await page.setViewportSize({ width, height: 900 });
+      const team = await createTeam(page, `E2E Leads axe ${width} ${run}`);
+      await stubLeads(page, team);
+      await page.goto(editUrl(team));
+      await waitForHydration(page);
+      await ann(page)
+        .getByRole("button", { name: /make team lead/i })
+        .click();
+      await ann(page)
+        .getByRole("button", { name: /make regular member/i })
+        .click();
+      await expect(page.getByRole("dialog")).toBeVisible();
       await waitForAnimations(page);
       await expectNoBlockingViolations(page);
     });

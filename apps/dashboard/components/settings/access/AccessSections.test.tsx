@@ -585,7 +585,11 @@ describe("AccessSections with a teamId prop (TM1 D-TM2)", () => {
         sections={teamSections}
       />,
     );
-    await screen.findByRole("row", { name: /Bob Brown/ });
+    // TL1 (D-TL-1): the Team admins section lists every member too, so Bob
+    // Brown has a row in two sections; look in the Members section only.
+    await within(
+      await screen.findByRole("region", { name: "Members" }),
+    ).findByRole("row", { name: /Bob Brown/ });
     await screen.findByLabelText("User level");
     expect(screen.queryByLabelText("Team")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Scope")).not.toBeInTheDocument();

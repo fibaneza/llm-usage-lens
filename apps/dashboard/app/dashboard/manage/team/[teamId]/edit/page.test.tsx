@@ -6,11 +6,14 @@ import userEvent from "@testing-library/user-event";
 import { cloneElement, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// TL1 (Design System - Team leads from the member list; the T-TM5 row is
+// superseded 2026-12-01): the panel region is "Team leads", formerly "Team
+// admins". Every role and visibility expectation below is unchanged.
 // Sources: Design System - Team page, round 4 (unit TM2, 2026-11-27; agent
 // decision D-R4-4): the Edit page /dashboard/manage/team/[teamId]/edit has a
 // PageHeader with the breadcrumb Team > <name> > Edit, then one Panel each for
 // Details (name and department; created teams; internal-admin,
-// internal-org-admin), Add member, Team admins and Visibility; "a panel the
+// internal-org-admin), Add member, Team leads and Visibility; "a panel the
 // caller may not use is absent"; "the route is the missing page for a caller
 // with no access to the team"; T-TM5 (the missing page for a caller with no
 // access to the team; a Lead in scope sees Add member, Team admins and
@@ -35,11 +38,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //    on the page):
 //      "Details"      <TeamDetailsSection entry global readOnly? />  (async)
 //      "Add member"   <AddMemberPanel viewer teamId readOnly? />
-//      "Team admins"  <TeamAdminsPanel viewer teamId readOnly? />
+//      "Team leads"  <TeamAdminsPanel viewer teamId readOnly? />
 //      "Visibility"   <VisibilityPanel viewer teamId departmentId readOnly? />
 //    Details only on a created team (kind "created": no AWS account), for a
 //    caller who may edit it (isMatrixWriter) and, read-only, for the auditor.
-//    Add member / Team admins / Visibility: accessCapabilities(viewer).members
+//    Add member / Team leads / Visibility: accessCapabilities(viewer).members
 //    / .teamAdmins / .visibility. The auditor has none of those: it gets the
 //    page (not the missing page) with no writable panel; every panel it does
 //    get has readOnly set. No panel is gated client-side only: each write is
@@ -234,7 +237,7 @@ const panel = (name: string) => screen.queryByRole("region", { name });
 const PANELS = [
   "Details",
   "Add member",
-  "Team admins",
+  "Team leads",
   "Visibility",
   "Delete team",
 ] as const;
@@ -350,11 +353,11 @@ describe("TeamEditPage panels by role (T-TM5)", () => {
   const ALL = [
     "Details",
     "Add member",
-    "Team admins",
+    "Team leads",
     "Visibility",
     "Delete team",
   ];
-  const LEAD = ["Add member", "Team admins", "Visibility"];
+  const LEAD = ["Add member", "Team leads", "Visibility"];
 
   it.each([
     ["an internal-admin", ["internal-admin"], {}, CREATED, ALL],
@@ -422,7 +425,7 @@ describe("TeamEditPage panels by role (T-TM5)", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "Team admins" })).getByTestId(
+      within(screen.getByRole("region", { name: "Team leads" })).getByTestId(
         "team-admins",
       ),
     ).toBeInTheDocument();
@@ -470,12 +473,12 @@ describe("TeamEditPage panels by role (T-TM5)", () => {
     },
   );
 
-  it("mounts no Add member, Team admins or Visibility panel when the viewer cannot be resolved", async () => {
+  it("mounts no Add member, Team leads or Visibility panel when the viewer cannot be resolved", async () => {
     as(["internal-admin"]);
     loadViewer.mockResolvedValue(undefined);
     await show(CREATED);
     expect(panel("Add member")).toBeNull();
-    expect(panel("Team admins")).toBeNull();
+    expect(panel("Team leads")).toBeNull();
     expect(panel("Visibility")).toBeNull();
   });
 });
@@ -483,7 +486,7 @@ describe("TeamEditPage panels by role (T-TM5)", () => {
 // T-TM5: "internal-auditor sees it read-only". The auditor has no write
 // capability (capabilities.members / teamAdmins / visibility are false), so it
 // gets the page and only read-only panels: the Details of a created team with
-// readOnly set, and no Add member, Team admins or Visibility panel.
+// readOnly set, and no Add member, Team leads or Visibility panel.
 describe("TeamEditPage read-only auditor (T-TM5)", () => {
   beforeEach(() => as(["internal-auditor"]));
 
@@ -493,7 +496,7 @@ describe("TeamEditPage read-only auditor (T-TM5)", () => {
       screen.getByRole("navigation", { name: /breadcrumb/i }),
     ).toBeVisible();
     expect(panel("Add member")).toBeNull();
-    expect(panel("Team admins")).toBeNull();
+    expect(panel("Team leads")).toBeNull();
     expect(panel("Visibility")).toBeNull();
     expect(panel("Details")).toBeNull();
   });

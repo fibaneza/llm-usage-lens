@@ -78,7 +78,7 @@ test.describe("Team summary and the one button for a lead (T-TP1, T-TM5)", () =>
     await expect(page.getByRole("link", { name: "Edit team" })).toHaveCount(1);
     await page.getByRole("link", { name: "Edit team" }).click();
     await expect(page).toHaveURL(new RegExp(`${editUrl(PROBE_TEAM)}$`));
-    for (const name of ["Add member", "Team admins", "Visibility"]) {
+    for (const name of ["Add member", "Team leads", "Visibility"]) {
       await expect(panel(page, name)).toBeVisible();
     }
     await expect(panel(page, "Details")).toHaveCount(0);
@@ -127,7 +127,7 @@ test.describe("the Edit page is the missing page without access (T-TM5)", () => 
     });
   }
 
-  test("the auditor opens the Edit page read-only: no Add member, Team admins or Visibility", async ({
+  test("the auditor opens the Edit page read-only: no Add member, Team leads or Visibility", async ({
     context,
     page,
   }) => {
@@ -136,7 +136,7 @@ test.describe("the Edit page is the missing page without access (T-TM5)", () => 
     const response = await page.goto(editUrl(PROBE_TEAM));
     expect(response?.status()).toBe(200);
     await waitForHydration(page);
-    for (const name of ["Add member", "Team admins", "Visibility"]) {
+    for (const name of ["Add member", "Team leads", "Visibility"]) {
       await expect(panel(page, name)).toHaveCount(0);
     }
   });

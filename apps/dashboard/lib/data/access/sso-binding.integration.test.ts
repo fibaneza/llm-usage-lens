@@ -602,3 +602,44 @@ describe("a person approved without a sign-in, bound at the first SSO sign-in (T
     ]);
   });
 });
+
+// T-TL7 (Access Control - Team leads from the member list, D-TL-1, D-TL-6): a
+// team lead made from the member list may be a person approved without a
+// sign-in. Their team scope, granted by the `local:` id, moves to the Entra id
+// at the first SSO sign-in together with the membership.
+describe("a team scope granted to a person without a sign-in moves at the first SSO sign-in (T-TL7)", () => {
+  const KEY = "lena@example.com";
+
+  it("the team scope, the membership and the link move to the Entra id, and no scope stays on the local: id", async () => {
+    const oid = await seedNoSignInPerson(KEY, { displayName: "Lena" });
+    ok(await addMember({ oid, teamId: "t1" }, ctx));
+    ok(await grantAdminScope({ oid, scopeType: "team", scopeId: "t1" }, ctx));
+    ok(
+      await putIdentityLink(
+        { oid, usageIdentities: [KEY], aliases: [], version: null },
+        ctx,
+      ),
+    );
+
+    expect(
+      await bindPasswordUserOnEntraSignIn(
+        { oid: ENTRA_OID, tid: TENANT, preferredUsername: KEY },
+        ctxAt(NOW, "req-bind"),
+      ),
+    ).toEqual({ bound: true, fromIdentityId: oid });
+
+    const scopes = ok(await listAdminScopes(ENTRA_OID, OPTS)).items;
+    expect(scopes).toHaveLength(1);
+    expect(scopes[0]).toMatchObject({
+      oid: ENTRA_OID,
+      scopeType: "team",
+      scopeId: "t1",
+      source: "ui",
+    });
+    expect(ok(await listAdminScopes(oid, OPTS)).items).toHaveLength(0);
+    expect(await getAffiliation(ENTRA_OID)).toMatchObject({ teamId: "t1" });
+    expect(await getIdentityLink(ENTRA_OID)).toMatchObject({
+      usageIdentities: [KEY],
+    });
+  });
+});

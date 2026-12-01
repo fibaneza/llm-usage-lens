@@ -22,6 +22,7 @@ import {
   accessCapabilities,
   canAcceptInvite,
 } from "@/components/settings/access/capabilities";
+import { TeamLeadsList } from "@/components/settings/access/TeamLeadsList";
 import { ConfirmDialog } from "@/components/settings/access/ConfirmDialog";
 import {
   FormError,
@@ -74,11 +75,24 @@ function scopePath(type: "team" | "department", id: string) {
 export function TeamAdminsSection({
   viewer,
   teamId,
+  emailForm = true,
 }: {
   viewer: AccessViewer;
   // Unit TM1 (D-TM2): the team page's team; no scope chooser, no department.
+  // Unit TL1: with a team the list is the merged members-and-leads table.
   teamId?: string;
+  // Unit TL1 (D-TL-5): Team edit passes false; Settings keeps the form.
+  emailForm?: boolean;
 }) {
+  if (teamId !== undefined) {
+    return (
+      <TeamLeadsList viewer={viewer} teamId={teamId} emailForm={emailForm} />
+    );
+  }
+  return <ScopeAdminsSection viewer={viewer} />;
+}
+
+function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
   const capabilities = accessCapabilities(viewer);
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -91,33 +105,24 @@ export function TeamAdminsSection({
   const [revoking, setRevoking] = useState<AdminScopeRow | null>(null);
   const [cancelling, setCancelling] = useState<AdminInvite | null>(null);
 
-  const options: ScopeOption[] = teamId
+  const options: ScopeOption[] = orgUnits
     ? [
-        {
-          key: `team:${teamId}`,
-          type: "team",
-          id: teamId,
-          label: "Team",
-        },
+        ...orgUnits.teams.map((t) => ({
+          key: `team:${t.id}`,
+          type: "team" as const,
+          id: t.id,
+          label: `Team: ${t.name}`,
+        })),
+        ...(capabilities.grantDepartmentAdmin
+          ? orgUnits.departments.map((d) => ({
+              key: `department:${d.id}`,
+              type: "department" as const,
+              id: d.id,
+              label: `Department: ${d.name}`,
+            }))
+          : []),
       ]
-    : orgUnits
-      ? [
-          ...orgUnits.teams.map((t) => ({
-            key: `team:${t.id}`,
-            type: "team" as const,
-            id: t.id,
-            label: `Team: ${t.name}`,
-          })),
-          ...(capabilities.grantDepartmentAdmin
-            ? orgUnits.departments.map((d) => ({
-                key: `department:${d.id}`,
-                type: "department" as const,
-                id: d.id,
-                label: `Department: ${d.name}`,
-              }))
-            : []),
-        ]
-      : [];
+    : [];
   const scope = options.find((o) => o.key === chosen) ?? options[0];
 
   const adminsQuery = useQuery({
@@ -211,7 +216,7 @@ export function TeamAdminsSection({
     onError: () => void refresh(),
   });
 
-  if (teamId === undefined && orgUnits === undefined) {
+  if (orgUnits === undefined) {
     return <Skeleton className="h-48 w-full" />;
   }
   if (scope === undefined) return <EmptyState title="No teams to manage." />;
@@ -234,7 +239,7 @@ export function TeamAdminsSection({
 
   return (
     <div className="flex flex-col gap-4">
-      {teamId === undefined ? (
+      {
         <div className="max-w-[72ch]">
           <FormField label="Scope">
             {(props) => (
@@ -256,7 +261,7 @@ export function TeamAdminsSection({
             )}
           </FormField>
         </div>
-      ) : null}
+      }
 
       {admins.length === 0 && invites.length === 0 ? (
         <EmptyState title={`No admins for this ${scope.type} yet.`} />

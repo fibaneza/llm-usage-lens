@@ -84,7 +84,7 @@ export default async function TeamEditPage({
         </Panel>
       ) : null}
       {viewer && capabilities?.teamAdmins ? (
-        <Panel {...panel("Team admins")}>
+        <Panel {...panel("Team leads")}>
           <TeamAdminsPanel viewer={viewer} teamId={teamId} />
         </Panel>
       ) : null}
