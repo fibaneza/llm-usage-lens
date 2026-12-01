@@ -930,8 +930,10 @@ test.describe("Management -> Users -> a person (unit US2)", () => {
         await expect(
           signIn.getByText(passwordPerson.expectedUpn),
         ).toBeVisible();
+        // Rule 20.15 (Design System - Time display, T-P5T4): boundAt
+        // 2026-11-12T08:00Z is a Sydney date with its zone label.
         await expect(
-          signIn.getByText("Signs in with SSO since 2026-11-12"),
+          signIn.getByText("Signs in with SSO since 12 Nov 2026 AEDT"),
         ).toBeVisible();
         await expect(
           page.getByRole("button", { name: ACTIONS.editName }),
