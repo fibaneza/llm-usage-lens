@@ -1275,6 +1275,7 @@ the user 2026-11-15; Design System — *Settings Page*).
 | LiteLLM operation toggles (incl. reset) and team links (LiteLLM LD24; user, 2026-11-16, extending D14) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Read one person's global roles and usage identities on the user page (`GET /api/identities/[oid]`; unit US2, D-US11 — **the user's decision, 2026-11-23**; read only: the writes stay in the `internal-admin` rows; `internal-auditor` reads too) | ✓ | ✓ read only | ✗ | ✗ | ✗ (auditor ✓ read) |
 | Create an app team (`POST /api/teams`; management improvements D6, user, 2026-11-17) | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Name a new department when creating or editing a team (`POST /api/teams`, `PATCH /api/teams/[id]`; unit DP1, user, 2026-12-02) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Edit a created team: name, department (`PATCH /api/teams/[id]`; unit TP1, user, 2026-11-25) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Delete a created team, only an empty one (`DELETE /api/teams/[id]`; unit TD1, user, 2026-11-27, Q-R4-2) | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Create, approve or remove a person's LiteLLM user link (`litellmUserId`; never on their own identity; D16, user, 2026-11-17) | ✓ | ✓ | ✗ | ✗ | ✗ |
@@ -1759,10 +1760,10 @@ threat row: it is the records and logs rule above. T-SM5 (INV2) and T-US10
 `POST /api/teams` creates an `AppTeam` (*Data model additions*):
 `internal-admin` and `internal-org-admin` only (user, Q2), everyone else
 `403 FORBIDDEN` before parsing (one `denied` record); body `{ name,
-departmentId }`, the name 1–80 characters after trimming, unique
+departmentId }` *(or `{ name, departmentName }` from unit DP1, 2026-12-02: see *Name a new department*)*, the name 1–80 characters after trimming, unique
 case-insensitively among created teams (an `AppTeamNameClaim` in the same
 transaction) and among the registry's team names (`409 CONFLICT`); the
-department must exist in the account registry (`400`). **The clash is
+department must exist in the account registry (`400`) *(superseded 2026-12-02 by unit DP1, DP-D5: a `departmentId` must exist in the account registry or among the created teams, or the body names a new department with `departmentName`)*. **The clash is
 refused both ways (agent decision, 2026-11-17, M0 review round 1):**
 `POST /api/accounts` and `PATCH /api/accounts/[id]` also refuse a
 `teamName` that equals a created team's name case-insensitively after
@@ -1781,6 +1782,66 @@ covered by a department scope through its stored `departmentId` (live, not
 per day: it has no rollups). ~~Create only: rename and delete are in
 `docs/future-improvements.md`.~~ *Superseded 2026-11-25 (unit TP1): name and
 department are editable, below; ~~delete stays in `docs/future-improvements.md`~~ (superseded 2026-11-27: delete is *Delete a created team*, unit TD1).*
+
+### Name a new department (unit DP1, 2026-12-02)
+
+**Created app teams — add (unit DP1).**
+
+- **DP-D5 — who may name a new department (user, 2026-12-02, Q-DP-1:
+  "Yes").** `internal-admin` and `internal-org-admin`: the roles that may
+  create and edit a team may also name a new department in the same
+  request. Before this unit a department could be made only through Add
+  account, which is `internal-admin` only; this is the one widening of
+  the unit, and it is the user's decision. The routes' own role check
+  (`matrixWrite`, `403` before parsing) is the whole gate; there is no
+  second check on the body. Add account stays `internal-admin` only.
+- **DP-D6 — audit.** The `appteam.create` or `appteam.update` record
+  carries `departmentCreated: true` when a new id was made, with the id and
+  the name.
+- **Unchanged:** who may create or edit a team; the name-collision rules;
+  delete; a lead's scope.
+
+**Threats.**
+
+- **T-DP-T1** a new department takes the id of a vanished one and the old
+  lead, visibility entry or group mapping applies to it → DP-D3.
+- **T-DP-T2** a lead, a member or an auditor makes a department through
+  the body → the routes' role check refuses before parsing (DP-D5); the
+  shared route-contract suite already proves it for both routes.
+- **T-DP-T3** a name that differs only in case or spaces makes a second
+  department → DP-D2.
+
+**Tests (DP1).**
+
+- **T-DP1** `POST /api/teams` with a new `departmentName` as
+  `internal-admin`: `201`, the team holds a `dept-<slug>` id and the name
+  as typed (the department is new); org-units then lists the department.
+- **T-DP2** the same name with other case, outer spaces, collapsed inner
+  spaces or another Unicode form: the existing id is used and the team
+  stores the department's existing name, not the typed one; no second
+  department (T-DP-T3). One row per class.
+- **T-DP3** `departmentId` and `departmentName` together, or neither:
+  `400`, nothing written.
+- **T-DP4** `departmentName` as `internal-org-admin`: `201`, the same
+  result as for `internal-admin`. As a lead in scope, with a valid body
+  that names a new department: `403`, nothing written, no department in
+  org-units afterwards (T-DP-T2).
+- **T-DP5** `PATCH /api/teams/[id]` with a new `departmentName`, as each
+  of the two roles: the team moves, the version rule holds.
+- **T-DP6** `departmentIdFor`: a reserved id is skipped (`-2`); an id used
+  by an account or a created team is skipped; a name of only symbols is `400 VALIDATION_ERROR` ("Department name must contain a letter or digit") and writes nothing; no fallback id.
+- **T-DP7** T-DP-T1 end to end: a department scope on `dept-x`, no
+  account and no team in it; a new department "X" gets another id and the
+  scope holder cannot read or manage it.
+- **T-DP8** `POST /api/accounts` with the name of a created team's
+  department: the account takes that department's id.
+- **T-DP9** the audit record carries `departmentCreated`, the id and the
+  name; no record field holds anything else new.
+- **T-DP10** `TeamCreateDialog` and `TeamDetailsPanel`: the **New
+  department…** choice shows one **Department name** field, for both
+  roles; with no department at all the name field shows at once.
+- **T-DP11** e2e (`team-create.spec.ts`): an admin makes a team in a new
+  department and the team list shows both.
 
 ### Edit a created team (unit TP1, 2026-11-25)
 
@@ -2437,7 +2498,7 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/teams/[id]/admins`, `/api/departments/[id]/admins` | GET, POST | Per matrix |
 | `/api/teams/[id]/admins/[oid]`, `/api/departments/[id]/admins/[oid]` | DELETE | Per matrix |
 | `/api/affiliations/[oid]/move` | POST `{ fromTeamId, toTeamId, version }` | Per matrix |
-| `/api/access/org-units` | GET | `internal-admin`, `internal-org-admin`, `internal-auditor` (all), a department-scope admin (its departments and their teams), a team-scope admin (its teams, `departments: []`); everyone else `403` (D37; names sorted ascending): `{ data: { teams: [{ id, name, departmentId }], departments: [{ id, name }] } }` from the account registry (every `AccountMeta` item, active or not, deduplicated by id; sorted by name — teams and departments alike), not from rollups; scope read per request. Feeds the Settings access pickers. *Amended 2026-11-17 (management improvements D5):* `teams[]` also lists the created app teams (`AppTeam`), each row gaining `hasAwsAccount` (`false` for a created team); a scoped admin sees a created team when its scope covers it |
+| `/api/access/org-units` | GET | `internal-admin`, `internal-org-admin`, `internal-auditor` (all), a department-scope admin (its departments and their teams), a team-scope admin (its teams, `departments: []`); everyone else `403` (D37; names sorted ascending): `{ data: { teams: [{ id, name, departmentId }], departments: [{ id, name }] } }` from the account registry (every `AccountMeta` item, active or not, deduplicated by id; sorted by name — teams and departments alike), not from rollups; scope read per request. Feeds the Settings access pickers. *Amended 2026-11-17 (management improvements D5):* `teams[]` also lists the created app teams (`AppTeam`), each row gaining `hasAwsAccount` (`false` for a created team); *amended 2026-12-02 (unit DP1):* `departments` also lists the departments of the created teams, under the same scope rule; a scoped admin sees a created team when its scope covers it |
 | `/api/role-grants` | GET, POST | `internal-admin` (GET also `internal-auditor`); POST **re-auth** |
 | `/api/role-grants/[oid]/[role]` | DELETE | `internal-admin`; **re-auth**; revoking a grant that does not exist → `404` (not `409`; amended 2026-11-15) |
 | `/api/group-mappings`, `/api/group-mappings/[groupId]` | GET, POST, PATCH, DELETE | `internal-admin` (GET also `internal-auditor`) |
@@ -2447,8 +2508,8 @@ All follow Rule 10.3 and set `Cache-Control: private, no-store`.
 | `/api/identities/litellm-sync` | GET; POST `{ planHash }` | `internal-admin`, `internal-org-admin`; everyone else `403` (the POST before parsing, with one `denied` record `litellm.user.sync`). GET: the plan — users, memberships, drift, the people not placed, counts, `truncated`, `planHash`; LiteLLM not configured → `200` with `configured: false` and no LiteLLM call (LD37). POST: applies when the hash is equal, else `409 PLAN_CHANGED`; a truncated plan `409 PLAN_TRUNCATED`; a run in progress `409 SYNC_RUNNING`; returns the results and `remaining`. Never cached. Rules in *LiteLLM user sync* (units SYNC1, SYNC2) |
 | `/api/identities/pending-links` | GET; DELETE `{ email, version }` or `{ litellmUserId, version }` (a non-email row; GET returns `email` only for an email key; GET also takes `q` (unit UP2, 2026-11-27) and each row carries `hasPasswordUser`) | GET: `internal-admin`, `internal-org-admin`, `internal-auditor`; 25 rows a page, opaque cursor; feeds the **Not signed in yet** panel of Management → Users (Design System — *Sync from LiteLLM*). DELETE: `internal-admin`, `internal-org-admin`; removes the pending link and releases its claim; audited `identity.litellm-pending.remove` |
 | `/api/identities/[oid]/litellm-link` | PUT `{ litellmUserId, mode: "match" \| "manual", reason?, version }`, DELETE `{ version }` | `internal-admin`, `internal-org-admin`; own `oid` `403`; rules in *LiteLLM user links* (D16) |
-| `/api/teams` | POST `{ name, departmentId }` | `internal-admin`, `internal-org-admin`; `201` with the `AppTeam`; rules in *Created app teams* (D5, D6). `GET /api/teams` stays the Bedrock team list (Data Model — *API Routes*) |
-| `/api/teams/[id]` | PATCH | `internal-admin`, `internal-org-admin`; created teams only; versioned; audited `appteam.update` (unit TP1, 2026-11-25) |
+| `/api/teams` | POST `{ name, departmentId }` or `{ name, departmentName }` (unit DP1, 2026-12-02) | `internal-admin`, `internal-org-admin`; `201` with the `AppTeam`; rules in *Created app teams* (D5, D6). `GET /api/teams` stays the Bedrock team list (Data Model — *API Routes*) |
+| `/api/teams/[id]` | PATCH `{ name, departmentId }` or `{ name, departmentName }`, plus `version` (unit DP1, 2026-12-02) | `internal-admin`, `internal-org-admin`; created teams only; versioned; audited `appteam.update` (unit TP1, 2026-11-25) |
 | `/api/teams/[id]` | DELETE `{ version }` | `internal-admin`, `internal-org-admin`; created, empty teams only (`409 TEAM_NOT_EMPTY` otherwise); versioned; audited `appteam.delete`; rules in *Delete a created team* (unit TD1, 2026-11-27) |
 | `/api/governance/identity-map-rules` | GET, PUT | GET `internal-admin`/`internal-auditor`; PUT `internal-admin` (versioned, audited; D27) |
 | `/api/governance/identity-map-rules/suggestions` | GET | `internal-admin`/`internal-auditor`; read-only, not audited; confirming a suggestion is `PUT /api/identities/[oid]/links` (D27) |
@@ -2688,6 +2749,9 @@ test in the M4 Verify list (implementation-phases — *M4*).
 | T-APH-T1 | Disclosure: a refusal tells a lead who holds an address (unit AP2) | The sentences and the denied record name nobody | T-APH-6 |
 | T-APH-T2 | Elevation: the restore gives a sign-in to a record that had none, or changes one (unit AP2) | The restore writes only the identity record; credential fields are untouched | T-APH-3 |
 | T-APH-T3 | Tampering: the client names a user record's id it was not offered (unit AP2) | The server computes the matches again; an id outside them is the `404` of T-AP2 | T-APH-4 |
+| T-DP-T1 | Elevation: a new department takes the id of a vanished one and inherits its lead, visibility entry or group mapping (unit DP1) | `reservedIds` (DP-D3) | DP1: T-DP6, T-DP7 |
+| T-DP-T2 | Elevation: a lead, member or auditor makes a department through the body (unit DP1) | The routes' role check, `403` before parsing (DP-D5) | DP1: T-DP4 |
+| T-DP-T3 | Tampering: a name that differs only in case, spacing or Unicode form makes a second department (unit DP1) | One normalisation and one id function (DP-D2) | DP1: T-DP2 |
 
 ## Residual risks
 

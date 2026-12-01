@@ -80,7 +80,11 @@ credentials must never reach the browser.
      teams only. Unit TD1 (user, 2026-11-27): `DELETE /api/teams/[id]`
      accepts `internal-admin` or `internal-org-admin` (`matrixWrite`), `403`
      before parsing; created, empty teams only (Access Control — *Delete a
-     created team*). Unit SYNC1 (user,
+     created team*). Unit DP1 (user,
+     2026-12-02): `POST /api/teams` and `PATCH /api/teams/[id]` may name a new
+     department, for the same roles (`internal-admin`, `internal-org-admin`;
+     `matrixWrite`, `403` before parsing); Add account stays `internal-admin`
+     only; Access Control — *Created app teams*, DP-D5. Unit SYNC1 (user,
      2026-11-18; Access Control — *LiteLLM user sync*): `POST
      /api/identities/litellm-sync` and `DELETE /api/identities/pending-links`
      accept `internal-admin` or `internal-org-admin` (`403` before parsing,

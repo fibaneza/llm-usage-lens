@@ -559,7 +559,7 @@ Tag coverage per team is Phase 4.9b (deferred).
 **Tasks:**
 - [x] Build account registry table with add/edit/deactivate actions
   - Add account form (shadcn Dialog): account ID, name, department ID/name, team ID/name. `region` is not an input: it is fixed to `COLLECTOR_REGION` (`ap-southeast-2`) and `AccountMetaSchema` rejects any other value (System Architecture — *Region*; decided 2026-11-10)
-  - *Amended 2026-11-24 (unit ST1, D-ST5; review round 1):* the Add account form takes the AWS account ID typed (12 digits), and the department and team by name or by picking an existing one; `departmentId` and `teamId` are generated server-side and the strict body refuses them (`400`). The Edit form picks existing departments and teams the same way and sends the picked ids in the unchanged PATCH (Design System — *Settings Page*). Data Model — *API Routes* has the id rules.
+  - *Amended 2026-11-24 (unit ST1, D-ST5; review round 1):* the Add account form takes the AWS account ID typed (12 digits), and the department and team by name or by picking an existing one; `departmentId` and `teamId` are generated server-side and the strict body refuses them (`400`). The Edit form picks existing departments and teams the same way and sends the picked ids in the unchanged PATCH (Design System — *Settings Page*). Data Model — *API Routes* has the id rules. *(The form's layout is superseded 2026-12-02 by unit AF1, Design System — *Settings Page*, AF-D1–AF-D7: one select per field with a **New…** choice, instead of a name field beside an **Existing…** select; the request bodies are unchanged.)*
   - Edit account form (shadcn Sheet)
   - Deactivate with confirmation dialog
   - Zod validation on all form inputs
@@ -1236,6 +1236,26 @@ unit. E2E specs are written and listed; CI is the e2e gate.
   Verify: T-TL1–T-TL8 (Access Control — *Team leads from the member list*; Design System — the same)
 - [ ] **TMV1** Team page member list: role, joined, spend, sorting (`feature/team-members-role-joined-sort`)
   Verify: T-TMV1–T-TMV7 (Design System — *Team page member list*)
+
+## Fixes, 2026-12-02 (units FD0, DP1, AF1; user-directed 2026-12-02)
+
+The user, 2026-12-02: "In settings and create department, the form is
+confusing and it could be simpler, no need to input many similar
+information and also it creates a team auntomatically, is it department or
+team creation?" They run now, ahead of the Round 6 units, at the user's
+direction. Run plan:
+`docs/plans/20261202_simpler_department_and_account_form.md`.
+
+- [ ] **FD0** (coordinator): this spec text.
+- [ ] **DP1** — a new team may name a new department. Branch
+  `feature/team-new-department`. Verify: T-DP1–T-DP11 (Access Control —
+  *Name a new department*).
+- [ ] **AF1** — the Add account form asks each thing once. Branch
+  `feature/account-form-simpler`. Verify: T-AF1–T-AF8 (Design System —
+  *Settings Page*, *Add account*).
+
+One branch and one squash commit per unit (Rule 30.4). DP1 and AF1 do not
+depend on each other.
 
 ## Round 6 — the rest of Phase 5, the collector's deploy prerequisites, L7 and L8 (user, 2026-12-01)
 

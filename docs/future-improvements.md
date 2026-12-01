@@ -624,3 +624,11 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
 - **Why deferred:** Since Access Control D38 the dashboard calls KMS only through DynamoDB, so the narrowing is safe in principle, but a wrong condition breaks every table read and write; it needs a change that is checked after a deploy (chore/infra-totp-cleanup review, coordinator, 2026-12-01).
 - **Adopt when:** the next deploy that can be verified against a running service, or a security review asks for it.
 - **References:** [Platform](specs/2026-11-10-platform.md) — *Encryption key*, *Runtime*; [Access Control](specs/2026-11-10-access-control.md) — D38.
+
+### Department name claim
+
+- **Status:** Deferred.
+- **What:** A claim item per normalised department name, written in the same transaction as the first team or account of a new department, so two creates in the same instant cannot give one name two ids.
+- **Why deferred:** The routes are admin-only and the case is a same-instant race (unit DP1, Data Model — DP-D4).
+- **Adopt when:** a duplicate department name is seen, or department creation opens beyond the two organisation-wide admin roles.
+- **References:** [Data Model](specs/2026-05-15-data-model.md) — *Departments*, DP-D4; [Access Control](specs/2026-11-10-access-control.md) — *Name a new department*, DP-D5.

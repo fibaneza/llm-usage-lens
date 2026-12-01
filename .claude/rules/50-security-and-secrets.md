@@ -55,6 +55,10 @@
    `internal-admin` or `internal-org-admin` (`matrixWrite`), `403` before
    parsing; created, empty teams only, Access Control — *Delete a created
    team*;
+   unit DP1 (user, 2026-12-02): `POST /api/teams` and `PATCH /api/teams/[id]`
+   may name a new department, for the same roles (`internal-admin`,
+   `internal-org-admin`; `matrixWrite`, `403` before parsing); Add account
+   stays `internal-admin` only; Access Control — *Created app teams*, DP-D5;
    unit SYNC1 (user, 2026-11-18): `POST /api/identities/litellm-sync` and
    `DELETE /api/identities/pending-links` accept `internal-admin` or
    `internal-org-admin` (`403` before parsing; Access Control — *LiteLLM user

@@ -56,8 +56,8 @@ GSI1sk:  APPTEAM#{teamId}
 Attributes:
   teamId           string           "appteam-<uuid v4>", generated on the server
   name             string           1–80 characters, trimmed
-  departmentId     string           an existing registry department
-  departmentName   string           the registry's department name at creation
+  departmentId     string           an existing department, or a new one made in the same request (unit DP1, 2026-12-02; superseded the earlier "an existing registry department")
+  departmentName   string           the department's name at creation, or when a team edit moves it (unit DP1)
   createdBy        string           the creator's oid
   createdAt        string           ISO8601
   version          number           optimistic concurrency
@@ -184,6 +184,48 @@ own commands in its tests.
 | T-P1B4 | The backfill: idempotent, moves every old item, writes the marker last, refuses a non-local endpoint unless the explicit flag is given, and a second run changes nothing |
 | T-P1B5 | An account written before the unit is listed before and after the backfill, once |
 | T-P1B6 | `scripts/create-table.ts` and the seeds write the new keys; the full Vitest passes |
+
+### Departments (unit DP1, 2026-12-02)
+
+- **DP-D1 — no department record** *(agent decision; reason: a department
+  has never had one, a record would need a backfill of every existing
+  department and would be a second source for a name that the account
+  records already hold; the user asked for less to fill in, not for a
+  department page)*. A department exists while an AWS account or a created
+  team is in it. The department list is the distinct `departmentId` of
+  the account registry and of the created teams. A department that only
+  created teams carry has no rollups, so it does not appear on Cost by
+  department until an AWS account carries it (that page reads rollups, Rule 20).
+- **DP-D2 — one id function.** `departmentIdFor(name, accounts, appTeams,
+  reservedIds)` is the only code that maps a department name to an id,
+  used by `POST /api/accounts`, `POST /api/teams` and
+  `PATCH /api/teams/[id]`. The name is normalised NFC, trimmed, internal
+  whitespace collapsed to one space, then lower-cased (*agent decision;
+  reason: two spellings that differ only by spacing or Unicode form must
+  not make two departments, T-DP-T3*), for matching and for the slug. A
+  name equal to an existing department's (in either list) gives that
+  department's id **and that department's existing name**: the team stores
+  the existing name, and the typed name is stored only when the department
+  is new, so a department has one display name. Otherwise the id is
+  `dept-<slug>`, then `-2`, `-3`…, unique against every department id in
+  both lists **and** against `reservedIds` (DP-D3). The slug is built from
+  the `[a-z0-9]` runs of the normalised name joined by `-`. A name with no
+  such character is `400 VALIDATION_ERROR` ("Department name must contain a
+  letter or digit") *(agent decision; reason: no fallback id, so two
+  symbol-only names never collide on a made-up id)*. Both lists are read
+  uncached on a create.
+- **DP-D3 — a new department never inherits old access** *(threat
+  T-DP-T1)*. `reservedIds` is every department id that an admin scope, a
+  visibility entry or a group mapping names. A department that lost its
+  last account and team can leave such records behind; a new department
+  with the same name must not take that id, or the old lead would manage
+  it. This also closes the same case for `POST /api/accounts`, which had
+  it before this unit.
+- **DP-D4 — accepted limit** *(agent decision; reason: the routes are
+  admin-only and the case needs two creates of one new name in the same
+  instant; `POST /api/accounts` has had the same limit since ST1)*. Two
+  such creates can give one name two ids. Recorded in
+  `docs/future-improvements.md` — *Department name claim*.
 
 ## Entity: DailyRollup
 
@@ -559,6 +601,7 @@ All data written to DynamoDB and returned from Next.js Route Handlers is validat
 | `DateRangeQuerySchema` | API query params: dateFrom, dateTo, accountId (max 90-day span) |
 | `TeamsQuerySchema` | Extends date range with optional `departmentId` filter (`GET /api/teams`) |
 | `CreateAccountInputSchema` | `POST /api/accounts` body: `AccountMetaSchema` without `active`, `createdAt`, `updatedAt` (server sets `active: true` and both timestamps) |
+| `CreateAppTeamInputSchema` / `UpdateAppTeamInputSchema` (unit DP1, 2026-12-02) | `POST /api/teams` and `PATCH /api/teams/[id]` bodies. `CreateAppTeamInputSchema`: strict, `name` and **exactly one** of `departmentId` or `departmentName`; `name` is 1–80 characters, trimmed, and `departmentName` 1–64 characters after normalisation (DP-D2), with at least one letter or digit; both or neither is `400`. `UpdateAppTeamInputSchema`: the same pair, plus `version` |
 | `CreateAccountRequestSchema` | From 2026-11-23 (unit ST1, D-ST5) the `POST /api/accounts` body: strict, `accountId`, `accountName`, `region`, `departmentName`, `teamName`, no `departmentId`/`teamId`; the route generates the ids and passes a `CreateAccountInputSchema` value to the data function (supersedes the row above as the HTTP body, 2026-11-23) |
 | `UpdateAccountPatchSchema` | `PATCH /api/accounts/[id]` body: `AccountMetaSchema` without `accountId`, `active`, `createdAt`, `updatedAt`, every field optional; `accountId` is immutable, deactivation is `DELETE` only |
 | `ApiErrorBodySchema` / `apiSuccessSchema(T)` / `apiResponseSchema(T)` | Standard `{ error: { code, message } }` / `{ data: T }` envelope; route handlers emit `code` ∈ `UNAUTHORIZED` \| `FORBIDDEN` \| `BAD_REQUEST` \| `NOT_FOUND` \| `INTERNAL` (`ApiErrorCodeSchema`) |
@@ -589,12 +632,12 @@ All routes live under `apps/dashboard/app/api/`, require an Auth.js session, val
 | `/api/users` | GET | `DateRangeQuerySchema` | Rollups → group by team, merge each team's `byUser` across its accounts |
 | `/api/sync-status` | GET | — | `getSyncStatus()` |
 | `/api/accounts` | GET | — | `getAllAccounts()` |
-| `/api/accounts` | POST | `CreateAccountRequestSchema` (from 2026-11-23; `CreateAccountInputSchema` before, still the data function's input) | Settings CRUD (`Admin`); from 2026-11-23 (unit ST1, D-ST5; user, 2026-11-18) the server generates `departmentId` and `teamId` (a slug of the name, made unique: `dept-<slug>` / `team-<slug>`, then `-2`, `-3`…; a team id never takes the `appteam-` prefix; agent decision, 2026-11-23, reason: readable ids that cannot collide with created app teams) from `departmentName` and `teamName`, or reuses an existing one; **reuse rule (coordinator decision, 2026-11-24, review round 1; reason: two departments' teams must not merge):** names are normalised `lower(trim())`; a `departmentId` is reused for the same normalised department name; a `teamId` is reused only for the same normalised team name **in the same department**, otherwise a new suffixed id is made; the create path reads the account list uncached (`getAllAccounts`, not the cached read), so a stale cache cannot give two names one id (R2); the body is **strict**, so a `departmentId` or `teamId` field is `400` (agent decision, 2026-11-23, reason: Zod `.strict()` matches "validate at the boundary", Rule 60.16, and fails loudly instead of ignoring a client-chosen id); `accountId` stays a typed 12-digit AWS account number; from 2026-11-17 a `teamName` equal to a created team's name is `409` (*Entity: AppTeam*) |
+| `/api/accounts` | POST | `CreateAccountRequestSchema` (from 2026-11-23; `CreateAccountInputSchema` before, still the data function's input) | Settings CRUD (`Admin`); from 2026-11-23 (unit ST1, D-ST5; user, 2026-11-18) the server generates `departmentId` and `teamId` (a slug of the name, made unique: `dept-<slug>` / `team-<slug>`, then `-2`, `-3`…; a team id never takes the `appteam-` prefix; agent decision, 2026-11-23, reason: readable ids that cannot collide with created app teams) from `departmentName` and `teamName`, or reuses an existing one; **reuse rule (coordinator decision, 2026-11-24, review round 1; reason: two departments' teams must not merge):** names are normalised `lower(trim())`; a `departmentId` is reused for the same normalised department name; a `teamId` is reused only for the same normalised team name **in the same department**, otherwise a new suffixed id is made; the create path reads the account list uncached (`getAllAccounts`, not the cached read), so a stale cache cannot give two names one id (R2); the body is **strict**, so a `departmentId` or `teamId` field is `400` (agent decision, 2026-11-23, reason: Zod `.strict()` matches "validate at the boundary", Rule 60.16, and fails loudly instead of ignoring a client-chosen id); `accountId` stays a typed 12-digit AWS account number; from 2026-11-17 a `teamName` equal to a created team's name is `409` (*Entity: AppTeam*); from 2026-12-02 (unit DP1) the department id comes from `departmentIdFor` (*Departments*, DP-D2), so a name that a created team's department already has gives that department's id (this supersedes "a `departmentId` is reused for the same normalised department name" above, which read the account list only) |
 | `/api/accounts/[id]` | PATCH | `UpdateAccountPatchSchema` | Settings CRUD (`Admin`); from 2026-11-17 a `teamName` equal to a created team's name is `409` (*Entity: AppTeam*); from 2026-11-24 (unit ST1, coordinator ruling) Edit account sends the ids picked from existing departments and teams, the team limited to the picked department. **Accepted limit:** the server does not check that a sent `departmentId`/`teamId` exists or belongs together — the route is admin-only and the UI keeps the ids consistent; a server-side existence and consistency check is future work (`docs/future-improvements.md` — *Validate picked account ids on PATCH*) |
 | `/api/accounts/[id]` | DELETE | — | Soft-deactivate (`active: false`; `Admin`) |
 | `/api/identities/directory` | GET | `DirectoryQuerySchema`: `cursor`, `include`, `q`; from 2026-11-24 (unit US1) `sort` (`name`, `email`, `createdAt`, `lastSignInAt`, `team`) and `dir` (`asc`, `desc`) | GSI1 `IDENTS`, at most 2,000 identities, sorted in memory with a tie-break on `oid`, 25 a page; `truncated` when over the bound; the cursor carries the sort, so another sort's cursor is `400` (Access Control — *API routes*) |
-| `/api/teams` | POST | `{ name, departmentId }` (management improvements D5, D6, 2026-11-17) | Create an `AppTeam` (`internal-admin`, `internal-org-admin`; Access Control — *Created app teams*); `201`, audited, revalidates the team-list tags |
-| `/api/teams/[id]` | PATCH | `UpdateAppTeamInputSchema`: `{ name, departmentId, version }` (strict; `version` an integer ≥ 1; unit TP1, 2026-11-25) | Edit a created team (`internal-admin`, `internal-org-admin`; Access Control — *Edit a created team*): `403` before parsing for every other role, a registry team `400`, a stale version or a taken name `409`, an unknown team `404`; versioned transaction that moves the name claim, audited `appteam.update` (before and after name and department), revalidates the team-list tag |
+| `/api/teams` | POST | `{ name, departmentId }` or `{ name, departmentName }` (management improvements D5, D6, 2026-11-17; `departmentName` from unit DP1, 2026-12-02: the server finds or makes the department (DP-D2) and stores its id and the name: an existing department's own name, the typed one only for a new department) | Create an `AppTeam` (`internal-admin`, `internal-org-admin`; Access Control — *Created app teams*); `201`, audited, revalidates the team-list tags |
+| `/api/teams/[id]` | PATCH | `UpdateAppTeamInputSchema`: `{ name, departmentId, version }` or `{ name, departmentName, version }` (the department rule of `POST /api/teams`, unit DP1, 2026-12-02; strict; `version` an integer ≥ 1; unit TP1, 2026-11-25) | Edit a created team (`internal-admin`, `internal-org-admin`; Access Control — *Edit a created team*): `403` before parsing for every other role, a registry team `400`, a stale version or a taken name `409`, an unknown team `404`; versioned transaction that moves the name claim, audited `appteam.update` (before and after name and department), revalidates the team-list tag |
 | `/api/budget-reset-requests` | POST | `CreateBudgetResetRequestInputSchema` (`{ reason? }`; the team is the caller's member team, never a body field) | Create a request for the caller's own member budget (unit M4; Access Control — *Permission matrix*): `201 { data: BudgetResetRequestView }`; no member team → `403` before parsing; team not linked → `409 CONFLICT`; `requestBudgetReset` or `resetMemberSpend` off → `403 OPERATION_DISABLED`; an open request exists → `409 CONFLICT`. Notifies the deciders (MG-D13) |
 | `/api/budget-reset-requests` | GET | `BudgetResetRequestListQuerySchema` (`teamId`, `status` = `open` \| `all`, default `open`; `cursor`) | A team's requests for a Lead in scope, org-admin, Admin and Auditor (read-only); out-of-scope and missing teams the same `404`; `{ data: { items: BudgetResetRequestView[], cursor? } }`. Requester names follow the management-list rule (D37); in `prod` before the per-user approval only the team's deciders see the requester's name, email and reason, and the Auditor sees counts only (LiteLLM spec MG-D12, amended 2026-11-18, Q-W2) |
 | `/api/budget-reset-requests/mine` | GET | — | Any signed-in role, own data only: `{ data: MyBudgetResetRequestsSchema }` — `eligibility` (`{ canRequest, reason }`, `reason` ∈ `no-team`, `not-linked`, `disabled`, `open-request`, `null`), `open` (a view or `null`), `recent[]` (≤ 10) |
