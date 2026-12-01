@@ -40,7 +40,13 @@ export async function stubUsageSourceReads(
   await context.route(/\/api\/litellm\/users(\?|$)/, (route) =>
     route.fulfill({
       json: {
-        data: { users: [], page: 1, pageSize: 25, enabledOperations: [] },
+        data: {
+          users: [],
+          page: 1,
+          pageSize: 25,
+          hasMore: false,
+          enabledOperations: [],
+        },
       },
     }),
   );
