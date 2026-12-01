@@ -1,14 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useQueryStates } from "nuqs";
+import { useMemo } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import {
+  SORT_PARAMS,
+  SortableHeader,
+  readSort,
+} from "@/components/tables/SortableHeader";
 import {
   Table,
   TableBody,
   TableCaption,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -23,6 +29,7 @@ import { OrgSpendPanel } from "./organisation/OrgSpendPanel";
 import { ShareValue, shareOf } from "./organisation/ShareValue";
 import { formatCount } from "./organisation/format";
 import { OrgUsageTiles } from "./organisation/OrgUsageTiles";
+import { sortRows, type SortValue } from "./organisation/sort";
 import { useLiteLLMQuery, useUrlRange } from "./use-litellm-query";
 
 const NUMERIC = "text-right font-mono tabular-nums";
@@ -45,8 +52,38 @@ function TeamName({ team }: { team: OrgTeam }) {
   );
 }
 
+const TEAMS_URL_KEYS = { sort: "teamsSort", dir: "teamsDir" } as const;
+
+// Design System -- "Sorting the Organisation tables (unit OS1)", OS-D3: "No
+// limit" is above every amount; "unlinked" is a missing value.
+const TEAM_COLUMNS: Record<
+  string,
+  (team: OrgTeam, totalSpend: number) => SortValue
+> = {
+  alias: (t) => t.alias ?? t.litellmTeamId,
+  spend: (t) => t.spend,
+  share: (t, total) => shareOf(t.spend, total) ?? null,
+  requests: (t) => t.requests ?? null,
+  tokens: (t) => t.tokens ?? null,
+  budget: (t) => t.maxBudget ?? Infinity,
+  members: (t) => t.memberCount,
+  appTeam: (t) => t.linkedAppTeam?.teamName ?? null,
+};
+const TEAM_SORT_KEYS = Object.keys(TEAM_COLUMNS);
+
 const ABSENT = "—";
 const HIDE_BELOW_LG = "hidden lg:table-cell";
+
+const TEAM_HEADERS: readonly [string, string, string?][] = [
+  ["alias", "Alias"],
+  ["spend", "Spend", "text-right"],
+  ["share", "Share", "text-right"],
+  ["requests", "Requests", cn("text-right", HIDE_BELOW_LG)],
+  ["tokens", "Tokens", cn("text-right", HIDE_BELOW_LG)],
+  ["budget", "Budget", "text-right"],
+  ["members", "Members", "text-right"],
+  ["appTeam", "App team"],
+];
 
 const countOf = (value: number | undefined) =>
   value === undefined ? ABSENT : formatCount(value);
@@ -68,11 +105,35 @@ function AppTeam({ team }: { team: OrgTeam }) {
 export function OrganisationSection() {
   const isMobile = useIsMobile();
   const { keyParts, query } = useUrlRange();
+  const [sortParams] = useQueryStates(SORT_PARAMS, { urlKeys: TEAMS_URL_KEYS });
   const result = useLiteLLMQuery(
     ["org", ...keyParts],
     `/api/litellm/org?${query}`,
     LiteLLMOrgResponseSchema,
   );
+  const teamsData = result.status === "unavailable" ? null : result.data;
+  const totalSpend = teamsData?.totals.spend ?? 0;
+  const rawTeams = teamsData?.litellmTeams;
+  const sortedTeams = useMemo(() => {
+    const current = readSort(
+      sortParams.sort,
+      sortParams.dir,
+      "",
+      TEAM_SORT_KEYS,
+    );
+    return sortRows(rawTeams ?? [], {
+      key: current.key === "" ? null : current.key,
+      dir: current.dir,
+      columns: Object.fromEntries(
+        Object.entries(TEAM_COLUMNS).map(([k, read]) => [
+          k,
+          (t: OrgTeam) => read(t, totalSpend),
+        ]),
+      ),
+      name: (t) => t.alias ?? t.litellmTeamId,
+      id: (t) => t.litellmTeamId,
+    });
+  }, [rawTeams, sortParams.sort, sortParams.dir, totalSpend]);
   if (result.status === "unavailable") return <Unavailable />;
   const {
     configured,
@@ -112,7 +173,7 @@ export function OrganisationSection() {
         <Empty>LiteLLM not configured</Empty>
       ) : isMobile ? (
         <ul role="list" aria-label="LiteLLM teams" className="space-y-3">
-          {litellmTeams.map((team) => (
+          {sortedTeams.map((team) => (
             <li
               key={team.litellmTeamId}
               className="bg-card text-card-foreground rounded-card space-y-3 border p-4"
@@ -179,22 +240,21 @@ export function OrganisationSection() {
           </TableCaption>
           <TableHeader>
             <TableRow>
-              <TableHead>Alias</TableHead>
-              <TableHead className="text-right">Spend</TableHead>
-              <TableHead className="text-right">Share</TableHead>
-              <TableHead className={cn("text-right", HIDE_BELOW_LG)}>
-                Requests
-              </TableHead>
-              <TableHead className={cn("text-right", HIDE_BELOW_LG)}>
-                Tokens
-              </TableHead>
-              <TableHead className="text-right">Budget</TableHead>
-              <TableHead className="text-right">Members</TableHead>
-              <TableHead>App team</TableHead>
+              {TEAM_HEADERS.map(([key, label, className]) => (
+                <SortableHeader
+                  key={key}
+                  sortKey={key}
+                  sortKeys={TEAM_SORT_KEYS}
+                  urlKeys={TEAMS_URL_KEYS}
+                  {...(className ? { className } : {})}
+                >
+                  {label}
+                </SortableHeader>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {litellmTeams.map((team) => (
+            {sortedTeams.map((team) => (
               <TableRow key={team.litellmTeamId}>
                 <TableCell>
                   <TeamName team={team} />

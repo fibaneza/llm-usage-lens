@@ -32,6 +32,7 @@ export function SortableHeader({
   defaultKey,
   defaultDir,
   className,
+  urlKeys,
   children,
 }: {
   sortKey: string;
@@ -39,9 +40,13 @@ export function SortableHeader({
   defaultKey?: string;
   defaultDir?: "asc" | "desc";
   className?: string;
+  urlKeys?: { sort: string; dir: string };
   children: ReactNode;
 }) {
-  const [params, setParams] = useQueryStates(SORT_PARAMS);
+  const [params, setParams] = useQueryStates(
+    SORT_PARAMS,
+    urlKeys ? { urlKeys } : undefined,
+  );
   const current = readSort(
     params.sort,
     params.dir,

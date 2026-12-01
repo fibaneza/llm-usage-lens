@@ -10,11 +10,15 @@ import { LazySpendTimelineChart } from "@/components/charts/LazyCharts";
 import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import {
+  SORT_PARAMS,
+  SortableHeader,
+  readSort,
+} from "@/components/tables/SortableHeader";
+import {
   Table,
   TableBody,
   TableCaption,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -22,6 +26,7 @@ import type { LiteLLMOrgDailyRowSchema } from "@llm-usage-lens/shared";
 
 import { formatCount, weeklyBuckets } from "./format";
 import { OptionGroup } from "./OptionGroup";
+import { sortRows } from "./sort";
 import { bucketed, daysOf, valuesOf } from "./timeline";
 
 type LiteLLMOrgDailyRow = z.infer<typeof LiteLLMOrgDailyRowSchema>;
@@ -77,6 +82,7 @@ const BY_SUBTITLE = {
   team: ` by team, ${TOP_TEAMS} largest stacked`,
   model: ` by model, ${TOP_MODELS} largest stacked`,
 } as const;
+const TABLE_URL_KEYS = { sort: "tableSort", dir: "tableDir" } as const;
 const NUMERIC = "text-right font-mono tabular-nums";
 
 type Series = {
@@ -183,6 +189,7 @@ export function OrgSpendPanel({
   dateTo,
 }: OrgSpendPanelProps) {
   const [params, setParams] = useQueryStates(PARAMS);
+  const [sortParams] = useQueryStates(SORT_PARAMS, { urlKeys: TABLE_URL_KEYS });
 
   const hasRequests = daily.some((r) => r.requests !== undefined);
   const hasTokens = daily.some((r) => r.tokens !== undefined);
@@ -267,9 +274,38 @@ export function OrgSpendPanel({
   const total = series.reduce((sum, s) => sum + sumOf(s.values), 0);
   const label = `${METRIC_LABEL[metric]}${BY_SUFFIX[by]}, ${dateFrom} to ${dateTo} UTC, total ${format(total)}`;
   const subtitle = `${weekly ? "Weekly" : "Daily"} ${METRIC_LABEL[metric].toLowerCase()}${BY_SUBTITLE[by]}`;
-  const tableDays = days.filter((day) =>
-    series.some((s) => s.values[day] !== undefined),
-  );
+  const dayTotal = (day: string) =>
+    series.reduce((sum, s) => sum + (s.values[day] ?? 0), 0);
+  // Total breakdown: the one series shares the Total column's key, so its own
+  // header takes another (Design System -- OS1, OS-D2).
+  const seriesSortKey = (s: Series) =>
+    by === "total" ? `series-${s.key}` : s.key;
+  const tableSortKeys = ["date", "total", ...series.map(seriesSortKey)];
+  const tableDays = (() => {
+    const shown = days.filter((day) =>
+      series.some((s) => s.values[day] !== undefined),
+    );
+    const current = readSort(
+      sortParams.sort,
+      sortParams.dir,
+      "",
+      tableSortKeys,
+    );
+    const columns: Record<string, (day: string) => string | number | null> = {
+      date: (day) => day,
+      total: (day) => dayTotal(day),
+    };
+    for (const s of series) {
+      columns[seriesSortKey(s)] = (day) => s.values[day] ?? null;
+    }
+    return sortRows(shown, {
+      key: current.key === "" ? null : current.key,
+      dir: current.dir,
+      columns,
+      name: (day) => day,
+      id: (day) => day,
+    });
+  })();
 
   return (
     <Panel
@@ -345,13 +381,32 @@ export function OrgSpendPanel({
               </TableCaption>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{weekly ? "Week (UTC)" : "Date (UTC)"}</TableHead>
+                  <SortableHeader
+                    sortKey="date"
+                    sortKeys={tableSortKeys}
+                    urlKeys={TABLE_URL_KEYS}
+                  >
+                    {weekly ? "Week (UTC)" : "Date (UTC)"}
+                  </SortableHeader>
                   {series.map((s) => (
-                    <TableHead key={s.key} className="text-right">
+                    <SortableHeader
+                      key={s.key}
+                      sortKey={seriesSortKey(s)}
+                      sortKeys={tableSortKeys}
+                      urlKeys={TABLE_URL_KEYS}
+                      className="text-right"
+                    >
                       {s.label}
-                    </TableHead>
+                    </SortableHeader>
                   ))}
-                  <TableHead className="text-right">Total</TableHead>
+                  <SortableHeader
+                    sortKey="total"
+                    sortKeys={tableSortKeys}
+                    urlKeys={TABLE_URL_KEYS}
+                    className="text-right"
+                  >
+                    Total
+                  </SortableHeader>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -368,12 +423,7 @@ export function OrgSpendPanel({
                       </TableCell>
                     ))}
                     <TableCell className={NUMERIC}>
-                      {format(
-                        series.reduce(
-                          (sum, s) => sum + (s.values[day] ?? 0),
-                          0,
-                        ),
-                      )}
+                      {format(dayTotal(day))}
                     </TableCell>
                   </TableRow>
                 ))}

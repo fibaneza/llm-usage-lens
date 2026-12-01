@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryStates } from "nuqs";
 import { useMemo } from "react";
 import type { z } from "zod";
 
@@ -7,11 +8,15 @@ import { formatUsd } from "@/components/charts/chart-data";
 import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import {
+  SORT_PARAMS,
+  SortableHeader,
+  readSort,
+} from "@/components/tables/SortableHeader";
+import {
   Table,
   TableBody,
   TableCaption,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -20,6 +25,7 @@ import type { LiteLLMOrgDailyRowSchema } from "@llm-usage-lens/shared";
 
 import { formatCount } from "./format";
 import { ShareValue, shareOf } from "./ShareValue";
+import { sortRows, type SortValue } from "./sort";
 
 type DailyRow = z.infer<typeof LiteLLMOrgDailyRowSchema>;
 
@@ -40,6 +46,23 @@ type ModelRow = {
 const NUMERIC = "text-right font-mono tabular-nums";
 const COLOURED = 8;
 const LISTED = 10;
+const URL_KEYS = { sort: "modelsSort", dir: "modelsDir" } as const;
+
+const COLUMNS: Record<string, (row: ModelRow) => SortValue> = {
+  model: (r) => r.label,
+  spend: (r) => r.spend,
+  share: (r) => r.spend,
+  requests: (r) => r.requests,
+  tokens: (r) => r.tokens,
+};
+const SORT_KEYS = Object.keys(COLUMNS);
+const HEADERS: readonly [string, string, string?][] = [
+  ["model", "Model"],
+  ["spend", "Spend", "text-right"],
+  ["share", "Share", "text-right"],
+  ["requests", "Requests", "text-right"],
+  ["tokens", "Tokens", "text-right"],
+];
 
 function totalOf(rows: readonly DailyRow[]): Totals {
   const sum: Totals = { spend: 0, requests: 0, tokens: 0 };
@@ -108,10 +131,20 @@ export function OrgModelsTable({
   totalSpend,
 }: OrgModelsTableProps) {
   const isMobile = useIsMobile();
-  const rows = useMemo(
-    () => rowsOf(dailyByModel ?? [], otherModels),
-    [dailyByModel, otherModels],
-  );
+  const [params] = useQueryStates(SORT_PARAMS, { urlKeys: URL_KEYS });
+  const rows = useMemo(() => {
+    const all = rowsOf(dailyByModel ?? [], otherModels);
+    const listed = all.filter((r) => r.isName);
+    const current = readSort(params.sort, params.dir, "", SORT_KEYS);
+    const sorted = sortRows(listed, {
+      key: current.key === "" ? null : current.key,
+      dir: current.dir,
+      columns: COLUMNS,
+      name: (r) => r.label,
+      id: (r) => r.key,
+    });
+    return [...sorted, ...all.filter((r) => !r.isName)];
+  }, [dailyByModel, otherModels, params.sort, params.dir]);
   const reported = dailyByModel !== undefined && dailyByModel.length > 0;
 
   return (
@@ -171,11 +204,17 @@ export function OrgModelsTable({
           <TableCaption className="sr-only">Models</TableCaption>
           <TableHeader>
             <TableRow>
-              <TableHead>Model</TableHead>
-              <TableHead className="text-right">Spend</TableHead>
-              <TableHead className="text-right">Share</TableHead>
-              <TableHead className="text-right">Requests</TableHead>
-              <TableHead className="text-right">Tokens</TableHead>
+              {HEADERS.map(([key, label, className]) => (
+                <SortableHeader
+                  key={key}
+                  sortKey={key}
+                  sortKeys={SORT_KEYS}
+                  urlKeys={URL_KEYS}
+                  {...(className ? { className } : {})}
+                >
+                  {label}
+                </SortableHeader>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>

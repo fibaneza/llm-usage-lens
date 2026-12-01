@@ -1,4 +1,6 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/support/render-providers";
@@ -46,7 +48,11 @@ const OTHER = {
   ],
 };
 
-function models(props: Partial<Parameters<typeof OrgModelsTable>[0]> = {}) {
+function models(
+  props: Partial<Parameters<typeof OrgModelsTable>[0]> = {},
+  searchParams: Record<string, string> = {},
+  onUrlUpdate?: OnUrlUpdateFunction,
+) {
   return renderWithProviders(
     <OrgModelsTable
       dailyByModel={TWELVE}
@@ -54,6 +60,7 @@ function models(props: Partial<Parameters<typeof OrgModelsTable>[0]> = {}) {
       totalSpend={1000}
       {...props}
     />,
+    { searchParams, ...(onUrlUpdate ? { onUrlUpdate } : {}) },
   );
 }
 
@@ -226,5 +233,143 @@ describe("OrgModelsTable -- cards below md (T-OC17)", () => {
     expect(items[8]?.querySelector('[style*="--color-llm-model-"]')).toBeNull();
     expect(items[10]).toHaveTextContent(/5 more models/);
     expect(items[10]).toHaveTextContent("$60.00");
+  });
+});
+
+// Sources: Design System -- "Sorting the Organisation tables (unit OS1)",
+// OS-D2 (keys modelsSort / modelsDir; first click ascending, second
+// descending; no or unknown key = spend descending, the answer's order),
+// OS-D3 (text without case and natural numbers), OS-D4 ("n more models" last
+// in every order; the colour mark follows the chart's spend rank, never the
+// row's place), OS-D5 (cards follow the URL's order); T-OS3, T-OS6.
+// Keys: model, spend, share, requests, tokens.
+const day = (spend: number, requests: number, tokens: number) => [
+  { date: D1, spend: spend / 2, requests: requests / 2, tokens: tokens / 2 },
+  { date: D2, spend: spend / 2, requests: requests / 2, tokens: tokens / 2 },
+];
+// In spend order (the answer's): spend / requests / tokens.
+const SORTABLE = [
+  { name: "gpt-b", daily: day(40, 5, 900) },
+  { name: "Claude 10", daily: day(30, 50, 100) },
+  { name: "claude 2", daily: day(20, 20, 500) },
+  { name: "delta", daily: day(10, 1, 50) },
+];
+// The pinned row: the smallest spend and the largest request count.
+const MORE = {
+  count: 2,
+  daily: [{ date: D1, spend: 2, requests: 9999, tokens: 1 }],
+};
+const props = { dailyByModel: SORTABLE, otherModels: MORE, totalSpend: 102 };
+const DEFAULT_ORDER = ["gpt-b", "Claude 10", "claude 2", "delta"];
+const MORE_LABEL = "2 more models";
+
+const nameOrder = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getAllByRole("cell")[0]?.textContent?.trim());
+
+describe("OrgModelsTable -- sorting (T-OS3)", () => {
+  it("T-OS3: with no parameters the rows are in spend order, and an unknown modelsSort gives the same", () => {
+    const first = models(props);
+    expect(nameOrder(screen.getByRole("table", { name: "Models" }))).toEqual([
+      ...DEFAULT_ORDER,
+      MORE_LABEL,
+    ]);
+    first.unmount();
+    models(props, { modelsSort: "bogus", modelsDir: "asc", sort: "model" });
+    expect(nameOrder(screen.getByRole("table", { name: "Models" }))).toEqual([
+      ...DEFAULT_ORDER,
+      MORE_LABEL,
+    ]);
+  });
+
+  it.each([
+    ["Model", "model", ["claude 2", "Claude 10", "delta", "gpt-b"]],
+    ["Spend", "spend", ["delta", "claude 2", "Claude 10", "gpt-b"]],
+    ["Share", "share", ["delta", "claude 2", "Claude 10", "gpt-b"]],
+    ["Requests", "requests", ["delta", "gpt-b", "claude 2", "Claude 10"]],
+    ["Tokens", "tokens", ["delta", "Claude 10", "claude 2", "gpt-b"]],
+  ] as const)(
+    "T-OS3: the %s header sorts ascending, then descending, with aria-sort and modelsSort / modelsDir; '2 more models' stays last",
+    async (name, key, asc) => {
+      const updates = vi.fn();
+      models(props, {}, updates);
+      const table = screen.getByRole("table", { name: "Models" });
+      const head = within(table).getByRole("columnheader", { name });
+      const user = userEvent.setup();
+      await user.click(within(head).getByRole("button", { name }));
+      expect(head).toHaveAttribute("aria-sort", "ascending");
+      expect(nameOrder(table)).toEqual([...asc, MORE_LABEL]);
+      let url = updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+      expect(url.get("modelsSort")).toBe(key);
+      expect(url.get("modelsDir")).toBe("asc");
+      expect(url.has("sort")).toBe(false);
+
+      await user.click(within(head).getByRole("button", { name }));
+      expect(head).toHaveAttribute("aria-sort", "descending");
+      expect(nameOrder(table)).toEqual([...[...asc].reverse(), MORE_LABEL]);
+      url = updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+      expect(url.get("modelsDir")).toBe("desc");
+    },
+  );
+
+  it("T-OS3: the colour marks do not move with the sort (they follow the spend rank, OS-D4)", () => {
+    models(props, { modelsSort: "model", modelsDir: "desc" });
+    const table = screen.getByRole("table", { name: "Models" });
+    expect(nameOrder(table)).toEqual([
+      "gpt-b",
+      "delta",
+      "Claude 10",
+      "claude 2",
+      MORE_LABEL,
+    ]);
+    const mark = (name: string) =>
+      rowOf(name)
+        .querySelector('[aria-hidden="true"][style*="--color-llm-model-"]')
+        ?.getAttribute("style");
+    expect(mark("gpt-b")).toContain("--color-llm-model-1)");
+    expect(mark("Claude 10")).toContain("--color-llm-model-2)");
+    expect(mark("claude 2")).toContain("--color-llm-model-3)");
+    expect(mark("delta")).toContain("--color-llm-model-4)");
+    expect(
+      screen
+        .getByRole("row", { name: /more models/ })
+        .querySelector('[style*="--color-llm-model-"]'),
+    ).toBeNull();
+  });
+
+  it("T-OS3: a right-aligned numeric header stays right-aligned", () => {
+    models(props);
+    expect(screen.getByRole("columnheader", { name: "Spend" })).toHaveClass(
+      "text-right",
+    );
+  });
+});
+
+describe("OrgModelsTable -- sorted cards below md (T-OS6)", () => {
+  const originalWidth = window.innerWidth;
+  beforeEach(() => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 375,
+    });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: originalWidth,
+    });
+  });
+
+  it("T-OS6: the cards follow the URL's order with 'n more models' last, and carry no sort control", () => {
+    models(props, { modelsSort: "tokens", modelsDir: "asc" });
+    const list = screen.getByRole("list", { name: "Models" });
+    const items = within(list).getAllByRole("listitem");
+    const names = ["delta", "Claude 10", "claude 2", "gpt-b"];
+    names.forEach((n, i) => expect(items[i]).toHaveTextContent(n));
+    expect(items[4]).toHaveTextContent(MORE_LABEL);
+    expect(screen.queryByRole("columnheader")).toBeNull();
+    expect(within(list).queryByRole("button")).toBeNull();
   });
 });

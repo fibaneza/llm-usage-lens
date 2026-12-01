@@ -243,3 +243,105 @@ describe("SortableHeader defaultDir (unit SRT1, D-SR1)", () => {
     ).toMatch(/arrow-down/);
   });
 });
+
+// Source: Design System - "Sorting the Organisation tables (unit OS1)", OS-D2
+// and T-OS5: the header takes optional URL key names, `urlKeys={{ sort, dir }}`
+// (nuqs `urlKeys` for its `sort` / `dir`); with none it uses `sort` and `dir`
+// as above; with them it leaves `sort` and `dir` alone, so two tables on one
+// page sort independently.
+describe("SortableHeader urlKeys (unit OS1, T-OS5)", () => {
+  const TEAMS = { sort: "teamsSort", dir: "teamsDir" };
+  const MODELS = { sort: "modelsSort", dir: "modelsDir" };
+
+  function showTwo(
+    searchParams: Record<string, string> = {},
+    onUrlUpdate?: OnUrlUpdateFunction,
+  ) {
+    renderWithProviders(
+      <>
+        <Table aria-label="teams">
+          <TableHeader>
+            <TableRow>
+              <SortableHeader
+                sortKey="alias"
+                sortKeys={["alias", "spend"]}
+                urlKeys={TEAMS}
+              >
+                Alias
+              </SortableHeader>
+              <SortableHeader
+                sortKey="spend"
+                sortKeys={["alias", "spend"]}
+                urlKeys={TEAMS}
+              >
+                Spend
+              </SortableHeader>
+            </TableRow>
+          </TableHeader>
+        </Table>
+        <Table aria-label="models">
+          <TableHeader>
+            <TableRow>
+              <SortableHeader
+                sortKey="model"
+                sortKeys={["model", "tokens"]}
+                urlKeys={MODELS}
+              >
+                Model
+              </SortableHeader>
+              <SortableHeader
+                sortKey="tokens"
+                sortKeys={["model", "tokens"]}
+                urlKeys={MODELS}
+              >
+                Tokens
+              </SortableHeader>
+            </TableRow>
+          </TableHeader>
+        </Table>
+      </>,
+      { searchParams, ...(onUrlUpdate ? { onUrlUpdate } : {}) },
+    );
+  }
+
+  it("T-OS5: it reads its own key names and ignores sort and dir", () => {
+    showTwo({
+      teamsSort: "spend",
+      teamsDir: "desc",
+      sort: "alias",
+      dir: "asc",
+    });
+    expect(header("Spend")).toHaveAttribute("aria-sort", "descending");
+    expect(header("Alias")).toHaveAttribute("aria-sort", "none");
+  });
+
+  it("T-OS5: a click writes its own key names and never sort or dir", async () => {
+    const updates = vi.fn();
+    showTwo({}, updates);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Spend" }));
+    await user.click(screen.getByRole("button", { name: "Spend" }));
+    const last = updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+    expect(last.get("teamsSort")).toBe("spend");
+    expect(last.get("teamsDir")).toBe("desc");
+    expect(last.has("sort")).toBe(false);
+    expect(last.has("dir")).toBe(false);
+  });
+
+  it("T-OS5: two tables on one page sort independently", async () => {
+    showTwo({ teamsSort: "spend", teamsDir: "asc" });
+    expect(header("Spend")).toHaveAttribute("aria-sort", "ascending");
+    expect(header("Tokens")).toHaveAttribute("aria-sort", "none");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Tokens" }));
+    expect(header("Tokens")).toHaveAttribute("aria-sort", "ascending");
+    expect(header("Spend")).toHaveAttribute("aria-sort", "ascending");
+    expect(header("Model")).toHaveAttribute("aria-sort", "none");
+  });
+
+  it("T-OS5: without urlKeys the header still reads sort and dir, not the others' names", () => {
+    show({ teamsSort: "email", sort: "email", dir: "desc" });
+    expect(header("Email")).toHaveAttribute("aria-sort", "descending");
+  });
+});

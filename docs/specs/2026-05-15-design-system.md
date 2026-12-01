@@ -1148,6 +1148,15 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
       order and get no sort control; between `md` and `lg` the Requests and
       Tokens columns are hidden, so their headers are too [the request is
       about the tables; a sort control for the cards is not built].
+    - **OS-D6 — Defaults and keys, as built (agent decisions, 2026-12-01,
+      unit OS1).** With no parameter no header is marked sorted: the models'
+      default spend order is the order the route sends, so a first click on
+      Spend sorts ascending like every other first click. In the *Total*
+      breakdown the one series column takes the key `series-total`, so
+      `tableSort=total` marks only the Total column [two headers must never
+      share one key]. A tie falls back to the name, then the id, ascending in
+      both directions [a tie is not ordered by the column, so reversing it
+      would move rows for no reason].
 
     | Test | Proves |
     |---|---|

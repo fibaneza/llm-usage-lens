@@ -384,3 +384,74 @@ test.describe("LiteLLM area layout and accessibility (M1)", () => {
     }
   }
 });
+
+// Design System - "Sorting the Organisation tables (unit OS1)", OS-D2 and
+// T-OS7: a click on a header reorders the LiteLLM teams table, the URL keeps
+// the state (teamsSort / teamsDir) so a reload shows the same order; axe at
+// desktop. The sort rules are in the component tests (Rule 60.24a).
+test.describe("Organisation: sorting the LiteLLM teams table (T-OS7)", () => {
+  test("a header click reorders the rows, a reload keeps the order, and the page is axe-clean at 1440px", async ({
+    page,
+    context,
+  }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    await mockApi(page);
+    const team = (id: string, alias: string, spend: number) => ({
+      litellmTeamId: id,
+      alias,
+      spend,
+      maxBudget: null,
+      memberCount: 1,
+      linkedAppTeam: null,
+    });
+    // Registered after mockApi, so this wins over its catch-all.
+    await page.route(/\/api\/litellm\/org(\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            configured: true,
+            totals: { spend: 75 },
+            enabledOperations: [],
+            daily: [{ date: "2026-10-01", spend: 75 }],
+            litellmTeams: [
+              team("ll-z", "Zulu", 5),
+              team("ll-a", "Alpha", 50),
+              team("ll-m", "Mike", 20),
+            ],
+            appTeams: [],
+          },
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${AREA}/organisation?${RANGE}`);
+    await waitForHydration(page);
+
+    const table = page.getByRole("table", { name: "LiteLLM teams" });
+    const aliases = () =>
+      table
+        .getByRole("row")
+        .evaluateAll((rows) =>
+          rows
+            .slice(1)
+            .map((r) => r.querySelector("td")?.textContent?.trim() ?? ""),
+        );
+    await expect.poll(aliases).toEqual(["Zulu", "Alpha", "Mike"]);
+
+    await table.getByRole("button", { name: "Spend" }).click();
+    await expect.poll(aliases).toEqual(["Zulu", "Mike", "Alpha"]);
+    await expect(page).toHaveURL(/teamsSort=spend/);
+    await expect(
+      table.getByRole("columnheader", { name: "Spend" }),
+    ).toHaveAttribute("aria-sort", "ascending");
+
+    await page.reload();
+    await waitForHydration(page);
+    await expect.poll(aliases).toEqual(["Zulu", "Mike", "Alpha"]);
+    await expect(
+      table.getByRole("columnheader", { name: "Spend" }),
+    ).toHaveAttribute("aria-sort", "ascending");
+
+    await expectNoBlockingViolations(page);
+  });
+});

@@ -1,6 +1,7 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useQueryStates } from "nuqs";
+import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolveUrlRange } from "@/lib/date-range";
@@ -818,5 +819,184 @@ describe("OrganisationSection section states (T-P5S1..T-P5S3)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/couldn't load/i)).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Sources: Design System -- "Sorting the Organisation tables (unit OS1)",
+// OS-D2 (header keys teamsSort / teamsDir; a first click ascending, a second
+// descending; no or unknown key = the route's order), OS-D3 (text without
+// case and natural numbers; a missing value last both ways; "No limit" above
+// every amount), OS-D5 (cards follow the URL's order); T-OS2, T-OS6.
+// Keys: alias, spend, share, requests, tokens, budget, members, appTeam.
+const OS_TEAMS = [
+  {
+    ...team(1, 30, { requests: 5, tokens: 500 }),
+    alias: "beta",
+    memberCount: 2,
+    linkedAppTeam: { teamId: "t-z", teamName: "Zed" },
+  },
+  {
+    ...team(2, 10, { tokens: 100 }),
+    alias: "Alpha 10",
+    maxBudget: 100,
+    memberCount: 9,
+  },
+  {
+    ...team(3, 20, { requests: 50 }),
+    alias: "alpha 2",
+    maxBudget: 50,
+    memberCount: 1,
+    linkedAppTeam: { teamId: "t-a", teamName: "Acme" },
+  },
+];
+const ROUTE_ORDER = ["beta", "Alpha 10", "alpha 2"];
+
+function renderOs(
+  searchParams: Record<string, string> = {},
+  onUrlUpdate?: OnUrlUpdateFunction,
+) {
+  stub(() =>
+    apiResponse({
+      data: {
+        ...ORG_OC1,
+        totals: { ...ORG_OC1.totals, spend: 60 },
+        litellmTeams: OS_TEAMS,
+      },
+    }),
+  );
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  return renderWithProviders(
+    <LiteLLMSection title="Organisation" reported>
+      <OrganisationSection />
+    </LiteLLMSection>,
+    { searchParams, ...(onUrlUpdate ? { onUrlUpdate } : {}) },
+  );
+}
+
+const teamOrder = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getAllByRole("cell")[0]?.textContent?.trim());
+const cardOrder = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("listitem")
+    .map((li) => within(li).getAllByRole("link")[0]?.textContent?.trim());
+
+describe("OrganisationSection -- sorting the LiteLLM teams table (T-OS2)", () => {
+  it("T-OS2: with no parameters the rows are in the route's order", async () => {
+    renderOs();
+    const table = await screen.findByRole("table", { name: "LiteLLM teams" });
+    expect(teamOrder(table)).toEqual(ROUTE_ORDER);
+  });
+
+  it("T-OS2: an unknown teamsSort gives the route's order, and sort / dir are not this table's", async () => {
+    renderOs({
+      teamsSort: "bogus",
+      teamsDir: "desc",
+      sort: "spend",
+      dir: "asc",
+    });
+    const table = await screen.findByRole("table", { name: "LiteLLM teams" });
+    expect(teamOrder(table)).toEqual(ROUTE_ORDER);
+  });
+
+  it("T-OS2: teamsSort and teamsDir in the URL restore the order and aria-sort", async () => {
+    renderOs({ teamsSort: "spend", teamsDir: "desc" });
+    const table = await screen.findByRole("table", { name: "LiteLLM teams" });
+    expect(teamOrder(table)).toEqual(["beta", "alpha 2", "Alpha 10"]);
+    expect(
+      within(table).getByRole("columnheader", { name: "Spend" }),
+    ).toHaveAttribute("aria-sort", "descending");
+    expect(
+      within(table).getByRole("columnheader", { name: "Alias" }),
+    ).toHaveAttribute("aria-sort", "none");
+  });
+
+  // Each header: first click ascending, second descending (OS-D2). Expected
+  // orders follow OS-D3: Requests / Tokens / App team have a missing value
+  // that stays last both ways; Budget's null is "No limit", above every amount.
+  it.each([
+    ["Alias", "alias", ["alpha 2", "Alpha 10", "beta"]],
+    ["Spend", "spend", ["Alpha 10", "alpha 2", "beta"]],
+    ["Share", "share", ["Alpha 10", "alpha 2", "beta"]],
+    ["Requests", "requests", ["beta", "alpha 2", "Alpha 10"]],
+    ["Tokens", "tokens", ["Alpha 10", "beta", "alpha 2"]],
+    ["Budget", "budget", ["alpha 2", "Alpha 10", "beta"]],
+    ["Members", "members", ["alpha 2", "beta", "Alpha 10"]],
+    ["App team", "appTeam", ["alpha 2", "beta", "Alpha 10"]],
+  ] as const)(
+    "T-OS2: the %s header sorts ascending, then descending, with aria-sort and teamsSort / teamsDir",
+    async (name, key, asc) => {
+      const updates = vi.fn();
+      renderOs({}, updates);
+      const table = await screen.findByRole("table", { name: "LiteLLM teams" });
+      const head = within(table).getByRole("columnheader", { name });
+      const user = userEvent.setup();
+      await user.click(within(head).getByRole("button", { name }));
+      expect(head).toHaveAttribute("aria-sort", "ascending");
+      expect(teamOrder(table)).toEqual(asc);
+      let params = updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+      expect(params.get("teamsSort")).toBe(key);
+      expect(params.get("teamsDir")).toBe("asc");
+      expect(params.has("sort")).toBe(false);
+
+      await user.click(within(head).getByRole("button", { name }));
+      expect(head).toHaveAttribute("aria-sort", "descending");
+      params = updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+      expect(params.get("teamsDir")).toBe("desc");
+      // A missing value stays last in both directions; the rest reverse.
+      const missing = {
+        requests: "Alpha 10",
+        tokens: "alpha 2",
+        appTeam: "Alpha 10",
+      }[key as string];
+      const reversed = [...asc].reverse();
+      const expected = missing
+        ? [...reversed.filter((n) => n !== missing), missing]
+        : reversed;
+      expect(teamOrder(table)).toEqual(expected);
+    },
+  );
+
+  it("T-OS2: a right-aligned numeric header stays right-aligned and the lg-only columns keep their hidden class", async () => {
+    renderOs();
+    const table = await screen.findByRole("table", { name: "LiteLLM teams" });
+    expect(
+      within(table).getByRole("columnheader", { name: "Spend" }),
+    ).toHaveClass("text-right");
+    expect(
+      within(table).getByRole("columnheader", { name: "Requests" }),
+    ).toHaveClass("hidden", "lg:table-cell", "text-right");
+  });
+
+  describe("in the card layout (below md; T-OS6)", () => {
+    const originalWidth = window.innerWidth;
+    beforeEach(() => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 375,
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalWidth,
+      });
+    });
+
+    it("T-OS6: the team cards follow the URL's order and carry no sort control", async () => {
+      renderOs({ teamsSort: "spend", teamsDir: "asc" });
+      const list = await screen.findByRole("list", { name: "LiteLLM teams" });
+      expect(cardOrder(list)).toEqual(["Alpha 10", "alpha 2", "beta"]);
+      expect(screen.queryByRole("columnheader")).toBeNull();
+      expect(within(list).queryByRole("button")).toBeNull();
+    });
+
+    it("T-OS6: with no parameters the cards are in the route's order", async () => {
+      renderOs();
+      const list = await screen.findByRole("list", { name: "LiteLLM teams" });
+      expect(cardOrder(list)).toEqual(ROUTE_ORDER);
+    });
   });
 });

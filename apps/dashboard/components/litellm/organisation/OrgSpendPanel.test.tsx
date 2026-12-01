@@ -741,3 +741,151 @@ describe("OrgSpendPanel empty state (T-P5S3)", () => {
     expect(screen.getByRole("img")).toBeInTheDocument();
   });
 });
+
+// Sources: Design System -- "Sorting the Organisation tables (unit OS1)",
+// OS-D2 (keys tableSort / tableDir; the date column's key is `date`, a series
+// column's key is the series key, the last column's is `total`; no or unknown
+// key = dates ascending; a key that is not among the current series is
+// unknown), OS-D3 (a missing value "—" last in both directions), OS-D1 (the
+// weekly bucket sorts by its first day); T-OS4.
+const OS_DAYS = ["2026-11-14", "2026-11-15", "2026-11-16"];
+const OS_DAILY = [
+  { date: OS_DAYS[0]!, spend: 100 },
+  { date: OS_DAYS[1]!, spend: 50.5 },
+  { date: OS_DAYS[2]!, spend: 70 },
+];
+// Team X has no figure on the 15th, which shows "—" in its column.
+const OS_TEAMS = [
+  {
+    litellmTeamId: "ll-y",
+    alias: "Team Y",
+    daily: [
+      { date: OS_DAYS[0]!, spend: 95 },
+      { date: OS_DAYS[1]!, spend: 50.5 },
+      { date: OS_DAYS[2]!, spend: 69 },
+    ],
+  },
+  {
+    litellmTeamId: "ll-x",
+    alias: "Team X",
+    daily: [
+      { date: OS_DAYS[0]!, spend: 5 },
+      { date: OS_DAYS[2]!, spend: 1 },
+    ],
+  },
+];
+const osPanel = (
+  searchParams: Record<string, string>,
+  extra: Partial<Parameters<typeof OrgSpendPanel>[0]> = {},
+  onUrlUpdate?: OnUrlUpdateFunction,
+) =>
+  panel(
+    { daily: OS_DAILY, dailyByTeam: OS_TEAMS, ...extra },
+    { view: "table", ...searchParams },
+    onUrlUpdate,
+  );
+const firstColumn = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getAllByRole("cell")[0]?.textContent?.trim());
+const [OS_D1, OS_D2, OS_D3] = OS_DAYS;
+
+describe("OrgSpendPanel -- sorting the Table view (T-OS4)", () => {
+  it("T-OS4: with no parameters the dates are ascending, and an unknown tableSort gives the same", () => {
+    const first = osPanel({});
+    expect(firstColumn()).toEqual(OS_DAYS);
+    first.unmount();
+    osPanel({ tableSort: "bogus", tableDir: "desc", sort: "total" });
+    expect(firstColumn()).toEqual(OS_DAYS);
+  });
+
+  it("T-OS4: the date column sorts descending from the URL, with aria-sort", () => {
+    osPanel({ tableSort: "date", tableDir: "desc" });
+    expect(firstColumn()).toEqual([OS_D3, OS_D2, OS_D1]);
+    expect(
+      screen.getByRole("columnheader", { name: "Date (UTC)" }),
+    ).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("T-OS4: the Total column sorts both ways by click and writes tableSort / tableDir", async () => {
+    const updates = vi.fn();
+    osPanel({}, {}, updates);
+    const user = userEvent.setup();
+    const total = screen.getByRole("columnheader", { name: "Total" });
+    await user.click(within(total).getByRole("button", { name: "Total" }));
+    expect(total).toHaveAttribute("aria-sort", "ascending");
+    expect(firstColumn()).toEqual([OS_D2, OS_D3, OS_D1]);
+    const url = () =>
+      updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+    expect(url().get("tableSort")).toBe("total");
+    expect(url().get("tableDir")).toBe("asc");
+    expect(url().has("sort")).toBe(false);
+    await user.click(within(total).getByRole("button", { name: "Total" }));
+    expect(total).toHaveAttribute("aria-sort", "descending");
+    expect(firstColumn()).toEqual([OS_D1, OS_D3, OS_D2]);
+    expect(url().get("tableDir")).toBe("desc");
+  });
+
+  it("T-OS4: a series column sorts by its series key, and a missing value '—' is last in both directions", () => {
+    const first = osPanel({ by: "team", tableSort: "ll-x", tableDir: "asc" });
+    expect(firstColumn()).toEqual([OS_D3, OS_D1, OS_D2]);
+    expect(
+      screen.getByRole("columnheader", { name: "Team X" }),
+    ).toHaveAttribute("aria-sort", "ascending");
+    first.unmount();
+    osPanel({ by: "team", tableSort: "ll-x", tableDir: "desc" });
+    expect(firstColumn()).toEqual([OS_D1, OS_D3, OS_D2]);
+  });
+
+  it("T-OS4: a series column header is a sort button too", async () => {
+    const updates = vi.fn();
+    osPanel({ by: "team" }, {}, updates);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Team Y" }));
+    expect(firstColumn()).toEqual([OS_D2, OS_D3, OS_D1]);
+    const url = updates.mock.lastCall?.[0].searchParams as URLSearchParams;
+    expect(url.get("tableSort")).toBe("ll-y");
+  });
+
+  it("T-OS4: a series key that is no longer shown gives the default order (dates ascending)", () => {
+    osPanel({ by: "total", tableSort: "ll-x", tableDir: "desc" });
+    expect(firstColumn()).toEqual(OS_DAYS);
+    for (const head of screen.getAllByRole("columnheader")) {
+      expect(head).not.toHaveAttribute("aria-sort", "descending");
+    }
+  });
+
+  it("T-OS4: in the Total breakdown, tableSort=total marks one column, the Total column", () => {
+    osPanel({ by: "total", tableSort: "total", tableDir: "desc" });
+    expect(firstColumn()).toEqual([OS_D1, OS_D3, OS_D2]);
+    const active = screen
+      .getAllByRole("columnheader")
+      .filter((h) => h.getAttribute("aria-sort") === "descending");
+    expect(active.map((h) => h.textContent?.trim())).toEqual(["Total"]);
+  });
+
+  it("T-OS4: a weekly bucket sorts by its first day, and Total sorts the weeks", () => {
+    const first = osPanel(
+      { bucket: "weekly", tableSort: "date", tableDir: "desc" },
+      { daily: WEEK_DAILY, dailyByTeam: [], ...WEEK_RANGE },
+    );
+    expect(firstColumn()).toEqual([
+      expect.stringMatching(/^Week of 23 Nov/),
+      expect.stringMatching(/^Week of 16 Nov/),
+      expect.stringMatching(/^Week of 9 Nov/),
+    ]);
+    first.unmount();
+    osPanel(
+      { bucket: "weekly", tableSort: "total", tableDir: "asc" },
+      { daily: WEEK_DAILY, dailyByTeam: [], ...WEEK_RANGE },
+    );
+    // Totals: 9 Nov $30, 16 Nov $6, 23 Nov $9.
+    expect(firstColumn()).toEqual([
+      expect.stringMatching(/^Week of 16 Nov/),
+      expect.stringMatching(/^Week of 23 Nov/),
+      expect.stringMatching(/^Week of 9 Nov/),
+    ]);
+  });
+});
