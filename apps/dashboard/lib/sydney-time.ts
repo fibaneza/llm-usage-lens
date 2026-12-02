@@ -23,6 +23,7 @@ const FORMATTER = Intl.DateTimeFormat("en-AU", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
+  second: "2-digit",
   hourCycle: "h23",
   timeZoneName: "short",
 });
@@ -43,6 +44,13 @@ export function formatSydneyTime(iso: string | null): string {
   const part = partsOf(iso);
   if (part === null) return "-";
   return `${Number(part("day"))} ${MONTHS[Number(part("month")) - 1] ?? ""} ${part("year")}, ${part("hour")}:${part("minute")} ${part("timeZoneName")}`;
+}
+
+// Same zone, label and fallback as formatSydneyTime, with seconds (AT-D1).
+export function formatSydneyTimeSeconds(iso: string | null): string {
+  const part = partsOf(iso);
+  if (part === null) return "-";
+  return `${Number(part("day"))} ${MONTHS[Number(part("month")) - 1] ?? ""} ${part("year")}, ${part("hour")}:${part("minute")}:${part("second")} ${part("timeZoneName")}`;
 }
 
 // Date only, still with the zone label (Rule 20.15).

@@ -397,3 +397,52 @@ describe("AuditSection pages and search (unit AD1, T-AD4)", () => {
     expect(urls.at(-1)?.searchParams.get("page") ?? "1").toBe("1");
   });
 });
+
+// Source: Design System - "Time display" (unit AT1; AT-D1, T-AT3): the LiteLLM
+// audit list shows its time with seconds.
+describe("AuditSection time with seconds (unit AT1, T-AT3)", () => {
+  it("shows seconds, so two entries of one minute read differently", async () => {
+    const base = {
+      changedBy: "ops@example.test",
+      action: "update",
+      tableName: "LiteLLM_TeamTable",
+      changedFields: ["max_budget"],
+      viaDashboard: false,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          apiResponse({
+            data: {
+              items: [
+                {
+                  ...base,
+                  id: "t1",
+                  objectId: "o1",
+                  updatedAt: "2026-11-15T13:00:09Z",
+                },
+                {
+                  ...base,
+                  id: "t2",
+                  objectId: "o2",
+                  updatedAt: "2026-11-15T13:00:41Z",
+                },
+              ],
+              page: 1,
+              totalPages: 1,
+              total: 2,
+            },
+          }),
+        ),
+      ),
+    );
+    renderWithProviders(<Subject />, { searchParams: RANGE });
+    expect(
+      (await screen.findAllByText("16 Nov 2026, 00:00:09 AEDT")).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("16 Nov 2026, 00:00:41 AEDT").length,
+    ).toBeGreaterThan(0);
+  });
+});

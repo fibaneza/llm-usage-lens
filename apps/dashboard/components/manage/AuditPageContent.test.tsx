@@ -247,7 +247,7 @@ describe("AuditPageContent Gateway source (LiteLLM spec - Audit, LD15, LD20, LT2
 
     const audit = await screen.findByRole("region", { name: "LiteLLM audit" });
     expect(
-      await within(audit).findByText(/16 Nov 2026,? 00:00 AEDT/),
+      await within(audit).findByText(/16 Nov 2026,? 00:00:00 AEDT/),
     ).toBeInTheDocument();
   });
 

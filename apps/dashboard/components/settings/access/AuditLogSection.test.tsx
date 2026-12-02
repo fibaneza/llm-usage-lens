@@ -168,7 +168,7 @@ describe("AuditLogSection", () => {
     renderWithProviders(<AuditLogSection />);
     const grant = await screen.findByRole("row", { name: /role\.grant/ });
     expect(
-      within(grant).getByText("15 Nov 2026, 21:05 AEDT"),
+      within(grant).getByText("15 Nov 2026, 21:05:00 AEDT"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("columnheader", { name: /^Time$/ }),
@@ -181,6 +181,25 @@ describe("AuditLogSection", () => {
     const denied = screen.getByRole("row", { name: /visibility\.update/ });
     expect(within(denied).getByText("Denied")).toBeInTheDocument();
     expect(within(denied).getByText(/FORBIDDEN|forbidden/)).toBeInTheDocument();
+  });
+
+  // AT-D1, T-AT3: two records of the same minute read differently.
+  it("T-AT3: the Time cell shows seconds, so two records of one minute differ", async () => {
+    stubAccessApi({
+      "GET /api/audit": page([
+        auditItem({ timestamp: "2026-11-15T10:05:09.000Z", requestId: "s1" }),
+        auditItem({
+          action: "role.grant",
+          timestamp: "2026-11-15T10:05:41.000Z",
+          requestId: "s2",
+        }),
+      ]),
+    });
+    renderWithProviders(<AuditLogSection />);
+    expect(
+      await screen.findByText("15 Nov 2026, 21:05:09 AEDT"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("15 Nov 2026, 21:05:41 AEDT")).toBeInTheDocument();
   });
 
   it("renders a denied record that has no target without crashing", async () => {

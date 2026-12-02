@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/table";
 import { fetchApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
-import { formatSydneyTime } from "@/lib/sydney-time";
+import { formatSydneyTimeSeconds } from "@/lib/sydney-time";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Audit log" (actor oid or
 // `system`; target omitted only on a denied attempt, which carries the refusal
@@ -125,7 +125,7 @@ export function AuditLogSection() {
                   key={`${record.timestamp}|${record.requestId}|${record.action}|${record.target?.id ?? ""}`}
                 >
                   <TableCell className="font-mono">
-                    {formatSydneyTime(record.timestamp)}
+                    {formatSydneyTimeSeconds(record.timestamp)}
                   </TableCell>
                   <TableCell>{personName(names, record.actor)}</TableCell>
                   <TableCell className="font-mono">{record.action}</TableCell>

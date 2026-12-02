@@ -134,6 +134,22 @@ for (const role of ["internal-admin", "internal-auditor"] as const) {
       ).toHaveCount(0);
     });
 
+    test("T-AT4: an audit Time cell shows seconds and the zone label", async ({
+      page,
+    }) => {
+      await mockAudit(page);
+      await open(page, "/dashboard/manage/audit");
+      await expect(page.getByText("Rows 1–50")).toBeVisible();
+      await expect(
+        page
+          .getByRole("cell")
+          .filter({
+            hasText: /\d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} AE[DS]T/,
+          })
+          .first(),
+      ).toBeVisible();
+    });
+
     test("T-AD5: searching the App source writes q to the URL and sends it; Continue follows 'Searched to'", async ({
       page,
     }) => {

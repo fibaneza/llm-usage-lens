@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { formatSydneyDate, formatSydneyTime, sydneyTitle } from "./sydney-time";
+import {
+  formatSydneyDate,
+  formatSydneyTime,
+  formatSydneyTimeSeconds,
+  sydneyTitle,
+} from "./sydney-time";
 
 // Source: docs/specs/2026-11-10-litellm.md -- LD20: LiteLLM timestamps are
 // rendered in Australia/Sydney (AEDT in summer, AEST in winter) with the zone
@@ -120,5 +125,37 @@ describe("T-P5T3 the process time zone is never read", () => {
     for (const options of seen) {
       expect(options?.timeZone).toBe("Australia/Sydney");
     }
+  });
+});
+
+// Source: docs/specs/2026-05-15-design-system.md "Time display" -- AT-D1,
+// AT-D3, T-AT1 (one row per class); Rule 20.1, 20.15.
+describe("T-AT1 formatSydneyTimeSeconds: an audit record's time with seconds", () => {
+  it.each([
+    ["an AEDT instant", "2026-12-01T03:05:09Z", "1 Dec 2026, 14:05:09 AEDT"],
+    ["an AEST instant", "2026-07-01T00:00:30Z", "1 Jul 2026, 10:00:30 AEST"],
+    [
+      "an instant that is the next day in Sydney",
+      "2026-11-30T23:59:59Z",
+      "1 Dec 2026, 10:59:59 AEDT",
+    ],
+    [
+      "single-digit seconds are zero-padded",
+      "2026-12-01T03:05:07Z",
+      "1 Dec 2026, 14:05:07 AEDT",
+    ],
+  ])("%s", (_class, iso, expected) => {
+    expect(formatSydneyTimeSeconds(iso)).toBe(expected);
+  });
+
+  it("a bare YYYY-MM-DD gives the same fallback as formatSydneyTime (AT-D3)", () => {
+    expect(formatSydneyTimeSeconds("2026-11-03")).toBe(
+      formatSydneyTime("2026-11-03"),
+    );
+    expect(formatSydneyTimeSeconds("2026-11-03")).toBe("-");
+  });
+
+  it("a null gives the same fallback as formatSydneyTime (AT-D3)", () => {
+    expect(formatSydneyTimeSeconds(null)).toBe(formatSydneyTime(null));
   });
 });

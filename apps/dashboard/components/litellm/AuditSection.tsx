@@ -24,7 +24,7 @@ import {
 import { EmptyState } from "@/components/display/EmptyState";
 import { Empty, Unavailable } from "./LiteLLMSection";
 import { LiteLLMAuditResponseSchema } from "@llm-usage-lens/shared";
-import { formatSydneyTime } from "@/lib/sydney-time";
+import { formatSydneyTimeSeconds } from "@/lib/sydney-time";
 import { useLiteLLMEditionQuery, useUrlRange } from "./use-litellm-query";
 
 const SORT_KEYS = ["time"] as const;
@@ -74,7 +74,7 @@ export function AuditSection() {
               className="bg-card text-card-foreground rounded-card space-y-3 border p-4"
             >
               <div className="min-w-0 font-medium break-words">
-                {formatSydneyTime(entry.updatedAt)}
+                {formatSydneyTimeSeconds(entry.updatedAt)}
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 <div className="min-w-0">
@@ -140,7 +140,9 @@ export function AuditSection() {
             <TableBody>
               {items.map((entry) => (
                 <TableRow key={entry.id}>
-                  <TableCell>{formatSydneyTime(entry.updatedAt)}</TableCell>
+                  <TableCell>
+                    {formatSydneyTimeSeconds(entry.updatedAt)}
+                  </TableCell>
                   <TableCell className="whitespace-normal">
                     <span className="flex flex-wrap items-center gap-2">
                       {entry.changedBy}
