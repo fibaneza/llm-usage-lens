@@ -1274,8 +1274,12 @@ At the user's direction (relay, 2026-12-01T20:59:03Z; the user, 2026-12-02:
   mistake would otherwise show only after the push and turn `main` red).
   ET1 also replaces the reset-and-seed step (`pnpm db:seed:empty && pnpm
   db:seed`) in `.claude/prompts/worker_prompt.md` and
-  `.claude/prompts/coordinator_prompt.md` with `pnpm test:e2e -- <specs>`
-  (ET-D2), in the same commit as the behaviour.
+  `.claude/prompts/coordinator_prompt.md` with ~~`pnpm test:e2e -- <specs>`~~
+  `pnpm test:e2e <specs>` (no `--`: with pnpm 11 it makes Playwright run
+  every spec; found by ET1's run, 2026-12-03; testing guide — *E2E
+  table*) (ET-D2), in the same commit as the behaviour. *Built
+  2026-12-03 on `chore/e2e-own-table`: T-ET1–T-ET6 pass; T-ET7 stays open
+  until CI's `e2e` and `e2e-dev` are green after the push.*
 - [ ] **AT1** — seconds on audit times. Branch
   `fix/audit-time-seconds`. Verify: T-AT1–T-AT4 (Design System — *Time
   display*).

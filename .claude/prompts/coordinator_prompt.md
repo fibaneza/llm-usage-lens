@@ -307,13 +307,10 @@ Rules for the roster:
   - **E2E** (`pnpm test:e2e`, both Playwright projects) takes the
     cross-worktree lock itself (`scripts/e2e-lock.mjs`, in the git common
     dir) and waits for it. No slot request; just run it.
-  - **Reseeding the shared `bedrock-usage` table** (`db:seed:empty`,
-    `db:seed`) is the one collision the lock does not cover, because the
-    lock wraps only `playwright test`. Reseed inside the lock, in one
-    command: `node scripts/e2e-lock.mjs sh -c "pnpm db:seed:empty && pnpm
-    db:seed && E2E_LOCK=off pnpm test:e2e -- <specs>"` (the outer lock
-    covers the whole command; `E2E_LOCK=off` stops the inner one waiting on
-    it). Never reseed outside it.
+  - **The e2e table** `bedrock-usage-e2e` is recreated and seeded by
+    `pnpm test:e2e <specs>` itself, inside the lock (unit ET1, ET-D2;
+    `e2e-lock.mjs --prepare`). No manual reseed exists, and e2e never
+    touches the dev table `bedrock-usage`.
   - The lock lives at `$(git rev-parse --git-common-dir)/e2e-run.lock/`
     (`owner.json`). The script takes it over by itself when the owner's
     pid has died or the lock is older than `E2E_LOCK_STALE_MIN` (45

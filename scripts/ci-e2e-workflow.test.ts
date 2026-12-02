@@ -86,10 +86,10 @@ describe("ci e2e job (llm-usage-lens-build.yml)", () => {
     );
   });
 
-  it("creates the table in its own step (goal: steps)", () => {
-    expect(step(/db:create-table/)).toMatch(
-      /^ {8}run:\s*pnpm db:create-table\s*$/m,
-    );
+  // ET-D5 (testing guide — E2E table): `pnpm test:e2e` prepares bedrock-usage-e2e.
+  it("has no create-table or seed step: pnpm test:e2e prepares its own table (ET-D5)", () => {
+    expect(e2e).not.toMatch(/db:create-table/);
+    expect(e2e).not.toMatch(/pnpm db:seed/);
   });
 
   it("runs pnpm test:e2e with E2E_LOCK off in the step or the job env (goal: steps)", () => {
@@ -116,17 +116,13 @@ describe("ci e2e job (llm-usage-lens-build.yml)", () => {
   });
 
   // Coordinator review follow-up; implementation-phases Phase 5 (CI e2e).
-  it("waits for DynamoDB, then creates the table, seeds, then runs e2e, in that order", () => {
+  it("waits for DynamoDB, then runs e2e, which prepares the table (ET-D2, ET-D5)", () => {
     const idx = (re: RegExp) => steps.findIndex((s) => re.test(s));
     const wait = idx(/^ {6}- name:.*Wait for DynamoDB/m);
-    const create = idx(/^ {8}run:\s*pnpm db:create-table\s*$/m);
-    const seed = idx(/^ {8}run:\s*pnpm db:seed\s*$/m);
     const e2eRun = idx(/^ {8}run:\s*pnpm test:e2e\s*$/m);
     expect(wait).toBeGreaterThanOrEqual(0);
     expect(steps[wait]).toMatch(/curl[^\n]*http:\/\/localhost:8000/);
-    expect(wait).toBeLessThan(create);
-    expect(create).toBeLessThan(seed);
-    expect(seed).toBeLessThan(e2eRun);
+    expect(wait).toBeLessThan(e2eRun);
   });
 
   it("uploads test-results and playwright-report on failure for 7 days (goal: artifacts)", () => {
@@ -174,7 +170,7 @@ describe("ci e2e-dev job (llm-usage-lens-build.yml)", () => {
     expect(env).toMatch(/^\s+E2E_LOCK:\s*"?off"?\s*$/m);
   });
 
-  it("runs only the three dev-login specs after the table is seeded (ACTIONS.md e2e-dev)", () => {
+  it("runs only the three dev-login specs, with no seed step of its own (ACTIONS.md e2e-dev; ET-D5)", () => {
     expect(run).not.toBe("");
     for (const spec of [
       "e2e/dev-login.spec.ts",
@@ -184,11 +180,8 @@ describe("ci e2e-dev job (llm-usage-lens-build.yml)", () => {
       expect(run).toContain(spec);
     }
     expect(run).toMatch(/--grep/);
-    const seed = steps.findIndex((s) =>
-      /^ {8}run:\s*pnpm db:seed\s*$/m.test(s),
-    );
-    expect(seed).toBeGreaterThanOrEqual(0);
-    expect(seed).toBeLessThan(steps.indexOf(run));
+    expect(job).not.toMatch(/db:create-table/);
+    expect(job).not.toMatch(/pnpm db:seed/);
   });
 
   // Coordinator follow-up (ci/e2e-dev-guard): fail unless exactly the 12

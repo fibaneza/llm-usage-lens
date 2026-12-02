@@ -5,8 +5,10 @@ import {
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 
+import { E2E_TABLE } from "../../e2e/support/constants";
+
 // Test-only seeding of stored Identity rows in the DynamoDB Local table the E2E
-// dev server reads (playwright.config.ts: bedrock-usage on :8000). The dev
+// dev server reads (playwright.config.ts: E2E_TABLE on :8000). The dev
 // login only signs in as a stored identity (Access Control - Dev login,
 // amended L3c2). Lives under test/ because Rule 10.5 keeps @aws-sdk/* out of
 // e2e/; imported by Playwright, so it must not pull in vitest.
@@ -16,7 +18,7 @@ const LOCAL_HOSTNAMES = new Set([
   "[::1]",
   "dynamodb-local",
 ]);
-const TABLE_NAME = "bedrock-usage";
+const TABLE_NAME = E2E_TABLE;
 
 function localEndpoint(): string {
   const endpoint = process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000";

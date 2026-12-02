@@ -1,6 +1,8 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand, DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
+import { E2E_TABLE } from "../../e2e/support/constants";
+
 // Test-only: removes the stored LiteLLM connection from the DynamoDB Local
 // table the E2E dev server reads, so a spec that stored one can leave the
 // table as it found it (PUT /api/litellm/connection has no DELETE; a leaked
@@ -41,7 +43,7 @@ export async function deleteStoredLiteLLMConnection(): Promise<void> {
   );
   await doc.send(
     new DeleteCommand({
-      TableName: "bedrock-usage",
+      TableName: E2E_TABLE,
       Key: { PK: "LITELLM#CONFIG", SK: "CONNECTION" },
     }),
   );

@@ -232,8 +232,9 @@ first failure:
 6. **E2E, only when the unit changed UI or a shared e2e file**, once, when
    1–5 are green: the targeted specs (new specs and the specs of the pages
    you changed); the full e2e only when a shared file changed. Run it
-   through the cross-worktree lock, and reseed only inside it:
-   `node scripts/e2e-lock.mjs sh -c "pnpm db:seed:empty && pnpm db:seed && E2E_LOCK=off pnpm test:e2e -- <specs>"`.
+   through the cross-worktree lock; `pnpm test:e2e <specs>` recreates and
+   seeds its own table `bedrock-usage-e2e` inside the lock (unit ET1, ET-D2),
+   so no manual reseed step exists.
    Run it a second time with `CI=1` on a fresh seed when the brief asks.
 
 Results, not logs: redirect every run to a file and read the exit code,

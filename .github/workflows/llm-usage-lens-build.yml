@@ -138,10 +138,6 @@ jobs:
           done
           echo "DynamoDB Local did not become ready" >&2
           exit 1
-      - name: Create table
-        run: pnpm db:create-table
-      - name: Seed
-        run: pnpm db:seed
       - name: E2E
         run: pnpm test:e2e
       - name: Upload Playwright artifacts
@@ -198,10 +194,6 @@ jobs:
           done
           echo "DynamoDB Local did not become ready" >&2
           exit 1
-      - name: Create table
-        run: pnpm db:create-table
-      - name: Seed
-        run: pnpm db:seed
       - name: E2E (dev-login specs)
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-dev-report.json

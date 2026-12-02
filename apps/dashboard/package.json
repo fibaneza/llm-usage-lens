@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "build:jobs": "node jobs/build.mjs",
-    "test:e2e": "node ../../scripts/e2e-lock.mjs playwright test"
+    "test:e2e": "node ../../scripts/e2e-lock.mjs --prepare playwright test"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch-logs": "^3.1170.0",

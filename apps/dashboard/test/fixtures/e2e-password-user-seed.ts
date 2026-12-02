@@ -6,6 +6,8 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
+import { E2E_TABLE } from "../../e2e/support/constants";
+
 // Test-only seeding of a password user (identity row + stored password user)
 // in the DynamoDB Local table the E2E dev server reads. Shapes follow
 // lib/data/access/password-users.ts (createPasswordUser) and the identity row
@@ -18,7 +20,7 @@ const LOCAL_HOSTNAMES = new Set([
   "[::1]",
   "dynamodb-local",
 ]);
-const TABLE_NAME = "bedrock-usage";
+const TABLE_NAME = E2E_TABLE;
 // Not a credential: the route excludes the hash, so it must never appear in a
 // response (spec - API routes, password-users).
 const PLACEHOLDER_HASH = "e2e-placeholder-not-a-credential";

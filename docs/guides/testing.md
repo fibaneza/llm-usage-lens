@@ -61,7 +61,9 @@ One root [`vitest.config.ts`](../../vitest.config.ts) with five projects (the fi
       where a "is this pid alive" test is not when a container and the host
       share one DynamoDB Local; no run lasts 3 hours.)* It never deletes a
       table of another run that is younger than that, so several worktrees
-      can still share one instance.
+      can still share one instance. The sweep and the script work against
+      whatever `DYNAMODB_ENDPOINT` the run uses (`:8010` included, not only
+      `:8000`), after the `isLocalEndpoint` check.
     - **ET-D7 — by hand.** `pnpm db:clean-test-tables` does the same sweep on
       demand; `--all` deletes every `bedrock-usage-test-…` table whatever its
       age, for when no run is active.
@@ -181,7 +183,15 @@ and that CI seeds it with `pnpm db:create-table` and `pnpm db:seed`.
   `pnpm test:e2e` (and the two `probe:litellm` commands) first runs one
   prepare step (`scripts/e2e-prepare-table.ts`), inside the e2e lock and before any e2e web server starts:
   it deletes `bedrock-usage-e2e` if it exists, creates it and loads the
-  default seed (the profile of `pnpm db:seed`).
+  default seed (the profile of `pnpm db:seed`). *Built:* `scripts/e2e-lock.mjs`
+  takes `--prepare` as its first argument (the `test:e2e` and
+  `probe:litellm` scripts pass it); after taking the lock (at once with
+  `E2E_LOCK=off`, as CI) it runs `tsx scripts/e2e-prepare-table.ts` to
+  completion, then starts the command. A failed prepare releases the lock,
+  exits non-zero and the command never starts. The step targets
+  `DYNAMODB_ENDPOINT` (default `:8000`) and always `E2E_TABLE`, never
+  `DYNAMODB_TABLE_NAME`.
+- **Pass spec files without `--`** (found 2026-12-03, unit ET1): `pnpm test:e2e e2e/a.spec.ts e2e/b.spec.ts`. With pnpm 11 a `--` reaches Playwright, which then ignores the file filter and runs **every** spec. Rule 70.12 now shows the form without `--`; implementation-phases (Round 6, ET1 task line) keeps the old wording as history.
 - **ET-D3 — a fresh table every run** *(agent decision; reason: a local
   run then starts as CI does, so "passes alone, fails in the full run"
   from an earlier run's leftovers cannot happen; the cost is a few
@@ -227,7 +237,7 @@ and that CI seeds it with `pnpm db:create-table` and `pnpm db:seed`.
 375, 768 and 1024, measures each, and saves a full-page screenshot. It is
 skipped unless `E2E_SWEEP=1`, so CI time does not change. Run it alone,
 headless, inside the e2e lock:
-`E2E_SWEEP=1 pnpm test:e2e -- e2e/responsive-sweep.spec.ts`. Its output
+`E2E_SWEEP=1 pnpm test:e2e e2e/responsive-sweep.spec.ts`. Its output
 (measurements and screenshots) goes to the run folder under `temp/`, never
 committed (Design System — *Layout defects on small and medium screens*,
 RV-D1, RV-D4, RV-D5).
@@ -244,7 +254,7 @@ configured: it shows "LiteLLM not configured" (Design System — _LiteLLM Page_,
 a LiteLLM page or route, run the targeted specs; `pnpm test:e2e` recreates and seeds `bedrock-usage-e2e` itself, as CI starts (superseded 2026-12-02 by *E2E table* (ET-D2, ET-D3): the manual reset and seed commands are gone):
 
 ```bash
-CI=1 pnpm test:e2e -- smoke responsive manage-pages
+CI=1 pnpm test:e2e smoke responsive manage-pages
 ```
 
 (Added 2026-11-17 after `main` e76e2e5 went red in CI: the Organisation route

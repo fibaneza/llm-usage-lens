@@ -35,9 +35,13 @@ Q&A runs where nothing is pushed. The rest of this document walks through the
 `quality` runs first; `test`, `build`, `e2e` and `e2e-dev` need it and
 run in parallel (`quality → test | build | e2e | e2e-dev`). The `e2e` job
 (implementation-phases Phase 5, *Add Playwright to GitHub Actions CI*)
-starts a `dynamodb-local` service (same image as `test`), creates and
-seeds the table, installs Chromium and runs `pnpm test:e2e` (both
+starts a `dynamodb-local` service (same image as `test`), installs
+Chromium and runs `pnpm test:e2e` (both
 Playwright projects) with `E2E_LOCK=off`, since CI has no other session.
+`pnpm test:e2e` first recreates and seeds the table `bedrock-usage-e2e`
+(`scripts/e2e-prepare-table.ts`, via `e2e-lock.mjs --prepare`), so the `e2e`
+and `e2e-dev` jobs have no create-table or seed step (2026-12-02, unit ET1;
+the `test` job is unchanged).
 It uses no secrets: the web servers' env is pinned in
 `apps/dashboard/playwright.config.ts`.
 

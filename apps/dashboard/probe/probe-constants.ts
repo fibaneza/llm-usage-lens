@@ -1,3 +1,5 @@
+import { E2E_TABLE } from "../e2e/support/constants";
+
 // Fixed ports and fixtures of the LiteLLM probe's own servers (LD28). 3211 is
 // the e2e app, 3212 its fake LiteLLM, 3213 the role-probe app, 3000 `pnpm dev`:
 // the probe uses 3311 and 3312 so it never reuses a server with the wrong env.
@@ -7,9 +9,9 @@ export const PROBE_BASE_URL = `http://127.0.0.1:${PROBE_PORT}`;
 // unstable_cache entries live on disk per distDir (LiteLLM spec LD28, probe section).
 // Ignored by git, ESLint, Prettier and Vitest; the shared e2e lock keeps the probe and e2e from running at once.
 export const PROBE_DIST_DIR = ".next-probe-litellm";
-// The shared e2e table: the identity seed (test/fixtures/e2e-identity-seed.ts)
-// writes there, so the probe's server reads it too.
-export const PROBE_TABLE = "bedrock-usage";
+// The e2e table: the identity seed (test/fixtures/e2e-identity-seed.ts)
+// writes there, so the probe's server reads it too (testing guide - E2E table).
+export const PROBE_TABLE = E2E_TABLE;
 
 export const FAKE_LITELLM_PORT = 3312;
 export const FAKE_LITELLM_HOST = `127.0.0.1:${FAKE_LITELLM_PORT}`;

@@ -177,7 +177,7 @@ review = quality-reviewer + spec-guardian + ecc reviewers
       follows the import graph from every changed file), the two structure
       suites (`lib/data/access/structure.test.ts`,
       `lib/litellm/structure.test.ts` — they read files, so `--changed`
-      misses them), plus the targeted e2e specs (`pnpm test:e2e -- <spec>`)
+      misses them), plus the targeted e2e specs (`pnpm test:e2e <spec>`, no `--`: testing guide — *E2E table*)
       when UI changed (*E2E budget*). A change to a
       shared module (`packages/shared`, `lib/data/access/store.ts`,
       `lib/api/respond.ts`, `auth.ts`, `env.ts`) or to test infrastructure

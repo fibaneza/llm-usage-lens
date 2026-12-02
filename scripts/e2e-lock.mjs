@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Cross-worktree semaphore for `pnpm test:e2e`: concurrent runs share the dev
-// servers (3211 app on table bedrock-usage, 3213 role-probe on table
+// servers (3211 app on table bedrock-usage-e2e, 3213 role-probe on table
 // bedrock-usage-probe-r5; 3212 is the fake LiteLLM) and DynamoDB Local, so they
 // must take turns. The lock wraps the whole `playwright test` command, both
 // projects included, so the probe server never runs outside it. Dev tooling,
@@ -15,18 +15,51 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const command = process.argv.slice(2);
+const args = process.argv.slice(2);
+// `--prepare` (testing guide - E2E table, ET-D2): rebuild the e2e table once,
+// inside the lock, before the command starts.
+const prepare = args[0] === "--prepare";
+const command = prepare ? args.slice(1) : args;
 if (command.length === 0) {
-  process.stderr.write("usage: e2e-lock.mjs <command...>\n");
+  process.stderr.write("usage: e2e-lock.mjs [--prepare] <command...>\n");
   process.exit(2);
 }
 
 const env = process.env;
 const run = (cmd, args) => spawn(cmd, args, { stdio: "inherit" });
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Runs `tsx scripts/e2e-prepare-table.ts` to completion; returns its exit code.
+function runPrepare() {
+  return new Promise((resolve) => {
+    const prep = spawn(
+      join(repoRoot, "node_modules", ".bin", "tsx"),
+      [join(repoRoot, "scripts", "e2e-prepare-table.ts")],
+      { stdio: "inherit", cwd: repoRoot },
+    );
+    prep.on("error", (err) => {
+      process.stderr.write(
+        `e2e-lock: prepare failed to start: ${err.message}\n`,
+      );
+      resolve(1);
+    });
+    prep.on("exit", (c) => resolve(c ?? 1));
+  });
+}
 
 if (env.E2E_LOCK === "off") {
+  if (prepare) {
+    const code = await runPrepare();
+    if (code !== 0) {
+      process.stderr.write(
+        "e2e-lock: prepare failed; the command did not start\n",
+      );
+      process.exit(code);
+    }
+  }
   const child = run(command[0], command.slice(1));
   child.on("exit", (code, signal) => process.exit(code ?? (signal ? 128 : 1)));
   child.on("error", (err) => {
@@ -177,6 +210,17 @@ async function main() {
       process.stdout.write(`e2e-lock: waiting for another e2e run (${who})\n`);
     }
     await sleep(pollMs);
+  }
+
+  if (prepare) {
+    const prepCode = await runPrepare();
+    if (prepCode !== 0) {
+      process.stderr.write(
+        "e2e-lock: prepare failed; the command did not start\n",
+      );
+      release();
+      process.exit(prepCode);
+    }
   }
 
   child = run(command[0], command.slice(1));

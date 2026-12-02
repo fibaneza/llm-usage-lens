@@ -10,12 +10,43 @@ import {
 import type { TestProject } from "vitest/node";
 
 import { isLocalEndpoint } from "../../../../scripts/lib/dynamodb-local";
+import { sweepTestTables } from "../../../../scripts/lib/test-tables";
 
 const TEST_TABLE_PREFIX = "bedrock-usage-test-";
 const DELETE_CONCURRENCY = 8;
 
-export function setup(project: TestProject): () => Promise<void> {
+// Testing guide - Stale test tables, ET-D6: age comes from CreationDateTime.
+export async function sweepStaleTestTables(opts: {
+  client: DynamoDBClient;
+  endpoint: string;
+  now: Date;
+  maxAgeMs?: number;
+  keep?: readonly string[];
+}): Promise<string[]> {
+  return sweepTestTables(opts);
+}
+
+export async function setup(
+  project: TestProject,
+): Promise<() => Promise<void>> {
   const env = project.config.env;
+  if (env.DYNAMODB_ENDPOINT) {
+    const client = new DynamoDBClient({
+      endpoint: env.DYNAMODB_ENDPOINT,
+      region: env.AWS_REGION,
+      credentials: { accessKeyId: "local", secretAccessKey: "local" },
+    });
+    try {
+      await sweepStaleTestTables({
+        client,
+        endpoint: env.DYNAMODB_ENDPOINT,
+        now: new Date(),
+        keep: env.INTEGRATION_TABLE_BASE ? [env.INTEGRATION_TABLE_BASE] : [],
+      });
+    } finally {
+      client.destroy();
+    }
+  }
   return () => deleteRunTables(env);
 }
 

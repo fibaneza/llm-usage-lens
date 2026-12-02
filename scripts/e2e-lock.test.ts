@@ -114,3 +114,46 @@ describe("e2e-lock", () => {
     expect(existsSync(lockDir)).toBe(false);
   });
 });
+
+// Decision (temp/run-et1/table-users.md): `--prepare` makes the lock script run
+// the prepare step (scripts/e2e-prepare-table.ts) to completion before it
+// spawns the command, after taking the lock (at once with E2E_LOCK=off);
+// ET-D2, ET-D4. The success path needs DynamoDB Local and the real e2e table,
+// so it is covered by T-ET6 (`playwright test --list`) and T-ET7 (CI); here
+// only the refusal path runs, against a non-local endpoint that is never
+// contacted.
+describe("e2e-lock --prepare (ET-D2, ET-D4)", () => {
+  const refused = { DYNAMODB_ENDPOINT: "https://dynamodb.example.invalid" };
+  const startedMarker = () => join(base, "started");
+  const touchCmd = () => [
+    "node",
+    "-e",
+    `require("fs").writeFileSync(${JSON.stringify(startedMarker())},"x")`,
+  ];
+
+  it("a failed prepare exits non-zero, relays the refusal and never starts the command (E2E_LOCK=off)", () => {
+    const r = runLock(["--prepare", ...touchCmd()], {
+      E2E_LOCK: "off",
+      ...refused,
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.status).not.toBe(127);
+    expect(r.stderr).toMatch(/non-local/i);
+    expect(existsSync(startedMarker())).toBe(false);
+  });
+
+  it("a failed prepare under the lock also releases the lock and never starts the command", () => {
+    const r = runLock(["--prepare", ...touchCmd()], refused);
+    expect(r.status).not.toBe(0);
+    expect(r.status).not.toBe(127);
+    expect(r.stderr).toMatch(/non-local/i);
+    expect(existsSync(startedMarker())).toBe(false);
+    expect(existsSync(lockDir)).toBe(false);
+  });
+
+  it("without --prepare the command runs untouched, whatever the endpoint", () => {
+    const r = runLock(touchCmd(), { E2E_LOCK: "off", ...refused });
+    expect(r.status).toBe(0);
+    expect(existsSync(startedMarker())).toBe(true);
+  });
+});
