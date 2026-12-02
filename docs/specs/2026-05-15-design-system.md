@@ -1344,7 +1344,7 @@ Data tables (`UsageTable`, `RankingList`) have up to 8 columns, which cannot fit
 - **Desktop / tablet (≥ `md`, 768px+):** Full table — all columns, sortable headers.
 - **Mobile (< `md`):** Each row collapses into a **card**. The entity name is the card title, Cost is shown prominently, and the remaining metrics render as label–value pairs. TanStack Table drives both renders from the same data, sorting, and pagination.
 
-Sort and filter controls (`SearchInput`, `ModelFilter`, `Pagination`) remain available in both layouts; `ColumnToggle` is hidden in card-list mode. No horizontal scroll at any viewport.
+Sort and filter controls (`SearchInput`, `ModelFilter`, `Pagination`) remain available in both layouts; `ColumnToggle` is hidden in card-list mode. No horizontal scroll at any viewport. *(Superseded 2026-12-03 by *Layout defects on small and medium screens* — RV-D7, for a table too wide for its panel at `md` and up: it scrolls inside its own wrapper, with the entity column first; the page never scrolls sideways. Reason: the user, 2026-12-03, reports member rows breaking into several lines, and hiding columns to fit is not allowed.)*
 
 Table spec (agent decision, 2026-11-16): sticky header; numeric columns right-aligned in JetBrains Mono with tabular figures, header aligned with its column; inline row actions as 32px icon buttons with tooltips naming the action, destructive last and separated; Columns toggle on every desktop table (hidden in card-list mode); pagination controls only when there is more than one page, with the row count always shown; the card list uses the non-hideable column as the card title. Touch targets reach 44px below `md` and on coarse pointers.
 
@@ -1806,6 +1806,106 @@ or critical axe violation) is never lowered and no rule is disabled.
 | T-P5R3 | Sidebar: an overlay sheet below `md`, the icon rail and the full rail at the widths the spec names |
 | T-P5R4 | Touch targets: below `md` every interactive element is at least 44 by 44 CSS pixels, or has 44px of spacing (measured in the browser) |
 | T-P5R5 | `prefers-reduced-motion`: with the preference set, no animation or transition runs longer than the reduced-motion base rule allows, on every page |
+
+### Layout defects on small and medium screens (unit RV1, 2026-12-03)
+
+- **RV-D1 — find before fixing** *(user, 2026-12-03: "debug it with
+  Playwright")*. A sweep spec signs in as `internal-admin` on the seeded
+  e2e data and visits every page of the inventory at **375, 768 and
+  1024**: the sidebar pages; one detail page and one edit page of each
+  kind (department, team, Team edit, user, LiteLLM team, LiteLLM user);
+  every Settings and LiteLLM route tab; My usage, Account, sign-in; and
+  each page's dialogs and sheets, opened. For each page and width it
+  writes its measurements and one full-page screenshot to the run folder
+  under `temp/` (never committed). **The team, user and LiteLLM pages
+  come first** (user, 2026-12-03, "Chech teams, user, litellm pages"):
+  the Usage pages Cost by team, a team, Cost by user and Team usage, and
+  the Management pages Team, a team, Team edit, Users, a user, LiteLLM
+  with each tab, a LiteLLM team or user, and Organisation. Their
+  screenshots are all read, flagged or not; the other pages follow in a
+  second stage.
+- **RV-D2 — what a defect is** *(agent decision; reason: each class is a
+  box measurement a browser can fail)* (each measured in the browser):
+  1. the document scrolls sideways;
+  2. an element's box ends beyond the viewport's right edge and an
+     ancestor hides the overflow, so content is cut off — except inside
+     a table's own horizontal scroller;
+  3. two interactive elements overlap;
+  4. text is cut by `overflow: hidden` with no ellipsis rule;
+  5. a row of tabs or header actions wraps so that an item is hidden or
+     falls outside its bar;
+  6. whatever the user names, reproduced first (user, 2026-12-03: "Chech
+     teams, user, litellm pages", and the member table's rows "breaking in
+     multiple lines");
+  7. **a table row that breaks into several lines** (user, 2026-12-03:
+     "the table with member, the rows are breaking in multiple lines and
+     looks ugly"): a body row taller than two text lines, a cell other
+     than the entity cell with more than one line, or row actions that
+     sit on more than one line.
+- **RV-D3 — how a defect is fixed** *(agent decision; reason: the fix
+  uses what the spec already sets, so no page drifts from the shell)*.
+  With the layout primitives and the
+  tokens (*Layout*, Rule 40.2, 40.6): a wide table scrolls inside its own
+  wrapper or is a card list below `md`, as the other tables are; a form
+  keeps the 72ch measure and shrinks (`min-w-0`), it never sets a fixed
+  width; header actions wrap under the title or collapse into the row
+  menu. No per-page override of a primitive's size, no page-level
+  max-width, and nothing is hidden at a width to pass.
+- **RV-D4 — every fixed defect leaves a check** *(agent decision; reason:
+  a layout defect found by hand returns unless a test fails on it)*. Each class found gets an
+  assertion in `e2e/responsive.spec.ts` on the pages concerned, red
+  before the fix. The checks measure boxes; they do not compare
+  pictures. The sweep spec stays as a tool, skipped unless
+  `E2E_SWEEP=1`, so CI time does not change.
+- **RV-D5 — local browser runs** *(user, 2026-12-03; an exception to "no
+  local e2e", 2026-11-30, for this unit only)*. RV1 runs the sweep spec
+  and `e2e/responsive.spec.ts` locally, each alone, inside the e2e lock,
+  headless (Rule 70.11). No other spec, no full run. Never while ET1
+  holds the e2e lock; RV1 merges `main` after ET1 lands.
+- **RV-D6 — the list is shown before the fix** *(agent decision; reason:
+  the user's defect must be proved on the list before any component
+  changes)*. The worker's `defects.md` (page, width, class, the
+  screenshot's path, the file to change) goes to the coordinator, who
+  shows it to the user; the user's defect must be on it before components
+  are edited. Part 1 writes `temp/run-rv1/defects.md`. At this checkpoint
+  the coordinator shows it to the user and settles which files part 2 may
+  edit, and gives a yes or no on any file on the E2E budget's shared list
+  (Rule 70.12: `components/layout/**`, `components/ui/**`,
+  `app/globals.css`, ...). No component is edited before that.
+- **RV-D7 — a table row is one row** *(agent decision from the user's
+  report; it applies the existing *Responsive Tables* table spec, which
+  already asks for inline icon actions, to the tables that do not follow
+  it)*. From `md` up:
+  - the entity cell (the person, the team, the key) may hold a primary
+    line and **one** muted second line; a state such as "Not signed in
+    yet" is a badge on the primary line, not a third line;
+  - every other cell is one line: a date, an amount, a role, a budget
+    with its bar beside or under the amount within the two-line height;
+  - row actions never wrap: icon buttons with a tooltip that names the
+    action, destructive last and separated, 32px with a fine pointer at
+    `md` and up and 44px on coarse pointers; with more than three
+    actions the rest go into one row menu;
+  - a table too wide for its panel scrolls inside its own wrapper, with
+    the entity column first; no column is hidden to make it fit.
+  Below `md` the row is a card (as today): the entity as its title, the
+  values as label and value pairs in one column at 375 and two from
+  480, the actions in one row at the bottom as 44px buttons.
+  It holds for every table of the team, user and LiteLLM pages; the
+  member list of the Team page is the first one checked.
+
+**Tests (RV1).**
+
+| Test | Proves |
+|---|---|
+| T-RV1 | Each row of `defects.md` has an assertion in `e2e/responsive.spec.ts` that fails before its fix and passes after |
+| T-RV2 | No sideways scroll at 375, 768 and 1024 on every detail page, edit page and route tab of the inventory (T-P5R1 extended to them) |
+| T-RV3 | On those pages no element is cut off by a hidden overflow outside a table scroller (class 2) |
+| T-RV4 | On those pages no two interactive elements overlap (class 3), with each dialog and sheet open |
+| T-RV5 | Tab rows and header actions: every item is inside its bar and visible at each width (class 5) |
+| T-RV6 | The responsive tests that existed before pass unedited |
+| T-RV7 | Without `E2E_SWEEP` the sweep spec reports as skipped |
+| T-RV8 | At 768 and 1024, in every table of the team, user and LiteLLM pages: each body row is at most two text lines high, the row's action buttons share one line, and each has an accessible name; at 375 each card's actions share one line (class 7, RV-D7). Seeded with a member who has a long name, a long address, no sign-in and every action available |
+| T-RV9 | (component) each icon action keeps the accessible name its text button had, so no existing test that finds a button by name is edited for a rename |
 
 ### Journeys (unit P5J, 2026-12-01)
 

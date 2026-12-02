@@ -221,6 +221,17 @@ and that CI seeds it with `pnpm db:create-table` and `pnpm db:seed`.
 - **T-ET7** CI: the `e2e` and `e2e-dev` jobs are green without their
   create and seed steps. Ticked only after the user's push.
 
+### The layout sweep (unit RV1)
+
+`e2e/responsive-sweep.spec.ts` visits the pages of the layout inventory at
+375, 768 and 1024, measures each, and saves a full-page screenshot. It is
+skipped unless `E2E_SWEEP=1`, so CI time does not change. Run it alone,
+headless, inside the e2e lock:
+`E2E_SWEEP=1 pnpm test:e2e -- e2e/responsive-sweep.spec.ts`. Its output
+(measurements and screenshots) goes to the run folder under `temp/`, never
+committed (Design System — *Layout defects on small and medium screens*,
+RV-D1, RV-D4, RV-D5).
+
 ### E2E without LiteLLM
 
 CI's e2e job starts from a freshly seeded table (`pnpm db:create-table`,

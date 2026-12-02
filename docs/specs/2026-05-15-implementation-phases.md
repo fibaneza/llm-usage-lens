@@ -1283,6 +1283,19 @@ At the user's direction (relay, 2026-12-01T20:59:03Z; the user, 2026-12-02:
 One branch and one squash commit per unit (Rule 30.4). ET1 lands alone,
 not in a batch with another unit, so that a red CI run is its own.
 
+## Fixes, 2026-12-03 (units FR0, RV1; user-directed 2026-12-03)
+
+The user, 2026-12-03: "There is an css issue with rendering the page for
+small and medium screens. Plan to fix it and sjould be good to debug it
+with Playwright". It runs now, at the user's direction, ahead of the Round 6 tier 3 units.
+
+- [ ] **FR0** (coordinator): this spec text.
+- [ ] **RV1** — find the layout defects at 375, 768 and 1024 with a
+  Playwright sweep, then fix them. Branch `fix/responsive-small-medium`.
+  Verify: T-RV1–T-RV9.
+
+Run plan: `docs/plans/20261203_responsive_small_medium_fix.md`. Spec: Design System — *Layout defects on small and medium screens*. One branch and one squash commit per unit (Rule 30.4).
+
 ## Round 6 — the rest of Phase 5, the collector's deploy prerequisites, L7 and L8 (user, 2026-12-01)
 
 The user, 2026-12-01: "Plan the next round from what is still open: the
@@ -1536,6 +1549,8 @@ up building inside a unit; it never merges or skips the review.
   > The no-horizontal-scroll check runs continuously before Phase 5
   > (`apps/dashboard/e2e/responsive.spec.ts`, all four breakpoints, every
   > nav page); this phase adds the visual checks below.
+  > The pages and the defect classes of unit RV1 are P5R's starting
+  > inventory (2026-12-03).
   - No horizontal scroll on any viewport
   - Charts resize correctly via `ResponsiveContainer`
   - Sidebar behavior correct per breakpoint

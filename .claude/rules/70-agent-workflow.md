@@ -223,6 +223,12 @@ review = quality-reviewer + spec-guardian + ecc reviewers
         its green gate.
       - Otherwise the coordinator does not run e2e, except to produce
         evidence a worker can no longer produce (an unreachable run).
+        *(Unit RV1 is an exception from 2026-12-03, user: it runs its sweep
+        spec and `e2e/responsive.spec.ts` locally, each alone, inside the e2e
+        lock; Design System — *Layout defects on small and medium screens*,
+        RV-D5. Reason: the defects show only in a browser. No other spec, no
+        full run; never while ET1 holds the e2e lock, and RV1 merges `main`
+        after ET1 lands.)*
     - **The full suite runs in CI (amended 2026-11-15, user).** Sessions
       run the branch gate (above) with `main` merged in; the coordinator
       does not re-run tests and relies on that evidence. The full
