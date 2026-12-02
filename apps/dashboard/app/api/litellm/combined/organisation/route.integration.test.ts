@@ -11,6 +11,7 @@ import {
   stubLiteLLMEnv,
 } from "@/test/fakes/fake-litellm-views";
 import { LTEAM, UNLINKED_LTEAM } from "@/test/fakes/fake-litellm-views";
+import { buildRollup, toStoredRollup } from "@/test/fixtures/rollup-builder";
 import { signInAs } from "@/test/fixtures/scope-fixtures";
 import type { CallerName } from "@/test/fixtures/scope-fixtures";
 import {
@@ -22,7 +23,11 @@ import {
   setupCombinedSuite,
   storeGateway,
 } from "@/test/support/litellm-combined-support";
-import { TEST_TABLE_NAME, testDoc } from "@/test/support/test-support";
+import {
+  TEST_TABLE_NAME,
+  loadFixtures,
+  testDoc,
+} from "@/test/support/test-support";
 
 // Source: docs/specs/2026-11-10-litellm.md - "Combined usage and My usage (L6)":
 // Routes (GET /api/litellm/combined/organisation?dateFrom&dateTo: Admin,
@@ -285,4 +290,43 @@ describe("GET /api/litellm/combined/organisation: states", () => {
       expect(state.fake.calls).toHaveLength(0);
     },
   );
+});
+
+// Source: docs/specs/2026-05-15-design-system.md - "Price missing (unit PM1)":
+// PM-D4 (priceMissingCount on a sum, 0 when none), PM-D6 (the combined figures
+// count the flagged models of the same rollups); test T-PM2. Contract: the
+// figure schema gains priceMissingCount.
+describe("GET /api/litellm/combined/organisation: price missing (PM1, T-PM2)", () => {
+  const flaggedRollup = () =>
+    loadFixtures({
+      rollups: [
+        toStoredRollup(
+          buildRollup({
+            date: "2026-10-02",
+            accountId: "123456789012",
+            departmentId: "dept-eng",
+            departmentName: "Engineering",
+            teamId: "team-a",
+            teamName: "A",
+            models: { "claude-opus": { cost: 0, priceMissing: true } },
+          }),
+        ),
+      ],
+    });
+
+  it("carries priceMissingCount 0 without a flagged entry and the count with one", async () => {
+    await storeGateway({ accountIds: [GW_ACCOUNT_B] });
+    installCombined(state, LITELLM_REPORT);
+    await as("admin");
+    expect(
+      CombinedOrganisationResponseSchema.parse((await get()).body.data)
+        .priceMissingCount,
+    ).toBe(0);
+    await flaggedRollup();
+    const data = CombinedOrganisationResponseSchema.parse(
+      (await get()).body.data,
+    );
+    expect(data.priceMissingCount).toBe(1);
+    expect(data.bedrockExact).toBe(243);
+  });
 });

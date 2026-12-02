@@ -12,7 +12,22 @@ export type CostSplit = {
   modelCost: number;
   nonModelCost: number;
   nonModelByCategory: NonModelCategoryTotal[];
+  priceMissingCount: number;
 };
+
+// Distinct models with no list price across the rollups (design-system spec,
+// "Price missing (unit PM1)": PM-D2, PM-D6). Only today's rollup can carry one.
+export function priceMissingModels(
+  rollups: readonly DatedDailyRollup[],
+): Set<string> {
+  const models = new Set<string>();
+  for (const rollup of rollups) {
+    for (const [model, usage] of Object.entries(rollup.models)) {
+      if (usage.priceMissing) models.add(model);
+    }
+  }
+  return models;
+}
 
 export function modelCostOf(rollup: DatedDailyRollup): number {
   let sum = 0;
@@ -56,5 +71,6 @@ export function splitCosts(rollups: readonly DatedDailyRollup[]): CostSplit {
     modelCost,
     nonModelCost,
     nonModelByCategory: [...categories.values()],
+    priceMissingCount: priceMissingModels(rollups).size,
   };
 }

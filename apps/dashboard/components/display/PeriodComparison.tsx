@@ -7,6 +7,8 @@ type PeriodMetric = {
   current: number;
   previous: number | null;
   kind: "usd" | "count";
+  // PM-D6: an incomplete sum shows no change vs the previous period.
+  incomplete?: boolean;
 };
 
 type PeriodComparisonProps = {
@@ -63,7 +65,12 @@ export function PeriodComparison({
                     : formatValue(metric.previous, metric.kind)}
                 </span>
               </div>
-              <DeltaBadge current={metric.current} previous={metric.previous} />
+              {metric.incomplete ? null : (
+                <DeltaBadge
+                  current={metric.current}
+                  previous={metric.previous}
+                />
+              )}
             </div>
           </div>
         ))}

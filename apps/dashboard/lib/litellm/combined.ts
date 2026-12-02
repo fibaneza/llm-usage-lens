@@ -8,6 +8,8 @@ import type {
   DatedDailyRollup,
 } from "@llm-usage-lens/shared";
 
+import { priceMissingModels } from "@/lib/aggregate/non-model";
+
 // Source: docs/specs/2026-11-10-litellm.md - "Combined usage and My usage
 // (L6)": Gateway configuration (Matching: exact only), The computation,
 // Visibility, States; LD38; shared contract 5; Rule 20.3. Pure: no I/O. The
@@ -118,6 +120,7 @@ type BedrockTotals = {
   direct: number;
   estimated: boolean;
   provisional: boolean;
+  priceMissingCount: number;
 };
 
 function bedrockTotals(
@@ -132,6 +135,7 @@ function bedrockTotals(
     direct: 0,
     estimated: false,
     provisional: false,
+    priceMissingCount: priceMissingModels(rollups).size,
   };
   for (const rollup of rollups) {
     const split = splitRollup(rollup, accounts, matches);
@@ -195,6 +199,7 @@ export function computeOrganisation(input: {
   }
   return {
     bedrockExact: round6(bedrock.exact),
+    priceMissingCount: bedrock.priceMissingCount,
     gatewaySlice: round6(bedrock.slice),
     bedrockDirect: round6(bedrock.direct),
     litellm: roundOrNull(litellm),
@@ -207,6 +212,7 @@ export function computeOrganisation(input: {
 }
 
 export type CombinedTeamComputation = {
+  priceMissingCount: number;
   bedrockDirect: number;
   gatewaySlice: number;
   litellm: number | null;
@@ -229,6 +235,7 @@ export function computeTeam(input: {
   const rows = rowsOf(input.litellm);
   const litellm = rows ? totalSpend(rows) : null;
   return {
+    priceMissingCount: bedrock.priceMissingCount,
     bedrockDirect: round6(bedrock.direct),
     gatewaySlice: round6(bedrock.slice),
     litellm: roundOrNull(litellm),

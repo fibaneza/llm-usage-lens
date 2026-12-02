@@ -1194,8 +1194,8 @@ User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lak
 - [ ] **CL4** Source adapters against captured simulator data (`feature/phase-6-collector-sources`; after the user's capture)
   Verify: T-CL21–T-CL27; the ground-truth table G1–G9 filled in (System Architecture — *Ground-truth checks*); the Cost Explorer lag measured from the capture and the *finalised day with no Cost Explorer row* proposal built or amended (System Architecture — *Two-Day Refresh Strategy*); the source clients take the region from `loadConfig` and the default credential chain only (2026-12-01, CL3 review)
 - [ ] **CL5** `CollectorStack`, synth only (`feature/phase-6-collector-stack`; after Q-56-1 and Q-56-2)
-  Verify: T-CL28–T-CL30 (Platform — *Created resources*, *Data isolation*); synth only — the deploy that follows waits for PM1, the Sydney prices and PERF-1b (*Tasks* — Deploy, prerequisite); the Lambda entry calls `loadConfig` (the T-CL19 region guard) before building any client and builds clients through the default credential chain only; a stale-run guard: the function's reserved concurrency is 1, so two hourly runs never overlap (agent decision, 2026-12-01, CL3 review: simpler than a condition on `SYNC#LATEST.lastRunAt` and covers the rollups too)
-- [ ] **PM1** (not in this round; **before the collector goes live**) the dashboard shows "price missing" instead of `$0.00` for a model entry with `priceMissing`
+  Verify: T-CL28–T-CL30 (Platform — *Created resources*, *Data isolation*); synth only — the deploy that follows waits for PM1 (done, unit PM1), the Sydney prices and PERF-1b (*Tasks* — Deploy, prerequisite); the Lambda entry calls `loadConfig` (the T-CL19 region guard) before building any client and builds clients through the default credential chain only; a stale-run guard: the function's reserved concurrency is 1, so two hourly runs never overlap (agent decision, 2026-12-01, CL3 review: simpler than a condition on `SYNC#LATEST.lastRunAt` and covers the rollups too)
+- [x] **PM1** (not in this round; **before the collector goes live**; built by unit PM1) the dashboard shows "price missing" instead of `$0.00` for a model entry with `priceMissing`
 
 Not part of this round: the deploy, the *One-Time AWS Setup*, the
 production price entries, the *Refresh now* button, and every other
@@ -1298,7 +1298,7 @@ locally, each alone, inside the lock.
 Tier 1, the collector's deploy prerequisites:
 - [ ] **PERF-1b** Account registry index, dashboard side (`feature/phase-5-perf-1b-account-index`)
   Verify: T-P1B1–T-P1B6 (Data Model — *Access Patterns*, PERF-1b)
-- [ ] **PM1** "Price missing" instead of `$0.00` (`feature/price-missing-marker`)
+- [ ] **PM1** "Price missing" instead of `$0.00` (`feature/price-missing-marker`) — built: T-PM1–T-PM5 green; **T-PM6 e2e pending CI**
   Verify: T-PM1–T-PM6 (Design System — *Price missing*; Data Model — *Price fields in the schema*)
 - [ ] **PR1** Sydney price entries and their generator (`feature/phase-6-sydney-prices`; after CL4; the numbers are confirmed by the user)
   Verify: T-PR1–T-PR4 (System Architecture — *Price table (effective-dated)* → *Entries and their source*)
@@ -1657,7 +1657,7 @@ Phase 4 (all sub-phases complete).
 - [ ] Error handling: partial failures (some accounts fail, others succeed → SyncStatus = "partial")
 - [ ] Tests: unit tests for model normalization, usage-type classification (against captured real usage types), the `cost` invariant, data merging, cost estimation formula
 - [ ] Deploy to the observability account via `sam build && sam deploy` (CD `deploy` job, OIDC-assumed role)
-  - **Prerequisite (2026-12-01, CL2 review, carried by CL3):** PM1 has landed (the dashboard shows "price missing", not `$0.00`) and the Sydney price entries are in `packages/shared/src/prices/bedrock-ap-southeast-2.ts`; until both, the collector is not deployed (Data Model — *Price fields in the schema*). **Also PERF-1b (2026-12-01, CL3 review):** the account-registry index has landed and the collector reads the registry by `Query`; until then its `Scan` (CL3, local and v1 testing only) would need `dynamodb:Scan` on the whole table, against Platform — *Data isolation*.
+  - **Prerequisite (2026-12-01, CL2 review, carried by CL3):** PM1 has landed (the dashboard shows "price missing", not `$0.00`; **done**, unit PM1) and the Sydney price entries are in `packages/shared/src/prices/bedrock-ap-southeast-2.ts`; until both, the collector is not deployed (Data Model — *Price fields in the schema*). **Also PERF-1b (2026-12-01, CL3 review):** the account-registry index has landed and the collector reads the registry by `Query`; until then its `Scan` (CL3, local and v1 testing only) would need `dynamodb:Scan` on the whole table, against Platform — *Data isolation*.
 - [ ] Verify: Lambda runs on schedule, DailyRollup items appear in DynamoDB, SyncStatus updates
 - [ ] Switch Next.js app from DynamoDB Local to the production DynamoDB table
 - [ ] Settings → Sync: a **Refresh now** button that starts a collection on demand (`internal-admin`; user, 2026-11-18)

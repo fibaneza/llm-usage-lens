@@ -591,3 +591,78 @@ describe("TeamDetailContent -- failure isolation (T-P5S1)", () => {
     expect(screen.getByRole("group", { name: "Total cost" })).toBeVisible();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D2, PM-D1 and PM-D3 / T-PM4,
+// T-PM5: Total cost is a sum ("incomplete" and the count); in Model usage a
+// model without a price reads "Price missing" in its cell, has no bar and the
+// chart's note appears -- also when every model is flagged.
+describe("TeamDetailContent -- price missing (PM-D1..PM-D3, T-PM4, T-PM5)", () => {
+  const NOTE = "A model with no price today has no point in this chart.";
+  const haiku = {
+    model: "claude-haiku" as const,
+    cost: 0,
+    priceMissing: true,
+    inputTokens: 400_000,
+    outputTokens: 200_000,
+    invocations: 500,
+  };
+
+  it("Total cost shows the amount, 'incomplete' and the count", async () => {
+    stubApi({
+      teamDetail: detailFor({ ...CURRENT, priceMissingCount: 1 }),
+    });
+    renderWithProviders(<TeamDetailContent id="team-a" />, URL_PARAMS);
+    await loaded();
+
+    const total = screen.getByRole("group", { name: "Total cost" });
+    expect(total).toHaveTextContent("$600.00");
+    expect(total).toHaveTextContent("incomplete");
+    expect(total).toHaveTextContent("1 model has no price today");
+    expect(screen.getByRole("group", { name: "Tokens" })).not.toHaveTextContent(
+      "incomplete",
+    );
+  });
+
+  it("lists the flagged model as 'Price missing' in Model usage, never $0.00, with the chart note", async () => {
+    stubApi({
+      teamDetail: detailFor({
+        ...CURRENT,
+        priceMissingCount: 1,
+        byModel: [
+          CURRENT.byModel[0] as (typeof CURRENT.byModel)[number],
+          haiku,
+        ],
+      }),
+    });
+    renderWithProviders(<TeamDetailContent id="team-a" />, URL_PARAMS);
+    await loaded();
+
+    const usage = section("Model usage");
+    const row = await within(usage).findByRole(
+      "row",
+      { name: /Claude Haiku/ },
+      { timeout: 5000 },
+    );
+    expect(row).toHaveTextContent("Price missing");
+    expect(row).not.toHaveTextContent("$0.00");
+    expect(within(usage).getByText(NOTE)).toBeVisible();
+  });
+
+  it("still shows Model usage, not 'No model usage', when every model is flagged", async () => {
+    stubApi({
+      teamDetail: detailFor({
+        ...CURRENT,
+        priceMissingCount: 1,
+        byModel: [haiku],
+      }),
+    });
+    renderWithProviders(<TeamDetailContent id="team-a" />, URL_PARAMS);
+    await loaded();
+
+    const usage = section("Model usage");
+    expect(
+      await within(usage).findByText(NOTE, {}, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(within(usage).queryByText(/^No model usage/)).toBeNull();
+  });
+});

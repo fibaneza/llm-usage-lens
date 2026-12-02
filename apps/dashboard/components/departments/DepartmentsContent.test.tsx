@@ -938,3 +938,67 @@ describe("DepartmentsContent -- mobile card list (viewport below 768px)", () => 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D2 and PM-D6 / T-PM4: a
+// department's cost is a sum; with a model that has no price it shows the
+// amount, "incomplete" and the count, and no change vs the previous period; the
+// CSV keeps the number and gains a "Models without a price" column.
+describe("DepartmentsContent — price missing (PM-D2, PM-D6, T-PM4)", () => {
+  const FLAGGED = [
+    { ...(DEPARTMENTS[0] as DepartmentRow), priceMissingCount: 1 },
+    ...DEPARTMENTS.slice(1),
+  ];
+
+  it("adds 'incomplete' and the count to the flagged department and drops its change; a complete department keeps both as before", async () => {
+    stubApi({ departments: departmentsFor(FLAGGED) });
+    renderWithProviders(<DepartmentsContent />, URL_PARAMS);
+
+    const flagged = await rowFor("Engineering");
+    expect(flagged).toHaveTextContent("$600.00");
+    expect(flagged).toHaveTextContent("incomplete");
+    expect(flagged).toHaveTextContent("1 model has no price today");
+    expect(
+      within(flagged).queryByRole("img", { name: /vs previous period/ }),
+    ).toBeNull();
+    const complete = await rowFor("Data Science");
+    expect(complete).not.toHaveTextContent("incomplete");
+    expect(
+      within(complete).getByRole("img", { name: /vs previous period/ }),
+    ).toBeVisible();
+  });
+
+  it("CSV: keeps the number and adds a 'Models without a price' column with the count", async () => {
+    const blobs: Blob[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: (blob: Blob) => {
+        blobs.push(blob);
+        return "blob:departments-test";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    stubApi({ departments: departmentsFor(FLAGGED) });
+    renderWithProviders(<DepartmentsContent />, URL_PARAMS);
+    await loadedLinks();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Export CSV" }));
+
+    const [head = [], ...records] = ((await blobs[0]?.text()) ?? "")
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0)
+      .map((line) => line.split(","));
+    const eng = records.find(
+      (r) => r[head.indexOf("Department")] === "Engineering",
+    );
+    expect(eng?.[head.indexOf("Cost")]).toBe("600");
+    expect(eng?.[head.indexOf("Models without a price")]).toBe("1");
+  });
+});

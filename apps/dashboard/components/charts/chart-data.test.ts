@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   toCostTrendSeries,
   toModelBreakdownSlices,
+  toPriceMissingSeries,
   toTeamTrendSeries,
   toTopDepartmentBars,
 } from "./chart-data";
@@ -470,5 +471,58 @@ describe("toTeamTrendSeries", () => {
     toTeamTrendSeries(input, { "team-a": "Research" });
 
     expect(input).toEqual(teamTrend);
+  });
+});
+
+// Design System -- Price missing (unit PM1), PM-D3 and PM-D1 / T-PM5: a model
+// without a price has no point and no slice; it is listed on its own so the
+// chart can say so instead of dropping it silently.
+describe("price missing (PM-D3, T-PM5)", () => {
+  it("draws no point for the flagged model on a day, and none as 0", () => {
+    const flagged: DailyTrendPoint = {
+      ...day("2026-10-03", { "claude-opus": 5 }, 0),
+      priceMissingCount: 1,
+    };
+    const { rows, series } = toCostTrendSeries([flagged], "model");
+
+    expect(rows[0]).not.toHaveProperty("claude-haiku");
+    expect(series.map((s) => s.key)).not.toContain("claude-haiku");
+  });
+
+  it("keeps a flagged model out of the slices and lists it, with its model colour token, in toPriceMissingSeries", () => {
+    const byModel: ModelBreakdown[] = [
+      breakdown("claude-opus", 10),
+      { ...breakdown("claude-haiku", 0), priceMissing: true },
+    ];
+
+    expect(
+      toModelBreakdownSlices(byModel, 0).map((slice) => slice.key),
+    ).toEqual(["claude-opus"]);
+    expect(toPriceMissingSeries(byModel)).toEqual([
+      {
+        key: "claude-haiku",
+        label: MODEL_META["claude-haiku"].displayName,
+        colorVar: MODEL_META["claude-haiku"].chartToken,
+      },
+    ]);
+    expect(toPriceMissingSeries([breakdown("claude-opus", 10)])).toEqual([]);
+  });
+});
+
+// Coordinator ruling 2026-12-02 (PM1 review, B2): a partly flagged row keeps its
+// priced sum as a slice and carries its count, so the table can say incomplete.
+describe("toModelBreakdownSlices -- partly flagged model (B2, PM-D1, PM-D6)", () => {
+  it("keeps the priced slice and carries priceMissingCount", () => {
+    const byModel: ModelBreakdown[] = [
+      { ...breakdown("claude-opus", 10), priceMissingCount: 1 },
+      breakdown("claude-sonnet", 5),
+    ];
+    const slices = toModelBreakdownSlices(byModel, 0);
+    expect(slices.map((s) => [s.key, s.cost])).toEqual([
+      ["claude-opus", 10],
+      ["claude-sonnet", 5],
+    ]);
+    expect(slices[0]).toMatchObject({ priceMissingCount: 1 });
+    expect(slices[1]?.priceMissingCount ?? 0).toBe(0);
   });
 });

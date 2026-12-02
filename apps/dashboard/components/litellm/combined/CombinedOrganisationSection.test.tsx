@@ -225,3 +225,50 @@ describe("CombinedOrganisationSection", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing, PM-D6 coordinator ruling 2026-12-02 (PM1
+// review, B1): with priceMissingCount above 0 the note and its count show beside
+// the Bedrock amount / combined total and the billed-versus-reported difference
+// is hidden (a partial sum would read as a gap); count 0 is unchanged.
+describe("CombinedOrganisationSection -- price missing (B1, PM-D2, PM-D6)", () => {
+  it("count 1: shows the incomplete note with the count and hides the billed-versus-reported difference", async () => {
+    stubRoutes({ [PATH]: orgShow({ priceMissingCount: 1 }) });
+    renderWithProviders(<CombinedOrganisationSection range={RANGE} />);
+    const region = await screen.findByRole("region", {
+      name: "Combined usage",
+    });
+    expect(region).toHaveTextContent("incomplete");
+    expect(region).toHaveTextContent("1 model has no price today");
+    expect(within(region).getByTestId("combined-total")).toHaveTextContent(
+      "$16.20",
+    );
+    expect(within(region).queryByText(/billed than reported/)).toBeNull();
+    expect(within(region).queryByText(/Billed and reported match/)).toBeNull();
+    expect(within(region).queryByText(/4\.0%/)).toBeNull();
+  });
+
+  it("count 0: no note and the difference still shows", async () => {
+    stubRoutes({ [PATH]: orgShow({ priceMissingCount: 0 }) });
+    renderWithProviders(<CombinedOrganisationSection range={RANGE} />);
+    const region = await screen.findByRole("region", {
+      name: "Combined usage",
+    });
+    expect(region).not.toHaveTextContent("incomplete");
+    expect(
+      within(region).getByText(/\$0\.20 less billed than reported/),
+    ).toBeInTheDocument();
+  });
+
+  it("LiteLLM not configured: the note shows beside the Bedrock amount", async () => {
+    stubRoutes({
+      [PATH]: { ...ORG_NOT_CONFIGURED, priceMissingCount: 2 },
+    });
+    renderWithProviders(<CombinedOrganisationSection range={RANGE} />);
+    const region = await screen.findByRole("region", {
+      name: "Combined usage",
+    });
+    expect(region).toHaveTextContent("Bedrock $15.00");
+    expect(region).toHaveTextContent("incomplete");
+    expect(region).toHaveTextContent("2 models have no price today");
+  });
+});

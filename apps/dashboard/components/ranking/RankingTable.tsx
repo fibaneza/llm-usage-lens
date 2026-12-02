@@ -5,6 +5,7 @@ import { type ReactNode, useMemo } from "react";
 
 import { ExportButton } from "@/components/table/ExportButton";
 import { UsageTable } from "@/components/table/UsageTable";
+import { withPriceMissingColumn } from "@/lib/csv";
 
 import { RANKING_COLUMNS, RANKING_CSV_COLUMNS } from "./ranking-columns";
 import { buildRankingRows, type RankingTableRow } from "./ranking-rows";
@@ -57,8 +58,10 @@ export function RankingTable({
       toolbarActions={({ rows, visibleColumnIds }) => (
         <ExportButton
           filename={filename}
-          columns={visibleColumnIds.flatMap(
-            (id) => RANKING_CSV_COLUMNS[id] ?? [],
+          columns={withPriceMissingColumn(
+            visibleColumnIds.flatMap((id) => RANKING_CSV_COLUMNS[id] ?? []),
+            rows,
+            (row) => row.priceMissingCount,
           )}
           rows={rows}
           disabled={pending || rows.length === 0}

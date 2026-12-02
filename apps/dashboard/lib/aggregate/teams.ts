@@ -5,20 +5,36 @@ import type {
 } from "@llm-usage-lens/shared";
 
 import { dailyTrend, groupBy, modelBreakdown, totalsOf } from "./common";
-import { splitCosts } from "./non-model";
+import { priceMissingModels, splitCosts } from "./non-model";
 import { aggregateServiceRows } from "./services";
 import { aggregateUserRows } from "./users";
 
 const byCostDesc = (a: { cost: number }, b: { cost: number }) =>
   b.cost - a.cost;
 
+function scopeToDepartment(
+  rollups: readonly DatedDailyRollup[],
+  departmentId: string | undefined,
+): readonly DatedDailyRollup[] {
+  return departmentId
+    ? rollups.filter((r) => r.departmentId === departmentId)
+    : rollups;
+}
+
+// Distinct flagged models over the teams returned (PM-D2, PM-D6).
+export function teamsPriceMissingCount(
+  rollups: readonly DatedDailyRollup[],
+  options: { departmentId?: string } = {},
+): number {
+  return priceMissingModels(scopeToDepartment(rollups, options.departmentId))
+    .size;
+}
+
 export function aggregateTeams(
   rollups: readonly DatedDailyRollup[],
   options: { departmentId?: string } = {},
 ): TeamRow[] {
-  const scoped = options.departmentId
-    ? rollups.filter((r) => r.departmentId === options.departmentId)
-    : rollups;
+  const scoped = scopeToDepartment(rollups, options.departmentId);
   return [...groupBy(scoped, (r) => r.teamId).entries()]
     .map(([teamId, list]) => teamRow(teamId, list))
     .sort(byCostDesc);

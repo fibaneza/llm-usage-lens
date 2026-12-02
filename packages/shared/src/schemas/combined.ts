@@ -26,6 +26,8 @@ function hiddenFor<T extends z.ZodRawShape>(shape: T) {
 }
 
 const money = z.number();
+// Price missing (design-system spec, unit PM1, PM-D4).
+const priceMissingCount = z.number().int().nonnegative().optional();
 const moneyOrNull = z.number().nullable();
 
 // show <-> the gateway is configured; warn <-> it is not.
@@ -39,6 +41,7 @@ const consistent = (v: { visibility: string; gatewayConfigured: boolean }) =>
 
 export const CombinedOrganisationFigureSchema = z.object({
   bedrockExact: money,
+  priceMissingCount,
   gatewaySlice: money,
   bedrockDirect: money,
   litellm: moneyOrNull,
@@ -58,6 +61,7 @@ export const CombinedOrganisationFigureSchema = z.object({
 const teamFigureShape = {
   teamId: z.string(),
   teamName: z.string(),
+  priceMissingCount,
   bedrockDirect: money,
   gatewaySlice: money,
   litellm: moneyOrNull,

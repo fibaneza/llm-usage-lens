@@ -6,7 +6,7 @@ import {
 } from "@llm-usage-lens/shared";
 import { revalidateTag } from "next/cache";
 
-import { aggregateTeams } from "@/lib/aggregate/teams";
+import { aggregateTeams, teamsPriceMissingCount } from "@/lib/aggregate/teams";
 import { accessErrorResponse, auditContext } from "@/lib/api/access-route";
 import { loadRangeRollups } from "@/lib/api/load-range-rollups";
 import { loadManager } from "@/lib/api/matrix-route";
@@ -33,9 +33,11 @@ export const GET = withRoute(async (request, _ctx, session) => {
   );
   const rollups = await loadRangeRollups(dateFrom, dateTo);
   const scope = await scopeFor(session, rollups);
+  const scoped = teamRollups(scope, rollups);
   return jsonData(
     TeamsResponseSchema.parse({
-      teams: aggregateTeams(teamRollups(scope, rollups), { departmentId }),
+      teams: aggregateTeams(scoped, { departmentId }),
+      priceMissingCount: teamsPriceMissingCount(scoped, { departmentId }),
     }),
   );
 });

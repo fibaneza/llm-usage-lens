@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 
+import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { formatUsd } from "@/components/charts/chart-data";
 import { LiteLLMReportedBadge } from "@/components/litellm/LiteLLMReportedBadge";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ type CombinedFigureProps = {
   byProvider?: readonly { provider: string; spend: number }[];
   costEstimated: boolean;
   provisional: boolean;
+  priceMissingCount?: number;
 };
 
 // LiteLLM spec -- Combined usage (L6), UI pieces: the parts are always text,
@@ -27,6 +29,7 @@ export function CombinedFigure({
   byProvider = [],
   costEstimated,
   provisional,
+  priceMissingCount = 0,
 }: CombinedFigureProps) {
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -39,6 +42,7 @@ export function CombinedFigure({
         >
           {formatUsd(combined)}
         </span>
+        <IncompleteNote count={priceMissingCount} />
         {costEstimated ? (
           <Badge variant="outline">Includes estimates</Badge>
         ) : null}
@@ -48,6 +52,7 @@ export function CombinedFigure({
         className="text-cell text-muted-foreground flex flex-wrap items-center gap-x-2"
       >
         <span>{`Direct Bedrock ${formatUsd(bedrockDirect)} · Via LiteLLM ${formatUsd(litellm)}`}</span>
+        <IncompleteNote count={priceMissingCount > 0 ? null : 0} />
         <LiteLLMReportedBadge />
       </p>
       {provisional ? (

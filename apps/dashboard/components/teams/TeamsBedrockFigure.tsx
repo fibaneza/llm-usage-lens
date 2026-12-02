@@ -13,6 +13,8 @@ export function TeamsBedrockFigure({ range }: { range: DateRange }) {
   return (
     <BedrockTotalFigure
       total={teams?.teams.reduce((sum, team) => sum + team.cost, 0)}
+      incomplete={(teams?.priceMissingCount ?? 0) > 0}
+      incompleteCount={teams?.priceMissingCount ?? 0}
       note="All teams"
     />
   );

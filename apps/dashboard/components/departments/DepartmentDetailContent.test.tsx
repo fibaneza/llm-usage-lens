@@ -583,3 +583,125 @@ describe("DepartmentDetailContent -- failure isolation (T-P5S1)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D2 and PM-D3 / T-PM4, T-PM5: the
+// Total cost KPI and a team's cost are sums ("incomplete" and the count); no
+// change vs the previous period is shown for cost while it is incomplete
+// (PM-D6); the cost-by-team chart carries its note.
+describe("DepartmentDetailContent -- price missing (PM-D2, PM-D3, PM-D6, T-PM4, T-PM5)", () => {
+  const FLAGGED: DepartmentDetailResponse = {
+    ...CURRENT,
+    priceMissingCount: 1,
+    teams: [
+      {
+        ...(CURRENT.teams[1] as DepartmentDetailResponse["teams"][number]),
+        priceMissingCount: 1,
+      },
+      CURRENT.teams[0] as DepartmentDetailResponse["teams"][number],
+    ],
+    teamTrend: [
+      {
+        date: "2026-01-20",
+        teams: [{ teamId: "team-b", cost: 190, priceMissingCount: 1 }],
+      },
+    ],
+  };
+
+  it("Total cost shows the amount, 'incomplete' and the count, and no change for cost; tokens keep theirs", async () => {
+    stubApi({ departmentDetail: detailFor(FLAGGED) });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    const total = screen.getByRole("group", { name: "Total cost" });
+    expect(total).toHaveTextContent("$600.00");
+    expect(total).toHaveTextContent("incomplete");
+    expect(total).toHaveTextContent("1 model has no price today");
+    expect(
+      within(total).queryByRole("img", { name: /vs previous period/ }),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Cost" })).queryByRole("img", {
+        name: /vs previous period/,
+      }),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Tokens" })).getByRole("img", {
+        name: /vs previous period/,
+      }),
+    ).toBeVisible();
+  });
+
+  it("marks only the flagged team's cost in the teams table as incomplete", async () => {
+    stubApi({ departmentDetail: detailFor(FLAGGED) });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    const table = within(section("Teams breakdown")).getByRole("table");
+    const rows = within(table).getAllByRole("row");
+    const research = rows.find((r) => r.textContent?.includes("Research"));
+    const platform = rows.find((r) => r.textContent?.includes("Platform"));
+    expect(research).toHaveTextContent("incomplete");
+    expect(platform).not.toHaveTextContent("incomplete");
+  });
+
+  it("shows the chart note on the cost-by-team chart", async () => {
+    stubApi({ departmentDetail: detailFor(FLAGGED) });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    expect(
+      await within(section("Cost by team over time")).findByText(
+        "A model with no price today has no point in this chart.",
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeVisible();
+  });
+});
+
+// Coordinator ruling 2026-12-02 (PM1 review, W7; PM-D3 strict): a team's point
+// is absent on a day it has a flagged model, so the teamTrend itself carries no
+// flag; the chart note still shows from the department's count.
+describe("DepartmentDetailContent -- team trend with a flagged day (W7, PM-D3)", () => {
+  it("shows the chart note when a team has no point on the flagged day", async () => {
+    const gap: DepartmentDetailResponse = {
+      ...CURRENT,
+      priceMissingCount: 1,
+      teamTrend: [
+        {
+          date: "2026-01-19",
+          teams: [
+            { teamId: "team-a", cost: 90 },
+            { teamId: "team-b", cost: 210 },
+          ],
+        },
+        { date: "2026-01-20", teams: [{ teamId: "team-a", cost: 110 }] },
+      ],
+    };
+    stubApi({ departmentDetail: detailFor(gap) });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    expect(
+      await within(section("Cost by team over time")).findByText(
+        "A model with no price today has no point in this chart.",
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows no note when the department has no flagged model", async () => {
+    stubApi({ departmentDetail: detailFor(CURRENT) });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+    await within(section("Cost by team over time")).findByRole("img", {
+      name: /Cost trend by team/,
+    });
+    expect(
+      within(section("Cost by team over time")).queryByText(
+        /has no point in this chart/,
+      ),
+    ).toBeNull();
+  });
+});

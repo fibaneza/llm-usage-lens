@@ -3,6 +3,8 @@
 import { createContext, useContext } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import { IncompleteNote } from "@/components/display/IncompleteNote";
+import { PriceMissing } from "@/components/display/PriceMissing";
 
 export type FigureFormat = "full" | "compact";
 
@@ -50,6 +52,33 @@ export function UsdFigure({ value, className }: FigureProps) {
   return (
     <span className={className} title={compact ? full : undefined}>
       {compact ? compactUsdFormatter.format(value) : full}
+    </span>
+  );
+}
+
+type CostFigureProps = {
+  value: number;
+  // PM-D1: one model with no price reads "Price missing", never `$0.00`.
+  priceMissing?: boolean;
+  // PM-D2: a sum that leaves out unpriced models says "incomplete" and the count.
+  priceMissingCount?: number;
+  className?: string;
+};
+
+// Design System -- Price missing (unit PM1): the money cell for a cost that may
+// be flagged.
+export function CostFigure({
+  value,
+  priceMissing = false,
+  priceMissingCount = 0,
+  className,
+}: CostFigureProps) {
+  if (priceMissing) return <PriceMissing />;
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <UsdFigure value={value} className={className} />
+      <IncompleteNote count={priceMissingCount} />
     </span>
   );
 }

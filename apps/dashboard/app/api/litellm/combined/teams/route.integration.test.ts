@@ -12,6 +12,7 @@ import {
   signInWithRoles,
   stubLiteLLMEnv,
 } from "@/test/fakes/fake-litellm-views";
+import { buildRollup, toStoredRollup } from "@/test/fixtures/rollup-builder";
 import { signInAs } from "@/test/fixtures/scope-fixtures";
 import type { CallerName } from "@/test/fixtures/scope-fixtures";
 import {
@@ -24,7 +25,11 @@ import {
   storeGateway,
 } from "@/test/support/litellm-combined-support";
 import { holdFetch, macrotask, trackSettled } from "@/test/support/fetch-hold";
-import { TEST_TABLE_NAME, testDoc } from "@/test/support/test-support";
+import {
+  TEST_TABLE_NAME,
+  loadFixtures,
+  testDoc,
+} from "@/test/support/test-support";
 
 // Source: docs/specs/2026-11-10-litellm.md - "Combined usage and My usage (L6)":
 // Routes (GET /api/litellm/combined/teams?dateFrom&dateTo: Admin, org-admin,
@@ -268,5 +273,49 @@ describe("GET /api/litellm/combined/teams: states", () => {
     await as("admin");
     const { res } = await get("dateFrom=2026-01-01&dateTo=2026-06-01");
     await expectError(res, 400, "BAD_REQUEST");
+  });
+});
+
+// Source: docs/specs/2026-05-15-design-system.md - "Price missing (unit PM1)":
+// PM-D4 (priceMissingCount on a sum, 0 when none), PM-D6 (the combined figures
+// count the flagged models of the same rollups); test T-PM2. Contract: the
+// figure schema gains priceMissingCount.
+describe("GET /api/litellm/combined/teams: price missing (PM1, T-PM2)", () => {
+  const flaggedRollup = () =>
+    loadFixtures({
+      rollups: [
+        toStoredRollup(
+          buildRollup({
+            date: "2026-10-02",
+            accountId: "111122223333",
+            departmentId: "dept-eng",
+            departmentName: "Engineering",
+            teamId: "team-a",
+            teamName: "A",
+            models: { "claude-opus": { cost: 0, priceMissing: true } },
+          }),
+        ),
+      ],
+    });
+
+  it("carries priceMissingCount per team row: 0 without a flagged entry, the count on the flagged team only", async () => {
+    await storeGateway({ accountIds: [GW_ACCOUNT_B] });
+    installCombined(state, PER_TEAM);
+    await as("admin");
+    const before = CombinedTeamsResponseSchema.parse((await get()).body.data);
+    expect((before.teams ?? []).every((t) => t.priceMissingCount === 0)).toBe(
+      true,
+    );
+    await flaggedRollup();
+    const after = CombinedTeamsResponseSchema.parse((await get()).body.data);
+    const counts = Object.fromEntries(
+      (after.teams ?? []).map((t) => [t.teamId, t.priceMissingCount]),
+    );
+    expect(counts["team-a"]).toBe(1);
+    expect(
+      Object.entries(counts)
+        .filter(([id]) => id !== "team-a")
+        .every(([, c]) => c === 0),
+    ).toBe(true);
   });
 });

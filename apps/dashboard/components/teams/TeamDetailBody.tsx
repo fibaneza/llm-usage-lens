@@ -5,6 +5,7 @@ import { Coins, Hash, Users } from "lucide-react";
 import { formatUsd } from "@/components/charts/chart-data";
 import { AccountIdBadge } from "@/components/display/AccountIdBadge";
 import { EmptyState } from "@/components/display/EmptyState";
+import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { MetricCard } from "@/components/display/MetricCard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -97,6 +98,9 @@ export function TeamDetailBody({ id, range, urlRange }: TeamDetailBodyProps) {
               title="Total cost"
               value={formatUsd(team.cost)}
               icon={Coins}
+              description={
+                <IncompleteNote count={team.priceMissingCount ?? 0} />
+              }
             />
             <MetricCard
               title="Tokens"

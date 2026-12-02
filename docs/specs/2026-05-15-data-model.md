@@ -333,8 +333,8 @@ Attributes:
 > without `cost` is read as `cost: 0` with `priceMissing: true`, so the
 > cost invariant and every existing consumer are unchanged (agent
 > decision, 2026-12-01: changing the type for every consumer belongs to
-> the unit that shows the marker; T-CL14). **Until unit PM1 shows "price
-> missing" for such an entry, the collector must not go live**
+> the unit that shows the marker; T-CL14). Unit PM1 shows "Price
+> missing" for such an entry (Design System — *Price missing*)
 > (implementation-phases — *Round 5*).
 >
 > *Agent decision (2026-12-01, unit CL2):* a model entry with

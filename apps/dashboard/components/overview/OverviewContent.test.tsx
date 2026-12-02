@@ -826,3 +826,76 @@ describe("OverviewContent - empty chart sections (T-P5S3, T-P5S5)", () => {
     }
   });
 });
+
+// Design System -- Price missing (unit PM1): PM-D2 (Total Cost is a sum: amount,
+// "incomplete" and the count; no change vs the previous period while it is
+// incomplete), PM-D1 and PM-D3 (a flagged model is listed as "Price missing" in
+// the model distribution, with the chart note) / T-PM4, T-PM5. PM-D6: the count
+// counts distinct models.
+describe("OverviewContent — price missing (PM-D1..PM-D3, T-PM4, T-PM5)", () => {
+  const flagged = overviewFixture({
+    priceMissingCount: 1,
+    byModel: [
+      ...overviewFixture().byModel,
+      {
+        model: "claude-haiku",
+        cost: 0,
+        priceMissing: true,
+        inputTokens: 10,
+        outputTokens: 5,
+        invocations: 1,
+      },
+    ],
+  });
+
+  it("Total Cost keeps the sum of the priced models and adds 'incomplete' with the count, and shows no change vs the previous period", async () => {
+    stubApi({
+      overview: overviewFor(flagged),
+      syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
+    });
+    renderWithProviders(<OverviewContent />, URL_PARAMS);
+
+    const total = await card("Total Cost");
+    expect(total).toHaveTextContent("$1,234.56");
+    expect(total).toHaveTextContent("incomplete");
+    expect(total).toHaveTextContent("1 model has no price today");
+    expect(
+      within(total).queryByRole("img", { name: /vs previous period/ }),
+    ).toBeNull();
+  });
+
+  it("Total Cost adds nothing, and keeps its change vs the previous period, with a count of 0", async () => {
+    stubApi({
+      overview: overviewFor(overviewFixture({ priceMissingCount: 0 })),
+      syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
+    });
+    renderWithProviders(<OverviewContent />, URL_PARAMS);
+
+    const total = await card("Total Cost");
+    expect(total).not.toHaveTextContent("incomplete");
+    expect(
+      within(total).getByRole("img", { name: /vs previous period/ }),
+    ).toBeVisible();
+  });
+
+  it("lists the flagged model as 'Price missing' in the model distribution, never as $0.00, with the chart note", async () => {
+    stubApi({
+      overview: overviewFor(flagged),
+      syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
+    });
+    renderWithProviders(<OverviewContent />, URL_PARAMS);
+
+    const row = await screen.findByRole(
+      "row",
+      { name: /Claude Haiku/ },
+      { timeout: 5000 },
+    );
+    expect(row).toHaveTextContent("Price missing");
+    expect(row).not.toHaveTextContent("$0.00");
+    expect(
+      screen.getAllByText(
+        "A model with no price today has no point in this chart.",
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+});

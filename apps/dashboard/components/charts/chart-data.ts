@@ -34,7 +34,10 @@ export type CostTrendRow = {
 
 export type TeamTrend = DepartmentDetailResponse["teamTrend"];
 
-export type ModelBreakdownSlice = ChartSeries & { cost: number };
+export type ModelBreakdownSlice = ChartSeries & {
+  cost: number;
+  priceMissingCount?: number;
+};
 
 export type TopDepartmentBar = OverviewResponse["topDepartments"][number];
 
@@ -120,14 +123,30 @@ export function toModelBreakdownSlices(
   nonModelCost: number,
 ): ModelBreakdownSlice[] {
   const slices: ModelBreakdownSlice[] = byModel
-    .filter((entry) => entry.cost > 0)
-    .map((entry) => ({ ...modelSeries(entry.model), cost: entry.cost }));
+    .filter((entry) => !entry.priceMissing && entry.cost > 0)
+    .map((entry) => ({
+      ...modelSeries(entry.model),
+      cost: entry.cost,
+      ...(entry.priceMissingCount
+        ? { priceMissingCount: entry.priceMissingCount }
+        : {}),
+    }));
 
   if (nonModelCost > 0) {
     slices.push({ ...NON_MODEL_SERIES, cost: nonModelCost });
   }
 
   return slices;
+}
+
+// Design System -- Price missing (unit PM1), PM-D1/PM-D3: a flagged model has no
+// slice or bar; it is listed on its own so the chart can say so.
+export function toPriceMissingSeries(
+  byModel: readonly ModelBreakdown[],
+): ChartSeries[] {
+  return byModel
+    .filter((entry) => entry.priceMissing)
+    .map((entry) => modelSeries(entry.model));
 }
 
 export function toTopDepartmentBars(

@@ -3,7 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 
 import { numericColumn } from "@/components/table/column-helpers";
-import { CountFigure, UsdFigure } from "@/components/table/figures";
+import { CostFigure, CountFigure } from "@/components/table/figures";
 import type { CsvColumn } from "@/lib/csv";
 import { withDateRange } from "@/lib/date-range-search-params";
 
@@ -31,7 +31,12 @@ export function teamsColumns(
     numericColumn<TeamRow>({
       accessorKey: "cost",
       header: "Cost",
-      cell: ({ row }) => <UsdFigure value={row.original.cost} />,
+      cell: ({ row }) => (
+        <CostFigure
+          value={row.original.cost}
+          priceMissingCount={row.original.priceMissingCount}
+        />
+      ),
     }),
     numericColumn<TeamRow>({
       id: "tokens",

@@ -747,3 +747,72 @@ describe("computePerson (Person P)", () => {
     expect(person).toMatchObject({ bedrockDirect: 0, litellm: 0, combined: 0 });
   });
 });
+
+// Source: docs/specs/2026-05-15-design-system.md - "Price missing (unit PM1)":
+// PM-D4 (a sum returns priceMissingCount, 0 when none), PM-D6 (the combined
+// figures count the flagged models of the same rollups; the figure's top-level
+// cost excludes the flagged entry); test T-PM1.
+// Contract: computeOrganisation and computeTeam return priceMissingCount
+// (distinct flagged models among the rollups they sum); computePerson is not
+// affected (a flagged entry has no byUser).
+describe("price missing (PM1, T-PM1)", () => {
+  const flagged = (accountId: string, teamId: string, teamName: string) =>
+    rollup({
+      accountId,
+      teamId,
+      teamName,
+      models: {
+        "claude-opus": { cost: 0, priceMissing: true },
+        "claude-sonnet": { cost: 10, byUser: { [ALICE]: 10 } },
+      },
+    });
+
+  it("organisation counts distinct flagged models across all rollups; the number is unchanged by the flag", () => {
+    const rollups = [
+      flagged(SHARED_ACCT, "team-a", "A"),
+      flagged(GW_ACCT, "team-gw", "GW"),
+    ];
+    const org = computeOrganisation({
+      rollups,
+      gateway: ACCOUNT_FORM,
+      litellm: REPORT,
+    });
+    expect(org.priceMissingCount).toBe(1);
+    expect(org.bedrockExact).toBeCloseTo(20, 6);
+  });
+
+  it("team counts only its own rollups' flagged models", () => {
+    const rollups = [
+      flagged(SHARED_ACCT, "team-a", "A"),
+      rollup({
+        accountId: "123456789012",
+        teamId: "team-other",
+        teamName: "Other",
+        models: { "claude-sonnet": { cost: 1, byUser: { z: 1 } } },
+      }),
+    ];
+    const a = computeTeam({
+      teamId: "team-a",
+      rollups,
+      gateway: NONE,
+      litellm: rows(),
+    });
+    const other = computeTeam({
+      teamId: "team-other",
+      rollups,
+      gateway: NONE,
+      litellm: rows(),
+    });
+    expect(a.priceMissingCount).toBe(1);
+    expect(other.priceMissingCount).toBe(0);
+  });
+
+  it("count is 0 when nothing is flagged (PM-D4)", () => {
+    const org = computeOrganisation({
+      rollups: accountFormRollups(),
+      gateway: ACCOUNT_FORM,
+      litellm: REPORT,
+    });
+    expect(org.priceMissingCount).toBe(0);
+  });
+});

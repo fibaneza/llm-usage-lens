@@ -3,6 +3,7 @@
 import { CombinedOrganisationResponseSchema } from "@llm-usage-lens/shared";
 
 import { formatUsd } from "@/components/charts/chart-data";
+import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { Panel } from "@/components/display/Panel";
 import { Badge } from "@/components/ui/badge";
 
@@ -49,8 +50,9 @@ function OrganisationContent({ range }: { range: CombinedRange }) {
             <p className="text-muted-foreground text-sm">
               LiteLLM not configured
             </p>
-            <p className="text-cell text-muted-foreground">
-              {`Bedrock ${formatUsd(response.bedrockExact)}`}
+            <p className="text-cell text-muted-foreground flex flex-wrap items-center gap-x-2">
+              <span>{`Bedrock ${formatUsd(response.bedrockExact)}`}</span>
+              <IncompleteNote count={response.priceMissingCount ?? 0} />
             </p>
           </>
         ) : (
@@ -62,11 +64,13 @@ function OrganisationContent({ range }: { range: CombinedRange }) {
               byProvider={response.byProvider}
               costEstimated={response.costEstimated}
               provisional={response.provisional}
+              priceMissingCount={response.priceMissingCount}
             />
             <p className="text-cell text-muted-foreground">
               {`Billed via LiteLLM ${formatUsd(response.gatewaySlice)}`}
             </p>
-            {response.reconciliation ? (
+            {response.reconciliation &&
+            (response.priceMissingCount ?? 0) === 0 ? (
               <p className="text-cell text-muted-foreground">
                 {reconciliationText(response.reconciliation)}
               </p>

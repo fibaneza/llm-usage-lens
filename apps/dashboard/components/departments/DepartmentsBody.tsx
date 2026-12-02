@@ -8,6 +8,7 @@ import { ExportButton } from "@/components/table/ExportButton";
 import { UsageTable } from "@/components/table/UsageTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDepartments } from "@/hooks/useDepartments";
+import { withPriceMissingColumn } from "@/lib/csv";
 import { type DateRange, previousRange } from "@/lib/date-range";
 import { sectionData } from "@/lib/query/section-data";
 
@@ -37,7 +38,11 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
   const columns = useMemo(() => departmentsColumns(urlRange), [urlRange]);
   const data = useMemo<DepartmentTableRow[]>(() => {
     const previousCosts = new Map(
-      (previous.data?.departments ?? []).map((d) => [d.departmentId, d.cost]),
+      (previous.data?.departments ?? []).map((d) => [
+        d.departmentId,
+        // An incomplete previous period is not comparable (PM-D6).
+        (d.priceMissingCount ?? 0) > 0 ? null : d.cost,
+      ]),
     );
     return (departments?.departments ?? []).map((department) => ({
       ...department,
@@ -81,8 +86,10 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
       toolbarActions={({ rows, visibleColumnIds }) => (
         <ExportButton
           filename={`departments-${range.dateFrom}-${range.dateTo}.csv`}
-          columns={visibleColumnIds.flatMap(
-            (id) => DEPARTMENTS_CSV_COLUMNS[id] ?? [],
+          columns={withPriceMissingColumn(
+            visibleColumnIds.flatMap((id) => DEPARTMENTS_CSV_COLUMNS[id] ?? []),
+            rows,
+            (row) => row.priceMissingCount,
           )}
           rows={rows}
         />

@@ -147,3 +147,59 @@ describe("ModelBreakdownChart", () => {
     expect(container.querySelector(".recharts-legend-wrapper")).toBeNull();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D1 and PM-D3 / T-PM5: a model
+// without a price is no longer dropped silently -- it is listed as "Price
+// missing" with no segment, and the chart's note appears.
+describe("ModelBreakdownChart -- price missing (PM-D1, PM-D3, T-PM5)", () => {
+  const haiku = {
+    key: "claude-haiku",
+    label: "Claude Haiku",
+    colorVar: "--color-model-haiku",
+  };
+
+  it("lists the flagged model as 'Price missing' in the data table, draws no segment for it and shows the note", async () => {
+    const { container } = await renderChart(
+      <ModelBreakdownChart slices={slices} priceMissingModels={[haiku]} />,
+    );
+
+    const row = screen.getByRole("row", { name: /Claude Haiku/ });
+    expect(row).toHaveTextContent("Price missing");
+    expect(row).not.toHaveTextContent("$0.00");
+    expect(seriesFills(container, ".recharts-sector")).toHaveLength(3);
+    expect(
+      screen.getByText(
+        "A model with no price today has no point in this chart.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows no note when no model is flagged", async () => {
+    await renderChart(<ModelBreakdownChart slices={slices} />);
+
+    expect(screen.queryByText(/has no point in this chart/)).toBeNull();
+  });
+});
+
+// Coordinator ruling 2026-12-02 (PM1 review, B2): a partly priced model row in
+// the data table shows its amount and the incomplete note with the count.
+describe("ModelBreakdownChart -- partly priced row (B2, PM-D1, PM-D6)", () => {
+  it("shows the amount and 'incomplete' with the count, not 'Price missing'", async () => {
+    await renderChart(
+      <ModelBreakdownChart
+        slices={[
+          { ...slices[0], priceMissingCount: 1 } as Slices[number],
+          ...slices.slice(1),
+        ]}
+      />,
+    );
+    const row = screen.getByRole("row", { name: /Claude Opus/ });
+    expect(row).toHaveTextContent("$12.34");
+    expect(row).toHaveTextContent("incomplete");
+    expect(row).toHaveTextContent("1 model has no price today");
+    expect(row).not.toHaveTextContent("Price missing");
+    expect(
+      screen.getByRole("row", { name: /Other models/ }),
+    ).not.toHaveTextContent("incomplete");
+  });
+});

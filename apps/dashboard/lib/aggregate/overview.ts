@@ -21,11 +21,15 @@ export function aggregateOverview(
   const { cost: totalCost, ...totals } = totalsOf(rollups);
   const byDept = groupBy(rollups, (r) => r.departmentId);
   const topDepartments = [...byDept.entries()]
-    .map(([departmentId, list]) => ({
-      departmentId,
-      departmentName: list[list.length - 1]?.departmentName ?? departmentId,
-      cost: totalsOf(list).cost,
-    }))
+    .map(([departmentId, list]) => {
+      const { cost, priceMissingCount } = totalsOf(list);
+      return {
+        departmentId,
+        departmentName: list[list.length - 1]?.departmentName ?? departmentId,
+        cost,
+        priceMissingCount,
+      };
+    })
     .sort((a, b) => b.cost - a.cost)
     .slice(0, options.topN ?? DEFAULT_TOP_N);
   const byModel = modelBreakdown(rollups);

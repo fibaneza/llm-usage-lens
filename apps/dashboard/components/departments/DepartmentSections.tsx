@@ -9,7 +9,7 @@ import { CostEstimateIndicator } from "@/components/display/CostEstimateIndicato
 import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
 import { numericColumn } from "@/components/table/column-helpers";
-import { CountFigure, UsdFigure } from "@/components/table/figures";
+import { CostFigure, CountFigure, UsdFigure } from "@/components/table/figures";
 import { RankCell } from "@/components/table/RankingList";
 import { UsageTable } from "@/components/table/UsageTable";
 import type { DateRange } from "@/lib/date-range";
@@ -30,7 +30,12 @@ const TEAM_COLUMNS: ColumnDef<Team>[] = [
   numericColumn<Team>({
     accessorKey: "cost",
     header: "Cost",
-    cell: ({ row }) => <UsdFigure value={row.original.cost} />,
+    cell: ({ row }) => (
+      <CostFigure
+        value={row.original.cost}
+        priceMissingCount={row.original.priceMissingCount}
+      />
+    ),
   }),
   numericColumn<Team>({
     accessorKey: "inputTokens",
@@ -100,6 +105,7 @@ export function DepartmentSections({
             groupBy="team"
             data={department.teamTrend}
             teamNames={teamNames}
+            incomplete={(department.priceMissingCount ?? 0) > 0}
           />
         )}
       </Panel>

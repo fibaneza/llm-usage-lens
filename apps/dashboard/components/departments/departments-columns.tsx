@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { DeltaBadge } from "@/components/display/DeltaBadge";
 import { numericColumn } from "@/components/table/column-helpers";
-import { CountFigure, UsdFigure } from "@/components/table/figures";
+import { CostFigure, CountFigure } from "@/components/table/figures";
 import type { CsvColumn } from "@/lib/csv";
 import { withDateRange } from "@/lib/date-range-search-params";
 
@@ -52,18 +52,24 @@ export function departmentsColumns(
     numericColumn<DepartmentTableRow>({
       accessorKey: "cost",
       header: "Cost",
-      cell: ({ row }) => <UsdFigure value={row.original.cost} />,
+      cell: ({ row }) => (
+        <CostFigure
+          value={row.original.cost}
+          priceMissingCount={row.original.priceMissingCount}
+        />
+      ),
     }),
     {
       id: "change",
       header: "Change",
       enableSorting: false,
-      cell: ({ row }) => (
-        <DeltaBadge
-          current={row.original.cost}
-          previous={row.original.previousCost}
-        />
-      ),
+      cell: ({ row }) =>
+        (row.original.priceMissingCount ?? 0) > 0 ? null : (
+          <DeltaBadge
+            current={row.original.cost}
+            previous={row.original.previousCost}
+          />
+        ),
     },
     numericColumn<DepartmentTableRow>({
       id: "tokens",
@@ -99,7 +105,9 @@ export const DEPARTMENTS_CSV_COLUMNS: Record<
   change: {
     header: "Change",
     value: (row) =>
-      row.previousCost === null || row.previousCost === 0
+      row.previousCost === null ||
+      row.previousCost === 0 ||
+      (row.priceMissingCount ?? 0) > 0
         ? ""
         : roundToTenth(
             ((row.cost - row.previousCost) / row.previousCost) * 100,

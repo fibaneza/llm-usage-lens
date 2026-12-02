@@ -4,7 +4,10 @@ import type { TeamDetailResponse } from "@llm-usage-lens/shared";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { LazyModelUsageBarChart } from "@/components/charts/LazyCharts";
-import { toModelBreakdownSlices } from "@/components/charts/chart-data";
+import {
+  toModelBreakdownSlices,
+  toPriceMissingSeries,
+} from "@/components/charts/chart-data";
 import { CostEstimateIndicator } from "@/components/display/CostEstimateIndicator";
 import { EmptyState } from "@/components/display/EmptyState";
 import { Panel } from "@/components/display/Panel";
@@ -96,6 +99,7 @@ export function TeamSections({ team, range }: TeamSectionsProps) {
   const resetKey = `${range.dateFrom}:${range.dateTo}`;
   const between = `between ${range.dateFrom} and ${range.dateTo}`;
   const modelSlices = toModelBreakdownSlices(team.byModel, 0);
+  const priceMissingModels = toPriceMissingSeries(team.byModel);
 
   return (
     <>
@@ -138,10 +142,13 @@ export function TeamSections({ team, range }: TeamSectionsProps) {
         boundaryTitle="model usage"
         resetKeys={[resetKey]}
       >
-        {modelSlices.length === 0 ? (
+        {modelSlices.length === 0 && priceMissingModels.length === 0 ? (
           <EmptyState size="sm" title={`No model usage ${between}`} />
         ) : (
-          <LazyModelUsageBarChart slices={modelSlices} />
+          <LazyModelUsageBarChart
+            slices={modelSlices}
+            priceMissingModels={priceMissingModels}
+          />
         )}
       </Panel>
     </>

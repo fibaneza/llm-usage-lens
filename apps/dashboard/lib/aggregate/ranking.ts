@@ -7,6 +7,7 @@ import type {
 
 import { mergeAttribution } from "./attribution";
 import { groupBy } from "./common";
+import { priceMissingModels } from "./non-model";
 
 export type RankingSortField = NonNullable<RankingQuery["sortBy"]>;
 
@@ -33,10 +34,14 @@ function entityRow(
     outputTokens: 0,
     invocations: 0,
   };
+  let entries = 0;
+  let flaggedEntries = 0;
   for (const r of list) {
     if (model) {
       const usage = r.models[model];
       if (!usage) continue;
+      entries += 1;
+      if (usage.priceMissing) flaggedEntries += 1;
       row.cost += usage.cost;
       row.inputTokens += usage.inputTokens;
       row.outputTokens += usage.outputTokens;
@@ -47,6 +52,14 @@ function entityRow(
       row.outputTokens += r.outputTokens;
       row.invocations += r.invocations;
     }
+  }
+  // PM-D1 (one model: every entry flagged) and PM-D6 (a sum counts the flagged
+  // models of the same rollups).
+  if (model) {
+    if (entries > 0 && flaggedEntries === entries) row.priceMissing = true;
+    else if (flaggedEntries > 0) row.priceMissingCount = 1;
+  } else {
+    row.priceMissingCount = priceMissingModels(list).size;
   }
   return row;
 }
@@ -82,6 +95,10 @@ export function rankEntities(
   const sortBy = options.sortBy ?? "cost";
   const direction = options.order === "asc" ? 1 : -1;
   return candidates(rollups, options)
-    .sort((a, b) => direction * (a[sortBy] - b[sortBy]))
+    .sort(
+      (a, b) =>
+        Number(a.priceMissing === true) - Number(b.priceMissing === true) ||
+        direction * (a[sortBy] - b[sortBy]),
+    )
     .slice(0, options.limit);
 }

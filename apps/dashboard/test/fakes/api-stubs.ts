@@ -453,8 +453,13 @@ export function teamRowFixture(
   };
 }
 
-export function teamsBody(teams: TeamRow[]) {
-  return { data: { teams } };
+export function teamsBody(teams: TeamRow[], priceMissingCount?: number) {
+  return {
+    data:
+      priceMissingCount === undefined
+        ? { teams }
+        : { teams, priceMissingCount },
+  };
 }
 
 // A `/api/teams/<id>` body (Data Model -- Zod Validation Schemas,

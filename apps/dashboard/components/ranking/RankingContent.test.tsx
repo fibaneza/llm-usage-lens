@@ -1519,3 +1519,194 @@ describe("RankingContent — compact workspace page frame", () => {
     expect(cells[1]).not.toHaveClass("text-right");
   });
 });
+
+// Design System -- Price missing (unit PM1): PM-D1 (a one-model cost cell reads
+// "Price missing" with its help, never $0.00, and sorts last), PM-D2 (a sum adds
+// "incomplete" and the count and shows no change vs the previous period) and
+// PM-D6 (CSV: the text in a one-model cell; a sum keeps its number and gains a
+// "Models without a price" column) / T-PM3, T-PM4.
+describe("RankingContent — price missing (PM-D1, PM-D2, PM-D6, T-PM3, T-PM4)", () => {
+  const MODEL_URL = { searchParams: { ...RANGE, model: "claude-haiku" } };
+  const FILTERED: RankingRow[] = [
+    row({ id: "dept-eng", name: "Engineering", cost: 600 }),
+    row({ id: "dept-ops", name: "Operations", cost: 0, priceMissing: true }),
+    row({ id: "dept-zero", name: "Zero spend", cost: 0 }),
+  ];
+  const FILTERED_NAMES = ["Engineering", "Operations", "Zero spend"];
+  const SUMS: RankingRow[] = [
+    row({
+      id: "dept-eng",
+      name: "Engineering",
+      cost: 600,
+      priceMissingCount: 1,
+    }),
+    row({ id: "dept-data", name: "Data Science", cost: 300 }),
+  ];
+
+  function captureCsv(): Blob[] {
+    const blobs: Blob[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: (blob: Blob) => {
+        blobs.push(blob);
+        return "blob:ranking-test";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    return blobs;
+  }
+
+  async function exportedLines(blobs: Blob[]): Promise<string[][]> {
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Export CSV" }));
+    return ((await blobs[0]?.text()) ?? "")
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0)
+      .map((line) => line.split(","));
+  }
+
+  it("shows 'Price missing' with its help in the flagged row's cost cell, never $0.00, and sorts it last in both directions", async () => {
+    stubApi({
+      ranking: rankingFor({ departments: { current: FILTERED, previous: [] } }),
+    });
+    renderWithProviders(<RankingContent />, MODEL_URL);
+    const table = await loadedTable();
+
+    const flagged = rowFor(table, "Operations");
+    expect(within(flagged).getByText("Price missing")).toBeVisible();
+    expect(
+      within(flagged).getByRole("button", { name: "About price missing" }),
+    ).toBeVisible();
+    expect(flagged).not.toHaveTextContent("$0.00");
+    expect(orderedNames(table, FILTERED_NAMES)).toEqual([
+      "Engineering",
+      "Zero spend",
+      "Operations",
+    ]);
+
+    await userEvent.setup().click(within(header(/^Cost/)).getByRole("button"));
+
+    expect(orderedNames(table, FILTERED_NAMES)).toEqual([
+      "Zero spend",
+      "Engineering",
+      "Operations",
+    ]);
+  });
+
+  it("adds 'incomplete' and the count to a sum, drops its change vs the previous period, and leaves a complete row as it was", async () => {
+    stubApi({
+      ranking: rankingFor({
+        departments: {
+          current: SUMS,
+          previous: [
+            row({ id: "dept-eng", name: "Engineering", cost: 500 }),
+            row({ id: "dept-data", name: "Data Science", cost: 600 }),
+          ],
+        },
+      }),
+    });
+    renderWithProviders(<RankingContent />, URL_PARAMS);
+    const table = await loadedTable();
+
+    const incomplete = rowFor(table, "Engineering");
+    expect(incomplete).toHaveTextContent("$600.00");
+    expect(incomplete).toHaveTextContent("incomplete");
+    expect(incomplete).toHaveTextContent("1 model has no price today");
+    expect(
+      within(incomplete).queryByRole("img", { name: /vs previous period/ }),
+    ).toBeNull();
+    const complete = rowFor(table, "Data Science");
+    expect(complete).not.toHaveTextContent("incomplete");
+    expect(
+      within(complete).getByRole("img", { name: /vs previous period/ }),
+    ).toBeVisible();
+  });
+
+  // Coordinator ruling 2026-12-02 (PM1 review, B2): with a model filter a partly
+  // flagged row has the priced sum and a count, and no priceMissing.
+  it("with a model filter, a partly flagged row shows its priced amount and 'incomplete' with the count, not 'Price missing' (B2, PM-D1, PM-D6)", async () => {
+    stubApi({
+      ranking: rankingFor({
+        departments: {
+          current: [
+            row({
+              id: "dept-eng",
+              name: "Engineering",
+              cost: 30,
+              priceMissingCount: 1,
+            }),
+            row({
+              id: "dept-ops",
+              name: "Operations",
+              cost: 0,
+              priceMissing: true,
+            }),
+          ],
+          previous: [],
+        },
+      }),
+    });
+    renderWithProviders(<RankingContent />, MODEL_URL);
+    const table = await loadedTable();
+
+    const partly = rowFor(table, "Engineering");
+    expect(partly).toHaveTextContent("$30.00");
+    expect(partly).toHaveTextContent("incomplete");
+    expect(partly).toHaveTextContent("1 model has no price today");
+    expect(partly).not.toHaveTextContent("Price missing");
+    expect(rowFor(table, "Operations")).toHaveTextContent("Price missing");
+  });
+
+  it("CSV: a one-model cost cell reads 'Price missing', not 0", async () => {
+    const blobs = captureCsv();
+    stubApi({
+      ranking: rankingFor({ departments: { current: FILTERED, previous: [] } }),
+    });
+    renderWithProviders(<RankingContent />, MODEL_URL);
+    await loadedTable();
+
+    const [head = [], ...records] = await exportedLines(blobs);
+
+    const flagged = records.find(
+      (r) => r[head.indexOf("Name")] === "Operations",
+    );
+    expect(flagged?.[head.indexOf("Cost")]).toBe("Price missing");
+  });
+
+  it("CSV: a sum keeps its number and gains a 'Models without a price' column only when a row is incomplete", async () => {
+    const blobs = captureCsv();
+    stubApi({
+      ranking: rankingFor({ departments: { current: SUMS, previous: [] } }),
+    });
+    renderWithProviders(<RankingContent />, URL_PARAMS);
+    await loadedTable();
+
+    const [head = [], ...records] = await exportedLines(blobs);
+
+    const eng = records.find((r) => r[head.indexOf("Name")] === "Engineering");
+    expect(eng?.[head.indexOf("Cost")]).toBe("600");
+    expect(eng?.[head.indexOf("Models without a price")]).toBe("1");
+    const data = records.find(
+      (r) => r[head.indexOf("Name")] === "Data Science",
+    );
+    expect(data?.[head.indexOf("Models without a price")]).toBe("0");
+  });
+
+  it("CSV: no 'Models without a price' column when every row is complete (count 0 adds nothing)", async () => {
+    const blobs = captureCsv();
+    stubApi({ ranking: rankingFor() });
+    renderWithProviders(<RankingContent />, URL_PARAMS);
+    await loadedTable();
+
+    const [head = []] = await exportedLines(blobs);
+
+    expect(head).not.toContain("Models without a price");
+  });
+});

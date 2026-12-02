@@ -72,11 +72,14 @@ const TEAMS: TeamRow[] = [
   row({ teamId: "team a/b", teamName: "Odd Id", cost: 10 }),
 ];
 
-function teamsFor(all: TeamRow[] = TEAMS) {
+function teamsFor(all: TeamRow[] = TEAMS, priceMissingCount?: number) {
   return (url: URL) => {
     const dep = url.searchParams.get("departmentId");
     return apiResponse(
-      teamsBody(dep ? all.filter((t) => t.departmentId === dep) : all),
+      teamsBody(
+        dep ? all.filter((t) => t.departmentId === dep) : all,
+        priceMissingCount,
+      ),
     );
   };
 }
@@ -663,5 +666,82 @@ describe("TeamsContent -- Teams without an AWS account section (T-P5S1, T-P5S2)"
       }),
     ).toBeVisible();
     expect(stub.orgUnitsRequests().length).toBeGreaterThan(before);
+  });
+});
+
+// Design System -- Price missing (unit PM1), PM-D2 and PM-D6 / T-PM4: a team's
+// cost is a sum; with a model that has no price it shows the amount,
+// "incomplete" and the count, the Bedrock figure says "incomplete" too, and the
+// CSV keeps the number and gains a "Models without a price" column.
+describe("TeamsContent -- price missing (PM-D2, PM-D6, T-PM4)", () => {
+  const FLAGGED = [
+    { ...(TEAMS[0] as TeamRow), priceMissingCount: 1 },
+    ...TEAMS.slice(1),
+  ];
+
+  it("adds 'incomplete' and the count to the flagged team's cost cell only, and to the Bedrock figure", async () => {
+    // The route always sends the response's distinct count (PM1 review, W6).
+    stubApi({ teams: teamsFor(FLAGGED, 1), departments });
+    renderWithProviders(<TeamsContent />, URL_PARAMS);
+    const table = await screen.findByRole("table");
+
+    const rows = dataRows(table);
+    const payments = rows.find((r) => r.textContent?.includes("Payments"));
+    expect(payments).toHaveTextContent("$600.00");
+    expect(payments).toHaveTextContent("incomplete");
+    expect(payments).toHaveTextContent("1 model has no price today");
+    expect(
+      rows.find((r) => r.textContent?.includes("Ledger")),
+    ).not.toHaveTextContent("incomplete");
+    expect(
+      await screen.findByTestId("source-figure-bedrock"),
+    ).toHaveTextContent("incomplete");
+  });
+
+  it("the Bedrock figure shows 'incomplete' with the response's distinct count, not a sum of the rows (PM-D2, PM-D6)", async () => {
+    const both = FLAGGED.map((t) => ({ ...t, priceMissingCount: 1 }));
+    stubApi({
+      teams: () => apiResponse(teamsBody(both, 1)),
+      departments,
+    });
+    renderWithProviders(<TeamsContent />, URL_PARAMS);
+    const figure = await screen.findByTestId("source-figure-bedrock");
+    await waitFor(() => expect(figure).toHaveTextContent("incomplete"));
+    expect(figure).toHaveTextContent("1 model has no price today");
+  });
+
+  it("CSV: keeps the number and adds a 'Models without a price' column with the count", async () => {
+    const blobs: Blob[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: (blob: Blob) => {
+        blobs.push(blob);
+        return "blob:teams-test";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    stubApi({ teams: teamsFor(FLAGGED, 1), departments });
+    renderWithProviders(<TeamsContent />, URL_PARAMS);
+    await screen.findByRole("table");
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Export CSV" }));
+
+    const [head = [], ...records] = ((await blobs[0]?.text()) ?? "")
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0)
+      .map((line) => line.split(","));
+    const pay = records.find(
+      (r) => r[head.indexOf("Team Name")] === "Payments",
+    );
+    expect(pay?.[head.indexOf("Cost")]).toBe("600");
+    expect(pay?.[head.indexOf("Models without a price")]).toBe("1");
   });
 });

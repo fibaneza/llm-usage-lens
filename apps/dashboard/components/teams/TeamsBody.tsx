@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDepartments } from "@/hooks/useDepartments";
 import { useTeams } from "@/hooks/useTeams";
 import type { DateRange } from "@/lib/date-range";
+import { withPriceMissingColumn } from "@/lib/csv";
 import { sectionData } from "@/lib/query/section-data";
 
 import { DepartmentFilter } from "./DepartmentFilter";
@@ -108,8 +109,10 @@ export function TeamsBody({
       toolbarActions={({ rows, visibleColumnIds }) => (
         <ExportButton
           filename={`teams-${range.dateFrom}-${range.dateTo}.csv`}
-          columns={visibleColumnIds.flatMap(
-            (id) => TEAMS_CSV_COLUMNS[id] ?? [],
+          columns={withPriceMissingColumn(
+            visibleColumnIds.flatMap((id) => TEAMS_CSV_COLUMNS[id] ?? []),
+            rows,
+            (row) => row.priceMissingCount,
           )}
           rows={rows}
         />

@@ -114,3 +114,30 @@ describe("CombinedFigure", () => {
     ).toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D2 and PM-D6, coordinator
+// ruling 2026-12-02 (PM1 review, B1): the Bedrock part of a combined figure is
+// a sum from the rollups, so it carries the count beside the combined total
+// and the "Direct Bedrock" line; with count 0 nothing is added.
+describe("CombinedFigure -- price missing (B1, PM-D2, PM-D6)", () => {
+  it("count 1: the incomplete note with the count shows beside the combined total and the Direct Bedrock line", () => {
+    render(<CombinedFigure {...BASE} priceMissingCount={1} />);
+    const total = screen.getByTestId("combined-total");
+    const parts = screen.getByTestId("combined-parts");
+    expect(total.parentElement).toHaveTextContent("incomplete");
+    expect(total.parentElement).toHaveTextContent("1 model has no price today");
+    expect(parts).toHaveTextContent("incomplete");
+    expect(total).toHaveTextContent("$16.20");
+    expect(parts.textContent).toMatch(/Direct Bedrock \$10\.00/);
+  });
+
+  it("count 2 reads in the plural; count 0 and no count add nothing", () => {
+    const { unmount } = render(
+      <CombinedFigure {...BASE} priceMissingCount={2} />,
+    );
+    expect(screen.getAllByText("2 models have no price today").length).toBe(1);
+    unmount();
+    render(<CombinedFigure {...BASE} priceMissingCount={0} />);
+    expect(screen.queryByText(/incomplete/)).toBeNull();
+  });
+});

@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { PriceMissingChartNote } from "@/components/display/PriceMissingChartNote";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 import { ChartEmptyState } from "./ChartEmptyState";
@@ -26,6 +27,9 @@ type CostTrendChartProps =
       groupBy: "team";
       data: DepartmentDetailResponse["teamTrend"];
       teamNames?: Readonly<Record<string, string>>;
+      // PM-D3: a team's point is absent on a flagged day, so the department's own
+      // count carries the note (PM1 review ruling, 2026-12-02).
+      incomplete?: boolean;
     };
 
 const MISSING_VALUE = "—";
@@ -52,6 +56,14 @@ export function CostTrendChart(props: CostTrendChartProps) {
   const groupLabel = props.groupBy;
 
   if (rows.length === 0) return <ChartEmptyState />;
+
+  const incomplete =
+    props.groupBy === "team"
+      ? props.incomplete === true ||
+        props.data.some((day) =>
+          day.teams.some((team) => (team.priceMissingCount ?? 0) > 0),
+        )
+      : props.data.some((point) => (point.priceMissingCount ?? 0) > 0);
 
   return (
     <div>
@@ -114,6 +126,7 @@ export function CostTrendChart(props: CostTrendChartProps) {
         </ResponsiveContainer>
       </div>
       <ChartLegend items={series} />
+      {incomplete ? <PriceMissingChartNote /> : null}
       <div className="sr-only">
         <table>
           <caption>{`Cost trend by ${groupLabel}, USD per UTC day`}</caption>

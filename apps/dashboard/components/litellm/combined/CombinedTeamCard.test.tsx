@@ -139,3 +139,35 @@ describe("CombinedTeamCard", () => {
     ).toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing, PM-D6 coordinator ruling 2026-12-02 (PM1
+// review, B1): the team's Bedrock part is a sum, so its card carries the note.
+describe("CombinedTeamCard -- price missing (B1, PM-D2, PM-D6)", () => {
+  it("count 1: the incomplete note with the count shows in the card; count 0 shows none", async () => {
+    stubRoutes({
+      "/api/litellm/combined/teams/team-pay": teamShow({
+        priceMissingCount: 1,
+      }),
+    });
+    const first = renderWithProviders(
+      <CombinedTeamCard teamId="team-pay" range={RANGE} />,
+    );
+    const region = await screen.findByRole("region", {
+      name: "Combined usage",
+    });
+    expect(region).toHaveTextContent("incomplete");
+    expect(region).toHaveTextContent("1 model has no price today");
+    first.unmount();
+
+    stubRoutes({
+      "/api/litellm/combined/teams/team-pay": teamShow({
+        priceMissingCount: 0,
+      }),
+    });
+    renderWithProviders(<CombinedTeamCard teamId="team-pay" range={RANGE} />);
+    const clean = await screen.findByRole("region", {
+      name: "Combined usage",
+    });
+    expect(clean).not.toHaveTextContent("incomplete");
+  });
+});

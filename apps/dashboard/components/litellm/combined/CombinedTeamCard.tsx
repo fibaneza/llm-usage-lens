@@ -45,6 +45,7 @@ function TeamContent({
             litellm={litellm}
             costEstimated={response.costEstimated}
             provisional={response.provisional}
+            priceMissingCount={response.priceMissingCount}
           />
         )}
         {response.gatewaySlice > 0 ? (

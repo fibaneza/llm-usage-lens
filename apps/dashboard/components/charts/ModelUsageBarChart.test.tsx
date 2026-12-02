@@ -125,3 +125,56 @@ describe("ModelUsageBarChart", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D1 and PM-D3 / T-PM5: the bar
+// of a model without a price is absent, its table cell reads "Price missing",
+// and the chart's note appears.
+describe("ModelUsageBarChart -- price missing (PM-D1, PM-D3, T-PM5)", () => {
+  it("lists the flagged model as 'Price missing', draws no bar for it and shows the note", async () => {
+    const { container } = await renderChart(
+      <ModelUsageBarChart
+        slices={slices}
+        priceMissingModels={[
+          {
+            key: "claude-sonnet",
+            label: "Claude Sonnet",
+            colorVar: "--color-model-sonnet",
+          },
+        ]}
+      />,
+    );
+
+    const row = screen.getByRole("row", { name: /Claude Sonnet/ });
+    expect(row).toHaveTextContent("Price missing");
+    expect(row).not.toHaveTextContent("$0.00");
+    expect(seriesFills(container, ".recharts-rectangle")).toHaveLength(2);
+    expect(
+      screen.getByText(
+        "A model with no price today has no point in this chart.",
+      ),
+    ).toBeVisible();
+  });
+});
+
+// Coordinator ruling 2026-12-02 (PM1 review, B2): a partly priced model row in
+// the data table shows its amount and the incomplete note with the count.
+describe("ModelUsageBarChart -- partly priced row (B2, PM-D1, PM-D6)", () => {
+  it("shows the amount and 'incomplete' with the count, not 'Price missing'", async () => {
+    await renderChart(
+      <ModelUsageBarChart
+        slices={[
+          { ...slices[0], priceMissingCount: 1 } as Slices[number],
+          ...slices.slice(1),
+        ]}
+      />,
+    );
+    const row = screen.getByRole("row", { name: /Claude Opus/ });
+    expect(row).toHaveTextContent("$412.34");
+    expect(row).toHaveTextContent("incomplete");
+    expect(row).toHaveTextContent("1 model has no price today");
+    expect(row).not.toHaveTextContent("Price missing");
+    expect(
+      screen.getByRole("row", { name: /Claude Haiku/ }),
+    ).not.toHaveTextContent("incomplete");
+  });
+});

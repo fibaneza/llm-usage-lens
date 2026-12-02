@@ -38,6 +38,10 @@ const RollupPieces = DailyRollupBaseSchema.pick({
 
 const Cost = z.number().nonnegative();
 
+// Price missing (design-system spec, unit PM1, PM-D4): the count of distinct
+// models with no list price in a sum; 0 when none.
+const PriceMissingCount = z.number().int().nonnegative().optional();
+
 const TotalsShape = {
   cost: Cost,
   modelCost: Cost,
@@ -45,6 +49,7 @@ const TotalsShape = {
   inputTokens: RollupPieces.shape.inputTokens,
   outputTokens: RollupPieces.shape.outputTokens,
   invocations: RollupPieces.shape.invocations,
+  priceMissingCount: PriceMissingCount,
 };
 
 const NonModelCategoryTotalSchema = z.object({
@@ -59,11 +64,14 @@ const DailyTrendPointSchema = z.object({
   modelCost: Cost,
   nonModelCost: Cost,
   byModel: z.partialRecord(ModelKeySchema, Cost),
+  priceMissingCount: PriceMissingCount,
 });
 
 const ModelBreakdownSchema = z.object({
   model: ModelKeySchema,
   cost: Cost,
+  priceMissing: z.boolean().optional(),
+  priceMissingCount: PriceMissingCount,
   inputTokens: RollupPieces.shape.inputTokens,
   outputTokens: RollupPieces.shape.outputTokens,
   invocations: RollupPieces.shape.invocations,
@@ -119,6 +127,8 @@ const RankingRowSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   cost: Cost,
+  priceMissing: z.boolean().optional(),
+  priceMissingCount: PriceMissingCount,
   costEstimated: z.boolean(),
   inputTokens: RollupPieces.shape.inputTokens,
   outputTokens: RollupPieces.shape.outputTokens,
@@ -132,6 +142,7 @@ export const OverviewResponseSchema = z.object({
   inputTokens: RollupPieces.shape.inputTokens,
   outputTokens: RollupPieces.shape.outputTokens,
   invocations: RollupPieces.shape.invocations,
+  priceMissingCount: PriceMissingCount,
   costFinalized: z.boolean(),
   activeAccounts: z.number().int().nonnegative(),
   mostUsedModel: ModelKeySchema.nullable(),
@@ -143,6 +154,7 @@ export const OverviewResponseSchema = z.object({
       departmentId: RollupPieces.shape.departmentId,
       departmentName: RollupPieces.shape.departmentName,
       cost: Cost,
+      priceMissingCount: PriceMissingCount,
     }),
   ),
 });
@@ -164,12 +176,22 @@ export const DepartmentDetailResponseSchema = DepartmentRowSchema.extend({
   teamTrend: z.array(
     z.object({
       date: UtcDaySchema,
-      teams: z.array(z.object({ teamId: z.string(), cost: Cost })),
+      teams: z.array(
+        z.object({
+          teamId: z.string(),
+          cost: Cost,
+          priceMissingCount: PriceMissingCount,
+        }),
+      ),
     }),
   ),
 });
 
-export const TeamsResponseSchema = z.object({ teams: z.array(TeamRowSchema) });
+export const TeamsResponseSchema = z.object({
+  teams: z.array(TeamRowSchema),
+  // PM-D2, PM-D6: distinct models with no price across the teams returned.
+  priceMissingCount: z.number().int().nonnegative().optional(),
+});
 
 export const TeamDetailResponseSchema = TeamRowSchema.extend({
   nonModelByCategory: z.array(NonModelCategoryTotalSchema),

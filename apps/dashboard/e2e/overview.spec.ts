@@ -795,3 +795,65 @@ test.describe("overview page - loaded state", () => {
     await expect(page.locator(SKELETONS)).toHaveCount(0);
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D1/PM-D2/PM-D3 / T-PM6: with one
+// model flagged today, Total Cost says "incomplete" with the count, the model
+// distribution lists the model as "Price missing" (never $0.00) with the chart
+// note, and the page has no serious or critical axe violation.
+test.describe("overview page - price missing (T-PM6)", () => {
+  test.beforeEach(async ({ context }) => {
+    await signInAsTestUser(context);
+  });
+
+  test("shows the incomplete note and the 'Price missing' row, and passes axe", async ({
+    page,
+  }) => {
+    const base = overviewBody().data;
+    await fulfillJson(
+      page,
+      OVERVIEW_URL,
+      overviewBody({
+        priceMissingCount: 1,
+        byModel: [
+          ...base.byModel,
+          {
+            model: "claude-haiku",
+            cost: 0,
+            priceMissing: true,
+            inputTokens: 10,
+            outputTokens: 5,
+            invocations: 1,
+          },
+        ],
+      }),
+    );
+    await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.goto(`/dashboard?${RANGE_QUERY}`);
+    await waitForHydration(page);
+
+    const totalCost = metric(page, "Total Cost");
+    await expect(totalCost).toContainText("$1,234.56");
+    await expect(totalCost).toContainText("incomplete");
+    await expect(totalCost).toContainText("1 model has no price today");
+    const haikuRow = chartTable(page, MODEL_CAPTION).getByRole("row", {
+      name: /Claude Haiku/,
+    });
+    await expect(haikuRow).toContainText("Price missing");
+    await expect(haikuRow).not.toContainText("$0.00");
+    await expect(
+      page
+        .getByText("A model with no price today has no point in this chart.")
+        .first(),
+    ).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const blocking = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(blocking.map((v) => ({ id: v.id, help: v.help }))).toEqual([]);
+  });
+});

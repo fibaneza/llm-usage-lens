@@ -6,7 +6,11 @@ import { aggregateDepartmentDetail } from "./departments";
 import { aggregateOverview } from "./overview";
 import { splitCosts } from "./non-model";
 import { rankEntities } from "./ranking";
-import { aggregateTeamDetail, aggregateTeams } from "./teams";
+import {
+  aggregateTeamDetail,
+  aggregateTeams,
+  teamsPriceMissingCount,
+} from "./teams";
 
 const acct = (n: number) => String(n).padStart(12, "0");
 
@@ -128,7 +132,12 @@ describe("aggregateOverview", () => {
   it("lists top departments by cost, limited by topN", () => {
     const o = aggregateOverview(rollups, { topN: 1 });
     expect(o.topDepartments).toEqual([
-      { departmentId: "dept-finance", departmentName: "Finance", cost: 50 },
+      {
+        departmentId: "dept-finance",
+        departmentName: "Finance",
+        cost: 50,
+        priceMissingCount: 0,
+      },
     ]);
   });
 
@@ -151,7 +160,12 @@ describe("aggregateOverview", () => {
       renamed("2026-10-03", "New Dept"),
     ]);
     expect(o.topDepartments).toEqual([
-      { departmentId: "dept-renamed", departmentName: "New Dept", cost: 12 },
+      {
+        departmentId: "dept-renamed",
+        departmentName: "New Dept",
+        cost: 12,
+        priceMissingCount: 0,
+      },
     ]);
   });
 
@@ -178,8 +192,18 @@ describe("aggregateOverview", () => {
       day("2026-10-02", "dept-b", "B New", 3),
     ]);
     expect(o.topDepartments).toEqual([
-      { departmentId: "dept-a", departmentName: "A New", cost: 20 },
-      { departmentId: "dept-b", departmentName: "B New", cost: 6 },
+      {
+        departmentId: "dept-a",
+        departmentName: "A New",
+        cost: 20,
+        priceMissingCount: 0,
+      },
+      {
+        departmentId: "dept-b",
+        departmentName: "B New",
+        cost: 6,
+        priceMissingCount: 0,
+      },
     ]);
   });
 
@@ -390,8 +414,14 @@ describe("aggregateDepartmentDetail topUsers / teamTrend", () => {
   it("teamTrend gives per-day per-team cost, date asc", () => {
     const d = aggregateDepartmentDetail(rollups, "dept-finance");
     expect(d.teamTrend).toEqual([
-      { date: "2026-10-02", teams: [{ teamId: "team-ledger", cost: 30 }] },
-      { date: "2026-10-03", teams: [{ teamId: "team-ledger", cost: 20 }] },
+      {
+        date: "2026-10-02",
+        teams: [{ teamId: "team-ledger", cost: 30, priceMissingCount: 0 }],
+      },
+      {
+        date: "2026-10-03",
+        teams: [{ teamId: "team-ledger", cost: 20, priceMissingCount: 0 }],
+      },
     ]);
   });
 });
@@ -530,5 +560,276 @@ describe("aggregateTeams serviceCount / userCount", () => {
       serviceCount: 1,
       userCount: 1,
     });
+  });
+});
+
+// Source: docs/specs/2026-05-15-design-system.md - "Price missing (unit PM1)":
+// PM-D1 (a model row is flagged, sorts last), PM-D2 (a sum adds the others and
+// carries priceMissingCount), PM-D3 (a chart point is absent, not 0), PM-D4
+// (priceMissing on a model entry, priceMissingCount on a sum, 0 when none; the
+// field is absent on an unflagged entry), PM-D6 (count = distinct models;
+// top-level-cost figures count the flagged models of the same rollups); test
+// T-PM1. Data Model - "Price fields in the schema".
+//
+// Contract for the developer: Totals (totalsOf, team/department rows, accounts[])
+// and splitCosts gain priceMissingCount; OverviewResponse gets a top-level
+// priceMissingCount and topDepartments[].priceMissingCount; a DailyTrendPoint
+// gets priceMissingCount and omits a flagged model from byModel; a
+// ModelBreakdown row carries priceMissing: true only when flagged (the key is
+// absent otherwise); a RankingRow carries priceMissing: true (model filter,
+// every entry of that model flagged) or priceMissingCount (no model filter);
+// department teamTrend teams[] gain priceMissingCount.
+describe("price missing (PM1, T-PM1)", () => {
+  const TODAY = "2026-10-04";
+  const flaggedPayments = buildRollup({
+    date: TODAY,
+    accountId: acct(1),
+    models: {
+      "claude-opus": { cost: 0, priceMissing: true },
+      "claude-sonnet": { cost: 4, byUser: { "a@x.com": 4 } },
+    },
+  });
+  // Same model flagged in a second account: still one distinct model.
+  const flaggedPaymentsB = buildRollup({
+    date: TODAY,
+    accountId: acct(2),
+    models: { "claude-opus": { cost: 0, priceMissing: true } },
+  });
+  const withFlag = [...rollups, flaggedPayments, flaggedPaymentsB];
+
+  it("a flagged entry adds nothing to a sum and the count is distinct models (PM-D2, PM-D6)", () => {
+    expect(splitCosts(withFlag)).toMatchObject({
+      modelCost: 47 + 4,
+      priceMissingCount: 1,
+    });
+    const two = buildRollup({
+      date: TODAY,
+      accountId: acct(1),
+      models: {
+        "claude-opus": { cost: 0, priceMissing: true },
+        "claude-haiku": { cost: 0, priceMissing: true },
+      },
+    });
+    expect(splitCosts([two])).toMatchObject({
+      modelCost: 0,
+      priceMissingCount: 2,
+    });
+  });
+
+  it("a range without a flagged entry has count 0 on every sum (PM-D4, PM-D5)", () => {
+    expect(splitCosts(rollups).priceMissingCount).toBe(0);
+    const o = aggregateOverview(rollups);
+    expect(o.priceMissingCount).toBe(0);
+    expect(o.topDepartments.every((d) => d.priceMissingCount === 0)).toBe(true);
+    expect(o.dailyTrend.every((p) => p.priceMissingCount === 0)).toBe(true);
+    expect(o.byModel.some((m) => "priceMissing" in m)).toBe(false);
+    expect(
+      aggregateTeams(rollups).every((t) => t.priceMissingCount === 0),
+    ).toBe(true);
+  });
+
+  it("overview totals and topDepartments carry the count (PM-D2)", () => {
+    const o = aggregateOverview(withFlag);
+    expect(o.priceMissingCount).toBe(1);
+    expect(o.totalCost).toBeCloseTo(18 + 30 + 20 + 4, 6);
+    const eng = o.topDepartments.find(
+      (d) => d.departmentId === "dept-engineering",
+    );
+    const fin = o.topDepartments.find((d) => d.departmentId === "dept-finance");
+    expect(eng?.priceMissingCount).toBe(1);
+    expect(fin?.priceMissingCount).toBe(0);
+  });
+
+  it("dailyTrend leaves the flagged model out of byModel, absent not 0, and the day point carries the count (PM-D3)", () => {
+    const o = aggregateOverview(withFlag);
+    const point = o.dailyTrend.find((p) => p.date === TODAY);
+    expect(point?.byModel).not.toHaveProperty("claude-opus");
+    expect(point?.byModel["claude-sonnet"]).toBe(4);
+    expect(point?.priceMissingCount).toBe(1);
+    expect(
+      o.dailyTrend
+        .filter((p) => p.date !== TODAY)
+        .map((p) => p.priceMissingCount),
+    ).toEqual([0, 0, 0]);
+  });
+
+  it("modelBreakdown rows carry priceMissing only when flagged, and a flagged row sorts last (PM-D1)", () => {
+    const zeroPriced = buildRollup({
+      date: TODAY,
+      accountId: acct(1),
+      models: { "claude-haiku": { cost: 0 } },
+    });
+    const o = aggregateOverview([flaggedPaymentsB, zeroPriced]);
+    expect(o.byModel.map((m) => m.model)).toEqual([
+      "claude-haiku",
+      "claude-opus",
+    ]);
+    expect(o.byModel[1]).toMatchObject({
+      model: "claude-opus",
+      cost: 0,
+      priceMissing: true,
+    });
+    expect(o.byModel[0]).not.toHaveProperty("priceMissing");
+  });
+
+  it("ranking with ?model= marks a flagged-only entity, not a priced one, and sorts it last in both orders (PM-D1)", () => {
+    // Ledger has priced opus (30); Payments has opus only flagged today.
+    const list = [...rollups, flaggedPaymentsB];
+    for (const order of ["desc", "asc"] as const) {
+      const rows = rankEntities(list, {
+        tab: "teams",
+        model: "claude-opus",
+        order,
+        limit: 10,
+      });
+      expect(rows.map((r) => r.id)).toEqual(["team-ledger", "team-payments"]);
+    }
+    const rows = rankEntities(list, {
+      tab: "teams",
+      model: "claude-opus",
+      order: "desc",
+      limit: 10,
+    });
+    expect(rows[0]).not.toHaveProperty("priceMissing");
+    expect(rows[1]).toMatchObject({
+      id: "team-payments",
+      cost: 0,
+      priceMissing: true,
+    });
+  });
+
+  // PM1 review ruling 2026-12-02 (B2): a row whose entries are only partly
+  // flagged shows the priced sum plus the count; Price missing only when every
+  // entry is flagged.
+  it("ranking with ?model= keeps the priced sum and carries priceMissingCount for a partly flagged entity; only an all-flagged one is priceMissing (B2, PM-D1, PM-D6)", () => {
+    const flaggedLedgerToday = buildRollup({
+      date: TODAY,
+      ...FIN,
+      models: { "claude-opus": { cost: 0, priceMissing: true } },
+    });
+    const rows = rankEntities(
+      [...rollups, flaggedLedgerToday, flaggedPaymentsB],
+      { tab: "teams", model: "claude-opus", order: "desc", limit: 10 },
+    );
+    const ledger = rows.find((r) => r.id === "team-ledger");
+    expect(ledger).toMatchObject({ cost: 30, priceMissingCount: 1 });
+    expect(ledger).not.toHaveProperty("priceMissing");
+    const payments = rows.find((r) => r.id === "team-payments");
+    expect(payments).toMatchObject({ cost: 0, priceMissing: true });
+  });
+
+  it("modelBreakdown keeps the priced sum and carries priceMissingCount 1 for a partly flagged model; all flagged is priceMissing (B2, PM-D1, PM-D6)", () => {
+    const pricedOpus = buildRollup({
+      date: "2026-10-03",
+      accountId: acct(1),
+      models: { "claude-opus": { cost: 7 } },
+    });
+    const mixed = aggregateOverview([pricedOpus, flaggedPaymentsB]).byModel;
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]).toMatchObject({
+      model: "claude-opus",
+      cost: 7,
+      priceMissingCount: 1,
+    });
+    expect(mixed[0]).not.toHaveProperty("priceMissing");
+    const allFlagged = aggregateOverview([flaggedPaymentsB]).byModel;
+    expect(allFlagged[0]).toMatchObject({
+      model: "claude-opus",
+      priceMissing: true,
+    });
+  });
+
+  it("ranking without a model filter counts the flagged models of the same rollups on departments and teams (PM-D6)", () => {
+    for (const tab of ["departments", "teams"] as const) {
+      const rows = rankEntities(withFlag, { tab, order: "desc", limit: 10 });
+      const flagged = rows.find((r) =>
+        tab === "departments"
+          ? r.id === "dept-engineering"
+          : r.id === "team-payments",
+      );
+      const other = rows.find((r) =>
+        tab === "departments"
+          ? r.id === "dept-finance"
+          : r.id === "team-ledger",
+      );
+      expect(flagged?.priceMissingCount).toBe(1);
+      expect(other?.priceMissingCount).toBe(0);
+    }
+  });
+
+  it("the department teamTrend leaves a team's point out on a day it has a flagged model, as dailyTrend does (strict PM-D3; PM1 review ruling 2026-12-02, W7)", () => {
+    const d = aggregateDepartmentDetail(withFlag, "dept-engineering");
+    const today = d.teamTrend.find((x) => x.date === TODAY);
+    expect((today?.teams ?? []).map((t) => t.teamId)).not.toContain(
+      "team-payments",
+    );
+    // Days without a flagged model keep the team's point and its cost.
+    const earlier = d.teamTrend.filter((x) => x.date !== TODAY);
+    expect(earlier.map((x) => x.teams.map((t) => t.teamId))).toEqual([
+      ["team-payments"],
+      ["team-payments"],
+    ]);
+    expect(d.priceMissingCount).toBe(1);
+    expect(
+      d.dailyTrend.find((p) => p.date === TODAY)?.byModel,
+    ).not.toHaveProperty("claude-opus");
+  });
+
+  it("team rows, accounts and the per-model breakdown carry the flag and count (PM-D1, PM-D2)", () => {
+    const t = aggregateTeamDetail(withFlag, "team-payments");
+    expect(t.priceMissingCount).toBe(1);
+    expect(
+      aggregateTeams(withFlag).find((r) => r.teamId === "team-payments")
+        ?.priceMissingCount,
+    ).toBe(1);
+    expect(
+      t.accounts.find((a) => a.accountId === acct(2))?.priceMissingCount,
+    ).toBe(1);
+    expect(
+      t.accounts.find((a) => a.accountId === acct(1))?.priceMissingCount,
+    ).toBe(1);
+    expect(t.byModel.find((m) => m.model === "claude-opus")).toMatchObject({
+      cost: 0,
+      priceMissing: true,
+    });
+    expect(
+      t.byModel.find((m) => m.model === "claude-sonnet"),
+    ).not.toHaveProperty("priceMissing");
+    expect(
+      t.dailyTrend.find((p) => p.date === TODAY)?.byModel,
+    ).not.toHaveProperty("claude-opus");
+  });
+});
+
+// PM-D2 + PM-D6: the sum over several teams counts distinct models, which the
+// per-team counts cannot give. Contract: `teamsPriceMissingCount(rollups,
+// { departmentId? })` in ./teams, scoped like `aggregateTeams`; the /api/teams
+// body carries it as a top-level `priceMissingCount`.
+describe("teamsPriceMissingCount (PM1, PM-D2, PM-D6)", () => {
+  const flagged = (accountN: number, teamId: string, departmentId: string) =>
+    buildRollup({
+      date: "2026-10-04",
+      accountId: acct(accountN),
+      departmentId,
+      teamId,
+      models: { "claude-opus": { cost: 0, priceMissing: true } },
+    });
+
+  it("counts one model flagged in two teams once, while each team row counts it", () => {
+    const list = [
+      flagged(1, "team-a", "dept-x"),
+      flagged(2, "team-b", "dept-y"),
+    ];
+    expect(aggregateTeams(list).map((t) => t.priceMissingCount)).toEqual([
+      1, 1,
+    ]);
+    expect(teamsPriceMissingCount(list)).toBe(1);
+  });
+
+  it("is 0 without a flagged entry and follows the department filter", () => {
+    expect(teamsPriceMissingCount(rollups)).toBe(0);
+    const list = [flagged(1, "team-a", "dept-x")];
+    expect(teamsPriceMissingCount(list, { departmentId: "dept-y" })).toBe(0);
+    expect(teamsPriceMissingCount(list, { departmentId: "dept-x" })).toBe(1);
   });
 });

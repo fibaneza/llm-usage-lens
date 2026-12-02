@@ -16,6 +16,10 @@ export type ModelSpec = {
   invocations?: number;
   byUser?: Record<string, number>;
   byService?: Record<string, number>;
+  // Price missing (design-system spec, unit PM1; data-model — "Price fields in
+  // the schema"): the entry reads as cost 0 with priceMissing true, carries no
+  // byUser/byService and adds nothing to the rollup cost. Pass cost 0.
+  priceMissing?: boolean;
 };
 
 export type RollupSpec = {
@@ -56,6 +60,22 @@ export function buildRollup(
     const input = m.inputTokens ?? 1000;
     const output = m.outputTokens ?? 500;
     const calls = m.invocations ?? 2;
+    if (m.priceMissing) {
+      models[key] = {
+        cost: 0,
+        priceMissing: true,
+        costEstimated: false,
+        inputTokens: input,
+        outputTokens: output,
+        invocations: calls,
+        byUser: {},
+        byService: {},
+      };
+      inputTokens += input;
+      outputTokens += output;
+      invocations += calls;
+      continue;
+    }
     models[key] = {
       cost: m.cost,
       costEstimated: false,
@@ -107,4 +127,23 @@ export function buildRollup(
     lastUpdatedAt: `${spec.date}T13:00:00.000Z`,
     expiresAt: 1_900_000_000,
   };
+}
+
+// The stored form of a rollup: a priceMissing entry has no `cost` attribute
+// (data-model spec — "Price fields in the schema"). Seed a flagged rollup with
+// this, because the read form (cost 0) would store a plain zero-cost entry.
+export function toStoredRollup(
+  rollup: DatedDailyRollup & { expiresAt: number },
+): DatedDailyRollup & { expiresAt: number } {
+  const models: Record<string, unknown> = {};
+  for (const [key, usage] of Object.entries(rollup.models)) {
+    if (usage.priceMissing) {
+      const stored: Record<string, unknown> = { ...usage };
+      delete stored.cost;
+      models[key] = stored;
+    } else {
+      models[key] = usage;
+    }
+  }
+  return { ...rollup, models } as DatedDailyRollup & { expiresAt: number };
 }

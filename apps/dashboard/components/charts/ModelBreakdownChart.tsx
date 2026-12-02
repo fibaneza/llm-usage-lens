@@ -2,20 +2,33 @@
 
 import { Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
+import { IncompleteNote } from "@/components/display/IncompleteNote";
+import { PriceMissing } from "@/components/display/PriceMissing";
+import { PriceMissingChartNote } from "@/components/display/PriceMissingChartNote";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 import { ChartEmptyState } from "./ChartEmptyState";
 import { ChartLegend } from "./ChartLegend";
-import { formatUsd, type ModelBreakdownSlice } from "./chart-data";
+import {
+  formatUsd,
+  type ChartSeries,
+  type ModelBreakdownSlice,
+} from "./chart-data";
 
 type ModelBreakdownChartProps = {
   slices: readonly ModelBreakdownSlice[];
+  priceMissingModels?: readonly ChartSeries[];
 };
 
-export function ModelBreakdownChart({ slices }: ModelBreakdownChartProps) {
+export function ModelBreakdownChart({
+  slices,
+  priceMissingModels = [],
+}: ModelBreakdownChartProps) {
   const reducedMotion = usePrefersReducedMotion();
 
-  if (slices.length === 0) return <ChartEmptyState />;
+  if (slices.length === 0 && priceMissingModels.length === 0) {
+    return <ChartEmptyState />;
+  }
 
   // Recharts 3 deprecates `Cell`; each segment carries its own token fill.
   const segments = slices.map((slice) => ({
@@ -56,12 +69,13 @@ export function ModelBreakdownChart({ slices }: ModelBreakdownChartProps) {
         </ResponsiveContainer>
       </div>
       <ChartLegend
-        items={slices.map((slice) => ({
+        items={[...slices, ...priceMissingModels].map((slice) => ({
           key: slice.key,
           label: slice.label,
           colorVar: slice.colorVar,
         }))}
       />
+      {priceMissingModels.length > 0 ? <PriceMissingChartNote /> : null}
       <div className="sr-only">
         <table>
           <caption>Model distribution by cost, USD</caption>
@@ -75,7 +89,18 @@ export function ModelBreakdownChart({ slices }: ModelBreakdownChartProps) {
             {slices.map((slice) => (
               <tr key={slice.key}>
                 <th scope="row">{slice.label}</th>
-                <td>{formatUsd(slice.cost)}</td>
+                <td>
+                  {formatUsd(slice.cost)}{" "}
+                  <IncompleteNote count={slice.priceMissingCount ?? 0} />
+                </td>
+              </tr>
+            ))}
+            {priceMissingModels.map((model) => (
+              <tr key={model.key}>
+                <th scope="row">{model.label}</th>
+                <td>
+                  <PriceMissing />
+                </td>
               </tr>
             ))}
           </tbody>

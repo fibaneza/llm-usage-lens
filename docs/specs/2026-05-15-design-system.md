@@ -1712,6 +1712,32 @@ never read as a price of zero; Data Model — *Price fields in the schema*):
   a sum (0 when none). The read type of the rollup does not change.
 - **PM-D5 — Where.** Only today's rollup can carry the flag; a range that
   ends before today never shows the marker.
+- **PM-D6 — As built (agent decisions, 2026-12-02, unit PM1).**
+  `priceMissingCount` is the number of **distinct models** without a
+  price among the entries a figure sums ["1 model has no price today"
+  counts models, not accounts or days]. A change against the previous
+  period is not shown while the current sum is incomplete; the note
+  stands in its place [a partial sum against a whole one would read as a
+  drop]. A share of a total stays computed from the priced amounts, and
+  the total carries the note. A CSV export writes **Price missing** in a
+  one-model cost cell, and a sum keeps its number with a column
+  **Models without a price** [a file is read without the note]. The
+  figures built from the rollup's top-level `cost` (Ranking without a
+  model filter, a department's team trend, the combined LiteLLM and
+  Bedrock figures) count the flagged models of the same rollups.
+  The per-user and per-service estimates are not affected: a flagged
+  entry has none (Data Model — *Price fields in the schema*).
+  *Coordinator ruling, 2026-12-02 (PM1 review)* [reason: a partly priced
+  sum is real money plus a known gap; hiding either is wrong]: a row for
+  one model whose entries are only partly flagged (a new model over a
+  multi-day range) shows the priced sum with the **incomplete** note and
+  its count; it shows **Price missing** only when every entry is flagged
+  (Ranking with a model filter and the model breakdown alike). The
+  combined LiteLLM and Bedrock figures show the note beside the Bedrock
+  amount and hide the billed-versus-reported difference while the count
+  is above 0. A department's team trend leaves a team's point out on a
+  day it has a flagged model, as the daily trend does (strict PM-D3), and
+  the chart note says so.
 
 | Test | Proves |
 |---|---|

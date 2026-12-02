@@ -3,14 +3,14 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { CostEstimateIndicator } from "@/components/display/CostEstimateIndicator";
 import { DeltaBadge } from "@/components/display/DeltaBadge";
 import {
+  CostFigure,
   CountFigure,
-  UsdFigure,
   useFigureFormat,
 } from "@/components/table/figures";
 import { numericColumn } from "@/components/table/column-helpers";
 import { PercentOfTotalBar } from "@/components/table/PercentOfTotalBar";
 import { RankCell } from "@/components/table/RankingList";
-import type { CsvColumn } from "@/lib/csv";
+import { PRICE_MISSING_TEXT, type CsvColumn } from "@/lib/csv";
 
 import { changeVsPrevious, type RankingTableRow } from "./ranking-rows";
 
@@ -21,7 +21,11 @@ function CostCell({ row }: { row: RankingTableRow }) {
 
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-      <UsdFigure value={row.cost} />
+      <CostFigure
+        value={row.cost}
+        priceMissing={row.priceMissing}
+        priceMissingCount={row.priceMissingCount}
+      />
       {row.costEstimated ? <CostEstimateIndicator compact={compact} /> : null}
     </span>
   );
@@ -49,7 +53,11 @@ export const RANKING_COLUMNS: ColumnDef<RankingTableRow>[] = [
     ),
   },
   numericColumn<RankingTableRow>({
-    accessorKey: "cost",
+    id: "cost",
+    // A one-model row with no price has no cost to sort by; it sorts last in
+    // both directions (PM-D1).
+    accessorFn: (row) => (row.priceMissing ? undefined : row.cost),
+    sortUndefined: "last",
     header: "Cost",
     cell: ({ row }) => <CostCell row={row.original} />,
   }),
@@ -71,7 +79,12 @@ export const RANKING_COLUMNS: ColumnDef<RankingTableRow>[] = [
   {
     accessorKey: "share",
     header: "% of Total",
-    cell: ({ row }) => <PercentOfTotalBar value={row.original.share} />,
+    cell: ({ row }) =>
+      row.original.priceMissing ? (
+        <span className="text-muted-foreground">—</span>
+      ) : (
+        <PercentOfTotalBar value={row.original.share} />
+      ),
   },
   {
     id: "trend",
@@ -100,7 +113,10 @@ function roundToTenth(value: number): number {
 export const RANKING_CSV_COLUMNS: Record<string, CsvColumn<RankingTableRow>> = {
   rank: { header: "Rank", value: (row) => row.rank },
   name: { header: "Name", value: (row) => row.name },
-  cost: { header: "Cost", value: (row) => row.cost },
+  cost: {
+    header: "Cost",
+    value: (row) => (row.priceMissing ? PRICE_MISSING_TEXT : row.cost),
+  },
   inputTokens: { header: "Input Tokens", value: (row) => row.inputTokens },
   outputTokens: { header: "Output Tokens", value: (row) => row.outputTokens },
   invocations: { header: "Invocations", value: (row) => row.invocations },

@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { formatUsd } from "@/components/charts/chart-data";
 import { DeltaBadge } from "@/components/display/DeltaBadge";
 import { EmptyState } from "@/components/display/EmptyState";
+import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { MetricCard } from "@/components/display/MetricCard";
 import { PeriodComparison } from "@/components/display/PeriodComparison";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -85,6 +86,8 @@ export function DepartmentDetailBody({
     );
   }
 
+  // PM-D2/PM-D6: an incomplete cost has no change vs the previous period.
+  const priceMissingCount = department.priceMissingCount ?? 0;
   const hasUsage =
     stats.totalCost !== 0 || stats.totalTokens !== 0 || stats.invocations !== 0;
 
@@ -115,11 +118,14 @@ export function DepartmentDetailBody({
               value={formatUsd(stats.totalCost)}
               icon={Coins}
               trend={
-                <DeltaBadge
-                  current={stats.totalCost}
-                  previous={stats.previous?.totalCost ?? null}
-                />
+                priceMissingCount > 0 ? undefined : (
+                  <DeltaBadge
+                    current={stats.totalCost}
+                    previous={stats.previous?.totalCost ?? null}
+                  />
+                )
               }
+              description={<IncompleteNote count={priceMissingCount} />}
             />
             <MetricCard
               title="Tokens"
@@ -153,6 +159,7 @@ export function DepartmentDetailBody({
                   current: stats.totalCost,
                   previous: stats.previous?.totalCost ?? null,
                   kind: "usd",
+                  incomplete: priceMissingCount > 0,
                 },
                 {
                   label: "Token volume",

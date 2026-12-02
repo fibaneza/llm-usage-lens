@@ -34,3 +34,23 @@ export function toCsv<T>(columns: CsvColumn<T>[], rows: T[]): string {
   );
   return [header.join(","), ...records].join("\r\n");
 }
+
+export const PRICE_MISSING_TEXT = "Price missing";
+
+// Design System -- Price missing (unit PM1), PM-D6: a sum keeps its number and
+// gains a "Models without a price" column, present only when a row has a count
+// above 0.
+export function withPriceMissingColumn<T>(
+  columns: CsvColumn<T>[],
+  rows: readonly T[],
+  countOf: (row: T) => number | undefined,
+): CsvColumn<T>[] {
+  if (!rows.some((row) => (countOf(row) ?? 0) > 0)) return columns;
+  return [
+    ...columns,
+    {
+      header: "Models without a price",
+      value: (row) => countOf(row) ?? 0,
+    },
+  ];
+}

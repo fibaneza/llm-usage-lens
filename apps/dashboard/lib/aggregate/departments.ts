@@ -12,7 +12,7 @@ import {
   totalsOf,
 } from "./common";
 import { aggregateUserRows } from "./users";
-import { splitCosts } from "./non-model";
+import { priceMissingModels, splitCosts } from "./non-model";
 import { aggregateTeams } from "./teams";
 
 export function aggregateDepartments(
@@ -60,20 +60,32 @@ function teamsAndTopModel(
   };
 }
 
+type TeamDay = { cost: number; flagged: Set<string> };
+
 // Team cost is the rollup cost, which includes the account's non-model charges.
 function teamTrend(
   rollups: readonly DatedDailyRollup[],
 ): DepartmentDetailResponse["teamTrend"] {
-  const days = new Map<string, Map<string, number>>();
+  const days = new Map<string, Map<string, TeamDay>>();
   for (const r of rollups) {
-    const teams = days.get(r.date) ?? new Map<string, number>();
-    teams.set(r.teamId, (teams.get(r.teamId) ?? 0) + r.cost);
+    const teams = days.get(r.date) ?? new Map<string, TeamDay>();
+    const team = teams.get(r.teamId) ?? { cost: 0, flagged: new Set<string>() };
+    team.cost += r.cost;
+    for (const model of priceMissingModels([r])) team.flagged.add(model);
+    teams.set(r.teamId, team);
     days.set(r.date, teams);
   }
   return [...days.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, teams]) => ({
       date,
-      teams: [...teams.entries()].map(([teamId, cost]) => ({ teamId, cost })),
+      // PM-D3: a team with a flagged model that day has no point.
+      teams: [...teams.entries()]
+        .filter(([, team]) => team.flagged.size === 0)
+        .map(([teamId, team]) => ({
+          teamId,
+          cost: team.cost,
+          priceMissingCount: 0,
+        })),
     }));
 }

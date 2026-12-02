@@ -251,3 +251,45 @@ describe("CostTrendChart team mode", () => {
     expect(screen.getByText(/no data yet/i)).toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D3 / T-PM5: a flagged model has
+// no point (absent, not 0) and the chart's note says so; no note otherwise.
+describe("CostTrendChart -- price missing (PM-D3, T-PM5)", () => {
+  const NOTE = "A model with no price today has no point in this chart.";
+  const flaggedTrend: DailyTrendPoint[] = [
+    trend[0] as DailyTrendPoint,
+    {
+      date: "2026-10-02",
+      cost: 6,
+      modelCost: 5,
+      nonModelCost: 1,
+      byModel: { "claude-opus": 5 },
+      priceMissingCount: 1,
+    },
+  ];
+
+  it("shows the note and draws no zero for the flagged model when a point carries priceMissingCount", async () => {
+    await renderChart(<CostTrendChart data={flaggedTrend} groupBy="model" />);
+
+    expect(screen.getByText(NOTE)).toBeVisible();
+    expect(srOnlyMatches("$0.00")).toHaveLength(0);
+  });
+
+  it("shows the same note on the team trend when a team entry carries priceMissingCount", async () => {
+    const teamTrend: DepartmentDetailResponse["teamTrend"] = [
+      {
+        date: "2026-10-01",
+        teams: [{ teamId: "team-a", cost: 5, priceMissingCount: 1 }],
+      },
+    ];
+    await renderChart(<CostTrendChart data={teamTrend} groupBy="team" />);
+
+    expect(screen.getByText(NOTE)).toBeVisible();
+  });
+
+  it("shows no note when no point is incomplete", async () => {
+    await renderChart(<CostTrendChart data={trend} groupBy="model" />);
+
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+});

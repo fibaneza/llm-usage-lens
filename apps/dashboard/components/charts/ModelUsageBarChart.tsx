@@ -13,13 +13,21 @@ import {
 import { MODEL_META, type ModelKey } from "@llm-usage-lens/shared";
 
 import { ModelBadge } from "@/components/display/ModelBadge";
+import { IncompleteNote } from "@/components/display/IncompleteNote";
+import { PriceMissing } from "@/components/display/PriceMissing";
+import { PriceMissingChartNote } from "@/components/display/PriceMissingChartNote";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 import { ChartEmptyState } from "./ChartEmptyState";
-import { formatUsd, type ModelBreakdownSlice } from "./chart-data";
+import {
+  formatUsd,
+  type ChartSeries,
+  type ModelBreakdownSlice,
+} from "./chart-data";
 
 type ModelUsageBarChartProps = {
   slices: readonly ModelBreakdownSlice[];
+  priceMissingModels?: readonly ChartSeries[];
 };
 
 function isModelKey(key: string): key is ModelKey {
@@ -28,10 +36,15 @@ function isModelKey(key: string): key is ModelKey {
 
 const axisTick = { fill: "var(--color-muted-foreground)", fontSize: 12 };
 
-export function ModelUsageBarChart({ slices }: ModelUsageBarChartProps) {
+export function ModelUsageBarChart({
+  slices,
+  priceMissingModels = [],
+}: ModelUsageBarChartProps) {
   const reducedMotion = usePrefersReducedMotion();
 
-  if (slices.length === 0) return <ChartEmptyState />;
+  if (slices.length === 0 && priceMissingModels.length === 0) {
+    return <ChartEmptyState />;
+  }
 
   // Each bar carries its model token as its own fill.
   const bars = slices.map((slice) => ({
@@ -91,7 +104,7 @@ export function ModelUsageBarChart({ slices }: ModelUsageBarChartProps) {
         </ResponsiveContainer>
       </div>
       <ul aria-label="Model legend" className="mt-3 flex flex-wrap gap-2">
-        {slices.map((slice) => (
+        {[...slices, ...priceMissingModels].map((slice) => (
           <li key={slice.key}>
             {isModelKey(slice.key) ? (
               <ModelBadge model={slice.key} />
@@ -108,6 +121,7 @@ export function ModelUsageBarChart({ slices }: ModelUsageBarChartProps) {
           </li>
         ))}
       </ul>
+      {priceMissingModels.length > 0 ? <PriceMissingChartNote /> : null}
       <div className="sr-only">
         <table>
           <caption>Model usage by cost, USD</caption>
@@ -121,7 +135,18 @@ export function ModelUsageBarChart({ slices }: ModelUsageBarChartProps) {
             {slices.map((slice) => (
               <tr key={slice.key}>
                 <th scope="row">{slice.label}</th>
-                <td>{formatUsd(slice.cost)}</td>
+                <td>
+                  {formatUsd(slice.cost)}{" "}
+                  <IncompleteNote count={slice.priceMissingCount ?? 0} />
+                </td>
+              </tr>
+            ))}
+            {priceMissingModels.map((model) => (
+              <tr key={model.key}>
+                <th scope="row">{model.label}</th>
+                <td>
+                  <PriceMissing />
+                </td>
               </tr>
             ))}
           </tbody>

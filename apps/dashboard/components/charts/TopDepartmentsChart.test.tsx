@@ -104,3 +104,27 @@ describe("TopDepartmentsChart", () => {
     expect(screen.getByText(/no data yet/i)).toBeInTheDocument();
   });
 });
+
+// Design System -- Price missing (unit PM1), PM-D2 / T-PM4: a department bar is
+// a sum of models; one with a model that has no price says "incomplete" and the
+// count beside its cost; a complete bar adds nothing.
+describe("TopDepartmentsChart -- price missing (PM-D2, T-PM4)", () => {
+  it("adds 'incomplete' and the count to a flagged department's row only", async () => {
+    await renderChart(
+      <TopDepartmentsChart
+        bars={[
+          { ...(bars[0] as Bars[number]), priceMissingCount: 1 },
+          bars[1] as Bars[number],
+        ]}
+      />,
+    );
+
+    const flagged = screen.getByRole("row", { name: /Engineering/ });
+    expect(flagged).toHaveTextContent("$98.76");
+    expect(flagged).toHaveTextContent("incomplete");
+    expect(flagged).toHaveTextContent("1 model has no price today");
+    expect(
+      screen.getByRole("row", { name: /Data Science/ }),
+    ).not.toHaveTextContent("incomplete");
+  });
+});

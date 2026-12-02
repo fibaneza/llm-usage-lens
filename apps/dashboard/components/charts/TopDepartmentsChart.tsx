@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 import { ChartEmptyState } from "./ChartEmptyState";
@@ -94,7 +95,10 @@ export function TopDepartmentsChart({ bars }: TopDepartmentsChartProps) {
             {bars.map((bar) => (
               <tr key={bar.departmentId}>
                 <th scope="row">{bar.departmentName}</th>
-                <td>{formatUsd(bar.cost)}</td>
+                <td>
+                  {formatUsd(bar.cost)}
+                  <IncompleteNote count={bar.priceMissingCount ?? 0} />
+                </td>
               </tr>
             ))}
           </tbody>

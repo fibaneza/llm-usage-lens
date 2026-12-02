@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import {
   toModelBreakdownSlices,
+  toPriceMissingSeries,
   toTopDepartmentBars,
 } from "@/components/charts/chart-data";
 import {
@@ -89,10 +90,14 @@ export function OverviewContent() {
                 overview.byModel,
                 overview.nonModelCost,
               );
-              return slices.length === 0 ? (
+              const priceMissingModels = toPriceMissingSeries(overview.byModel);
+              return slices.length === 0 && priceMissingModels.length === 0 ? (
                 <EmptyChart what="model usage" range={range} />
               ) : (
-                <LazyModelBreakdownChart slices={slices} />
+                <LazyModelBreakdownChart
+                  slices={slices}
+                  priceMissingModels={priceMissingModels}
+                />
               );
             }}
           />

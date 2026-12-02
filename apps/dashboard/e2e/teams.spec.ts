@@ -18,6 +18,22 @@ const SYNC_STATUS_URL = /\/api\/sync-status(\?|$)/;
 const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
 const PAGE_URL = `/dashboard/teams?dateFrom=${RANGE.dateFrom}&dateTo=${RANGE.dateTo}`;
 
+type TeamStub = {
+  teamId: string;
+  teamName: string;
+  departmentId: string;
+  departmentName: string;
+  cost: number;
+  modelCost: number;
+  nonModelCost: number;
+  inputTokens: number;
+  outputTokens: number;
+  invocations: number;
+  serviceCount: number;
+  userCount: number;
+  priceMissingCount?: number;
+};
+
 function team(
   teamId: string,
   teamName: string,
@@ -26,7 +42,7 @@ function team(
   cost: number,
   serviceCount: number,
   userCount: number,
-) {
+): TeamStub {
   return {
     teamId,
     teamName,
@@ -43,7 +59,7 @@ function team(
   };
 }
 
-const TEAMS = [
+const TEAMS: TeamStub[] = [
   team("team-pay", "Payments", "dept-eng", "Engineering", 600, 4, 7),
   team(
     "team-plat",
@@ -234,4 +250,41 @@ test.describe("teams page", () => {
       expect(blocking.map((v) => ({ id: v.id, help: v.help }))).toEqual([]);
     });
   }
+});
+
+// Design System -- Price missing (unit PM1), PM-D2 / T-PM6: with one model
+// flagged today, a team's cost shows "incomplete" and the count, and the page
+// has no serious or critical axe violation.
+test.describe("teams page - price missing (T-PM6)", () => {
+  test.beforeEach(async ({ context }) => {
+    await signInAsTestUser(context);
+    await stubUsageSourceReads(context);
+  });
+
+  test("marks the flagged team's cost as incomplete, and passes axe", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockApi(page, [
+      { ...(TEAMS[0] as TeamStub), priceMissingCount: 1 },
+      ...TEAMS.slice(1),
+    ]);
+    await openTeams(page);
+
+    const payments = page.getByRole("row").filter({ hasText: "Payments" });
+    await expect(payments).toContainText("$600.00");
+    await expect(payments).toContainText("incomplete");
+    await expect(payments).toContainText("1 model has no price today");
+    await expect(
+      page.getByRole("row").filter({ hasText: "Ledger" }),
+    ).not.toContainText("incomplete");
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const blocking = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(blocking.map((v) => ({ id: v.id, help: v.help }))).toEqual([]);
+  });
 });

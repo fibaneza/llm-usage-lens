@@ -5,6 +5,7 @@ import { Activity, Building2, Coins, DollarSign, Sparkles } from "lucide-react";
 
 import { formatUsd } from "@/components/charts/chart-data";
 import { DeltaBadge } from "@/components/display/DeltaBadge";
+import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { MetricCard } from "@/components/display/MetricCard";
 import { KpiSkeleton } from "@/components/display/KpiSkeleton";
 import { useOverview } from "@/hooks/useOverview";
@@ -48,6 +49,9 @@ export function KpiRow({ range }: KpiRowProps) {
   const recurring = overview.nonModelByCategory
     .filter((entry) => entry.recurring)
     .map((entry) => entry.category);
+  // PM-D2: a sum with an unpriced model is incomplete, so no change vs the
+  // previous period is shown (Design System -- Price missing).
+  const priceMissingCount = overview.priceMissingCount ?? 0;
   const mostUsed =
     overview.mostUsedModel === null
       ? "—"
@@ -60,13 +64,16 @@ export function KpiRow({ range }: KpiRowProps) {
         value={formatUsd(overview.totalCost)}
         icon={DollarSign}
         trend={
-          <DeltaBadge
-            current={overview.totalCost}
-            previous={previousOverview.data?.totalCost ?? null}
-          />
+          priceMissingCount > 0 ? undefined : (
+            <DeltaBadge
+              current={overview.totalCost}
+              previous={previousOverview.data?.totalCost ?? null}
+            />
+          )
         }
         description={
           <>
+            <IncompleteNote count={priceMissingCount} />
             <p>{`Model ${formatUsd(overview.modelCost)} · Non-model ${formatUsd(overview.nonModelCost)}`}</p>
             <p>
               <span>Bedrock service charges only</span>
