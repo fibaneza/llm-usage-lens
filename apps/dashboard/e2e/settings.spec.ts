@@ -144,12 +144,11 @@ test.describe("settings page -- admin", () => {
     await page.getByRole("button", { name: /add account/i }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel("AWS account ID").fill("123");
-    await dialog.getByRole("button", { name: "Create account" }).click();
-    await expect(dialog.getByLabel("AWS account ID")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    await dialog.getByLabel("AWS account ID", { exact: true }).fill("123");
+    await dialog.getByRole("button", { name: "Add account" }).click();
+    await expect(
+      dialog.getByLabel("AWS account ID", { exact: true }),
+    ).toHaveAttribute("aria-invalid", "true");
   });
 
   // D-ST5 (Design System - Settings, Accounts): ids are
@@ -163,11 +162,28 @@ test.describe("settings page -- admin", () => {
 
     await page.getByRole("button", { name: /add account/i }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel("AWS account ID")).toBeVisible();
-    await expect(dialog.getByLabel("Department name")).toBeVisible();
-    await expect(dialog.getByLabel("Team name")).toBeVisible();
-    await expect(dialog.getByLabel("Department ID")).toHaveCount(0);
-    await expect(dialog.getByLabel("Team ID")).toHaveCount(0);
+    await expect(
+      dialog.getByLabel("AWS account ID", { exact: true }),
+    ).toBeVisible();
+    // AF-D2: one Department select and one Team select, no name field beside
+    // a pick, no "Existing ..." label.
+    await expect(
+      dialog.getByRole("combobox", { name: "Department" }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "Team" })).toBeVisible();
+    await expect(
+      dialog.getByLabel("Department name", { exact: true }),
+    ).toHaveCount(0);
+    await expect(dialog.getByLabel("Team name", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(dialog.getByLabel(/existing (department|team)/i)).toHaveCount(
+      0,
+    );
+    await expect(
+      dialog.getByLabel("Department ID", { exact: true }),
+    ).toHaveCount(0);
+    await expect(dialog.getByLabel("Team ID", { exact: true })).toHaveCount(0);
   });
 
   test("Edit opens a Sheet with the account ID read-only", async ({ page }) => {
@@ -177,11 +193,12 @@ test.describe("settings page -- admin", () => {
 
     await page.getByRole("button", { name: "Edit Payments Prod" }).click();
     const sheet = page.getByRole("dialog");
-    await expect(sheet.getByLabel("Account ID")).toHaveValue("123456789012");
-    await expect(sheet.getByLabel("Account ID")).toHaveAttribute(
-      "readonly",
-      "",
-    );
+    await expect(
+      sheet.getByLabel("AWS account ID", { exact: true }),
+    ).toHaveValue("123456789012");
+    await expect(
+      sheet.getByLabel("AWS account ID", { exact: true }),
+    ).toHaveAttribute("readonly", "");
   });
 
   test("Deactivate confirms, then sends DELETE", async ({ page }) => {
@@ -210,37 +227,79 @@ test.describe("settings page -- admin", () => {
       .toEqual(["DELETE /api/accounts/123456789012"]);
   });
 
-  test("creates an account: valid submit closes the dialog", async ({
+  // Design System - Add account (unit AF1, AF-D2..AF-D4), T-AF8: add an
+  // account to an existing department and a new team; the status line names
+  // only the new team; the registry row shows the account.
+  test("T-AF8: adds an account to an existing department and a new team; the registry row shows it", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await mockApi(page);
-    const posts: string[] = [];
+    const created: Record<string, unknown>[] = [];
+    await page.route(SYNC_STATUS_URL, (route) =>
+      route.fulfill({ json: { data: { state: "never-synced" } } }),
+    );
     await page.route(ACCOUNTS_URL, (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      posts.push(route.request().method());
-      return route.fulfill({
-        status: 201,
-        json: {
-          data: {
-            ...ACCOUNTS[0],
-            accountId: "000000000000",
-            accountName: "New Account",
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        created.push(body);
+        return route.fulfill({
+          status: 201,
+          json: {
+            data: {
+              ...ACCOUNTS[0],
+              accountId: body.accountId,
+              accountName: body.accountName,
+              teamId: "team-brand-new",
+              teamName: body.teamName,
+            },
           },
-        },
-      });
+        });
+      }
+      const added = created.map((body) => ({
+        ...ACCOUNTS[0],
+        accountId: body.accountId,
+        accountName: body.accountName,
+        teamId: "team-brand-new",
+        teamName: body.teamName,
+      }));
+      return route.fulfill({ json: { data: [...ACCOUNTS, ...added] } });
     });
     await openSettings(page);
 
     await page.getByRole("button", { name: /add account/i }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("AWS account ID").fill("000000000000");
-    await dialog.getByLabel("Account name").fill("New Account");
-    await dialog.getByLabel("Department name").fill("Engineering");
-    await dialog.getByLabel("Team name").fill("New");
-    await dialog.getByRole("button", { name: "Create account" }).click();
+    await dialog
+      .getByLabel("AWS account ID", { exact: true })
+      .fill("000000000000");
+    await dialog
+      .getByLabel("Account name", { exact: true })
+      .fill("Brand New Prod");
+    await dialog
+      .getByRole("combobox", { name: "Department" })
+      .selectOption("Engineering");
+    await dialog
+      .getByRole("combobox", { name: "Team" })
+      .selectOption("New team…");
+    await dialog.getByLabel("Team name", { exact: true }).fill("Brand New");
+    await dialog.getByRole("button", { name: "Add account" }).click();
+
+    const status = dialog.getByRole("status");
+    await expect(status).toContainText("Added account Brand New Prod.");
+    await expect(status).toContainText("New team Brand New.");
+    await expect(status).not.toContainText("New department");
+    expect(created).toEqual([
+      {
+        accountId: "000000000000",
+        accountName: "Brand New Prod",
+        departmentName: "Engineering",
+        teamName: "Brand New",
+        region: "ap-southeast-2",
+      },
+    ]);
+
+    await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    expect(posts).toEqual(["POST"]);
+    await expect(page.getByText("Brand New Prod")).toBeVisible();
   });
 
   // Standing gate for a new interaction (Design System - Layout, breakpoints
@@ -255,7 +314,9 @@ test.describe("settings page -- admin", () => {
       await openSettings(page);
       await page.getByRole("button", { name: /add account/i }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
-      await expect(page.getByLabel("AWS account ID")).toBeVisible();
+      await expect(
+        page.getByLabel("AWS account ID", { exact: true }),
+      ).toBeVisible();
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa"])
         .analyze();
@@ -275,7 +336,9 @@ test.describe("settings page -- admin", () => {
       await openSettings(page);
       await page.getByRole("button", { name: "Edit Payments Prod" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
-      await expect(page.getByLabel("Account name")).toBeVisible();
+      await expect(
+        page.getByLabel("Account name", { exact: true }),
+      ).toBeVisible();
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa"])
         .analyze();

@@ -10,6 +10,7 @@ import {
   type UpdateAccountPatch,
 } from "@llm-usage-lens/shared";
 
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -61,42 +62,6 @@ function useCreateAccountRequest() {
   });
 }
 
-function distinct(names: readonly string[]): string[] {
-  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
-}
-
-export function AddAccountDialog({ onClose }: CloseProps) {
-  const create = useCreateAccountRequest();
-  const accounts = useAccounts().data ?? [];
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add account</DialogTitle>
-          <DialogDescription>
-            Register an AWS account for the collector to read.
-          </DialogDescription>
-        </DialogHeader>
-        <AccountForm
-          initial={EMPTY_ACCOUNT_VALUES}
-          schema={CreateAccountRequestSchema.omit({ region: true })}
-          submitLabel="Create account"
-          pending={create.isPending}
-          serverError={errorMessage(create.error)}
-          existingDepartments={distinct(accounts.map((a) => a.departmentName))}
-          existingTeams={distinct(accounts.map((a) => a.teamName))}
-          onSubmit={(values) =>
-            create.mutate(
-              { ...values, region: COLLECTOR_REGION },
-              { onSuccess: onClose },
-            )
-          }
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function distinctPicks(
   rows: ReadonlyArray<{ id: string; name: string }>,
 ): RegistryPick[] {
@@ -113,28 +78,110 @@ function distinctTeamPicks(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// One source for both selects on Add and Edit: the account registry. Every
+// team in it has an AWS account, so a created team never appears (AF-D3).
+function registryPicks(accounts: readonly AccountMeta[]) {
+  return {
+    departments: distinctPicks(
+      accounts.map((a) => ({ id: a.departmentId, name: a.departmentName })),
+    ),
+    teams: distinctTeamPicks(
+      accounts.map((a) => ({
+        id: a.teamId,
+        name: a.teamName,
+        departmentId: a.departmentId,
+      })),
+    ),
+  };
+}
+
+// AF-D4: names only what was new.
+function addedStatus(
+  values: AccountFormValues,
+  accounts: readonly AccountMeta[],
+): string {
+  const parts = [`Added account ${values.accountName}.`];
+  if (!accounts.some((a) => a.departmentName === values.departmentName)) {
+    parts.push(`New department ${values.departmentName}.`);
+  }
+  if (
+    !accounts.some(
+      (a) =>
+        a.departmentName === values.departmentName &&
+        a.teamName === values.teamName,
+    )
+  ) {
+    parts.push(`New team ${values.teamName}.`);
+  }
+  return parts.join(" ");
+}
+
+export function AddAccountDialog({ onClose }: CloseProps) {
+  const create = useCreateAccountRequest();
+  const accounts = useAccounts().data ?? [];
+  const { departments, teams } = registryPicks(accounts);
+  const [status, setStatus] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const formBox = useRef<HTMLDivElement>(null);
+  // Rule 60.30: the remount after an add drops focus; return it to the first field.
+  useEffect(() => {
+    if (formKey > 0) formBox.current?.querySelector("input")?.focus();
+  }, [formKey]);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add AWS account</DialogTitle>
+          <DialogDescription>
+            Registers an AWS account so that its Bedrock cost is collected, and
+            puts it in a department and a team.
+          </DialogDescription>
+        </DialogHeader>
+        <p role="status" className="text-sm">
+          {status}
+        </p>
+        <div ref={formBox}>
+          <AccountForm
+            key={formKey}
+            initial={EMPTY_ACCOUNT_VALUES}
+            schema={CreateAccountRequestSchema.omit({ region: true })}
+            submitLabel="Add account"
+            pending={create.isPending}
+            serverError={errorMessage(create.error)}
+            allowNew
+            registryDepartments={departments}
+            registryTeams={teams}
+            note={
+              <p className="text-muted-foreground text-sm">
+                To make a team that has no AWS account, use Management → Team →
+                New team.
+              </p>
+            }
+            onSubmit={(values) =>
+              create.mutate(
+                { ...values, region: COLLECTOR_REGION },
+                {
+                  onSuccess: () => {
+                    setStatus(addedStatus(values, accounts));
+                    setFormKey((k) => k + 1);
+                  },
+                },
+              )
+            }
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function EditAccountSheet({
   account,
   onClose,
 }: CloseProps & { account: AccountMeta }) {
   const update = useUpdateAccount(account.accountId);
   const accounts = useAccounts().data ?? [];
-  const departments = distinctPicks([
-    { id: account.departmentId, name: account.departmentName },
-    ...accounts.map((a) => ({ id: a.departmentId, name: a.departmentName })),
-  ]);
-  const teams = distinctTeamPicks([
-    {
-      id: account.teamId,
-      name: account.teamName,
-      departmentId: account.departmentId,
-    },
-    ...accounts.map((a) => ({
-      id: a.teamId,
-      name: a.teamName,
-      departmentId: a.departmentId,
-    })),
-  ]);
+  const { departments, teams } = registryPicks([account, ...accounts]);
   const initial: AccountFormValues = {
     accountId: account.accountId,
     accountName: account.accountName,

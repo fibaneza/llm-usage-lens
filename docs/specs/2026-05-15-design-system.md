@@ -645,6 +645,16 @@ Sections are Panels in one scroll (no tabs; agent decision, 2026-11-16: short pa
     - **AF-D6 — Edit account** shows the same single select for Department
       and for Team, without the read-only name fields. It has no **New…**
       choice: Edit only picks existing ones, as decided on 2026-11-24.
+    - **As built (agent decisions, 2026-12-02, unit AF1):** a **New…**
+      choice keeps its select in place, with the name field under it, so
+      an existing team can be picked again; only a new department hides the
+      Team select (AF-D3). After a successful add the dialog stays open,
+      shows the status line and clears the form for the next account
+      [reason: the status line needs a place to be read; the registry
+      list refetches behind it]; Escape or Close ends it. One source
+      feeds both selects on Add and Edit: the account registry
+      (`/api/accounts`), whose teams all have an AWS account, so a created
+      team is never listed.
     - **AF-D7 — unchanged:** the request bodies (names on create, picked ids
       on edit), the routes, the roles, the `409` for a created team's name.
 

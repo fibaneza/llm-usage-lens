@@ -157,14 +157,41 @@ describe("AccountRegistry -- add account", () => {
     return { user, dialog };
   }
 
-  async function fill(
+  const addButton = (dialog: HTMLElement) =>
+    within(dialog).getByRole("button", { name: "Add account" });
+
+  // AF-D2/AF-D3: a new department hides the Team select and shows both name
+  // fields; the account fields are plain textboxes.
+  async function fillNew(
     user: ReturnType<typeof userEvent.setup>,
     dialog: HTMLElement,
-    values: Record<string, string>,
+    values: {
+      id: string;
+      name: string;
+      department: string;
+      team: string;
+    },
   ) {
-    for (const [label, value] of Object.entries(values)) {
-      await user.type(within(dialog).getByLabelText(label), value);
-    }
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "AWS account ID" }),
+      values.id,
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Account name" }),
+      values.name,
+    );
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Department" }),
+      "New department…",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Department name" }),
+      values.department,
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Team name" }),
+      values.team,
+    );
   }
 
   it("shows field errors from the shared schema and sends nothing", async () => {
@@ -172,10 +199,11 @@ describe("AccountRegistry -- add account", () => {
     renderWithProviders(<AccountRegistry isAdmin />);
     const { user, dialog } = await openAdd();
 
-    await fill(user, dialog, { "AWS account ID": "123" });
-    await user.click(
-      within(dialog).getByRole("button", { name: "Create account" }),
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "AWS account ID" }),
+      "123",
     );
+    await user.click(addButton(dialog));
 
     expect(await within(dialog).findAllByRole("alert")).not.toHaveLength(0);
     expect(within(dialog).getByLabelText("AWS account ID")).toBeInvalid();
@@ -191,26 +219,25 @@ describe("AccountRegistry -- add account", () => {
     expect(within(dialog).queryByLabelText(/active/i)).not.toBeInTheDocument();
   });
 
-  it("POSTs a CreateAccountInput (region ap-southeast-2), closes and refetches the list", async () => {
+  // AF-D7: the body is names + region; as built (AF1) the dialog stays open
+  // with the status line and the list refetches behind it.
+  it("POSTs a CreateAccountInput (region ap-southeast-2), shows the status line and refetches the list", async () => {
     const api = stubAccounts([ACTIVE]);
     renderWithProviders(<AccountRegistry isAdmin />);
     const { user, dialog } = await openAdd();
 
-    await fill(user, dialog, {
-      "AWS account ID": "000000000000",
-      "Account name": "New Account",
-      "Department name": "Data Science",
-      "Team name": "ML",
+    await fillNew(user, dialog, {
+      id: "000000000000",
+      name: "New Account",
+      department: "Data Science",
+      team: "ML",
     });
-    await user.click(
-      within(dialog).getByRole("button", { name: "Create account" }),
-    );
+    await user.click(addButton(dialog));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     const [call] = api.writes();
     expect(call?.method).toBe("POST");
     expect(call?.path).toBe("/api/accounts");
-    // D-ST5: the body is names + region, validated by the request schema.
     expect(CreateAccountRequestSchema.safeParse(call?.body).success).toBe(true);
     expect(call?.body).toMatchObject({
       accountId: "000000000000",
@@ -221,8 +248,8 @@ describe("AccountRegistry -- add account", () => {
     });
     expect(call?.body).not.toHaveProperty("departmentId"); // D-ST5
     expect(call?.body).not.toHaveProperty("teamId");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Added account New Account.",
     );
     await waitFor(() => expect(api.listFetches()).toBeGreaterThanOrEqual(2));
   });
@@ -233,15 +260,13 @@ describe("AccountRegistry -- add account", () => {
     );
     renderWithProviders(<AccountRegistry isAdmin />);
     const { user, dialog } = await openAdd();
-    await fill(user, dialog, {
-      "AWS account ID": "123456789012",
-      "Account name": "Dup",
-      "Department name": "D",
-      "Team name": "T",
+    await fillNew(user, dialog, {
+      id: "123456789012",
+      name: "Dup",
+      department: "D",
+      team: "T",
     });
-    await user.click(
-      within(dialog).getByRole("button", { name: "Create account" }),
-    );
+    await user.click(addButton(dialog));
 
     expect(
       await within(dialog).findByText(/Account already exists/),
@@ -255,15 +280,13 @@ describe("AccountRegistry -- add account", () => {
     );
     renderWithProviders(<AccountRegistry isAdmin />);
     const { user, dialog } = await openAdd();
-    await fill(user, dialog, {
-      "AWS account ID": "000000000000",
-      "Account name": "N",
-      "Department name": "D",
-      "Team name": "T",
+    await fillNew(user, dialog, {
+      id: "000000000000",
+      name: "N",
+      department: "D",
+      team: "T",
     });
-    await user.click(
-      within(dialog).getByRole("button", { name: "Create account" }),
-    );
+    await user.click(addButton(dialog));
     expect(
       await within(dialog).findByText(/internal-admin role required/),
     ).toBeInTheDocument();
@@ -285,16 +308,28 @@ describe("AccountRegistry -- non-API failures", () => {
     await screen.findByRole("table");
     await user.click(screen.getByRole("button", { name: /add account/i }));
     const dialog = await screen.findByRole("dialog");
-    for (const [label, value] of Object.entries({
-      "AWS account ID": "123456789012",
-      "Account name": "X",
-      "Department name": "D",
-      "Team name": "T",
-    })) {
-      await user.type(within(dialog).getByLabelText(label), value);
-    }
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "AWS account ID" }),
+      "123456789012",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Account name" }),
+      "X",
+    );
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Department" }),
+      "New department…",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Department name" }),
+      "D",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Team name" }),
+      "T",
+    );
     await user.click(
-      within(dialog).getByRole("button", { name: "Create account" }),
+      within(dialog).getByRole("button", { name: "Add account" }),
     );
 
     const alert = await within(dialog).findByRole("alert");
@@ -383,10 +418,9 @@ describe("AccountRegistry -- edit account", () => {
   });
 
   // Design System - Add account (D-ST5), Edit: coordinator decision 2026-11-24
-  //: Edit has the same Existing department / Existing team
-  // picks as Add and PATCHes the picked ids (UpdateAccountPatchSchema); the
-  // name fields follow the pick and are not free text (no rename of a shared
-  // team from one account).
+  // AF-D6/AF-D7: Edit has one Department and one Team select (existing ones
+  // only, no read-only name fields) and PATCHes the picked ids
+  // (UpdateAccountPatchSchema); no rename of a shared team from one account.
   it("Edit moves an account to another existing team and sends the picked ids", async () => {
     const other = account({
       accountId: "111122223333",
@@ -406,11 +440,11 @@ describe("AccountRegistry -- edit account", () => {
     const sheet = await screen.findByRole("dialog");
 
     await user.selectOptions(
-      within(sheet).getByLabelText(/existing department/i),
+      within(sheet).getByRole("combobox", { name: "Department" }),
       "Finance",
     );
     await user.selectOptions(
-      within(sheet).getByLabelText(/existing team/i),
+      within(sheet).getByRole("combobox", { name: "Team" }),
       "Billing",
     );
     await user.click(
@@ -428,7 +462,7 @@ describe("AccountRegistry -- edit account", () => {
     expect(UpdateAccountPatchSchema.safeParse(call?.body).success).toBe(true);
   });
 
-  // R2-B1: Design System - Add account (Existing team lists only the picked
+  // R2-B1, AF-D3/AF-D6: Design System - Add account (the Team select lists only the picked
   // department's teams, as on create, Q-B1) and Data Model - API Routes (the
   // PATCH takes departmentId/teamId; the UI keeps the pair consistent).
   const crossDept = () => [
@@ -461,7 +495,7 @@ describe("AccountRegistry -- edit account", () => {
     );
     const sheet = await screen.findByRole("dialog");
     await user.selectOptions(
-      within(sheet).getByLabelText(/existing department/i),
+      within(sheet).getByRole("combobox", { name: "Department" }),
       department,
     );
     return { api, user, sheet };
@@ -469,7 +503,7 @@ describe("AccountRegistry -- edit account", () => {
 
   it("Edit lists only the picked department's teams, with no duplicate names", async () => {
     const { sheet } = await openEditAndPickDepartment("Finance");
-    const names = within(within(sheet).getByLabelText(/existing team/i))
+    const names = within(within(sheet).getByRole("combobox", { name: "Team" }))
       .getAllByRole("option")
       .map((o) => o.textContent ?? "");
     expect(names).toContain("Ledger");
@@ -489,7 +523,7 @@ describe("AccountRegistry -- edit account", () => {
   it("Edit sends the new department's teamId once a team in it is picked", async () => {
     const { api, user, sheet } = await openEditAndPickDepartment("Sales");
     await user.selectOptions(
-      within(sheet).getByLabelText(/existing team/i),
+      within(sheet).getByRole("combobox", { name: "Team" }),
       "Ledger",
     );
     const save = within(sheet).getByRole("button", { name: "Save changes" });
@@ -503,7 +537,7 @@ describe("AccountRegistry -- edit account", () => {
     });
   });
 
-  it("Edit's department and team name inputs are not free text", async () => {
+  it("AF-D6: Edit has no free-text department or team name input", async () => {
     stubAccounts([ACTIVE]);
     renderWithProviders(<AccountRegistry isAdmin />);
     const user = userEvent.setup();
@@ -512,12 +546,12 @@ describe("AccountRegistry -- edit account", () => {
       screen.getByRole("button", { name: "Edit Payments Prod" }),
     );
     const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByLabelText(/^department name/i)).toHaveAttribute(
-      "readonly",
-    );
-    expect(within(sheet).getByLabelText(/^team name/i)).toHaveAttribute(
-      "readonly",
-    );
+    expect(
+      within(sheet).queryByRole("textbox", { name: /^department name/i }),
+    ).toBeNull();
+    expect(
+      within(sheet).queryByRole("textbox", { name: /^team name/i }),
+    ).toBeNull();
   });
 });
 
@@ -595,9 +629,9 @@ const reg = (
 
 // Server order is deliberately not sorted by any column.
 const SERVER = [
-  reg("333333333333", "Charlie", "Operations", "Ops", true),
+  reg("123456789012", "Charlie", "Operations", "Ops", true),
   reg("111111111111", "Alice", "Engineering", "Payments", false),
-  reg("222222222222", "Bob", "Operations", "Growth", true),
+  reg("111122223333", "Bob", "Operations", "Growth", true),
   reg("444444444444", "Dora", "Engineering", "Payments", false),
 ];
 const accountOrder = () =>

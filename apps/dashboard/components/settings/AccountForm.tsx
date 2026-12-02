@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { z } from "zod";
 
-import { NativeSelect } from "@/components/litellm/team/native-select";
+import { FieldHelp } from "@/components/display/FieldHelp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type AccountFieldKey =
   | "accountId"
@@ -15,13 +16,6 @@ export type AccountFieldKey =
 
 export type AccountFormValues = Record<AccountFieldKey, string>;
 
-const FIELDS: ReadonlyArray<{ key: AccountFieldKey; label: string }> = [
-  { key: "accountId", label: "AWS account ID" },
-  { key: "accountName", label: "Account name" },
-  { key: "departmentName", label: "Department name" },
-  { key: "teamName", label: "Team name" },
-];
-
 export const EMPTY_ACCOUNT_VALUES: AccountFormValues = {
   accountId: "",
   accountName: "",
@@ -29,12 +23,15 @@ export const EMPTY_ACCOUNT_VALUES: AccountFormValues = {
   teamName: "",
 };
 
-// A team pick carries its department: Edit lists only the picked department's
-// teams (Design System -- Add account; a team id never crosses departments).
+// A team pick carries its department: the Team select lists only the picked
+// department's teams (Design System -- Add account, AF-D3).
 export type RegistryPick = { id: string; name: string; departmentId?: string };
 
-// Ids picked from the registry (Edit): the name inputs follow the pick.
+// Ids picked from the registry (Edit): the body carries ids and names.
 export type AccountPickedIds = { departmentId: string; teamId: string };
+
+// The select value of the "New ..." choice; never a registry id.
+const NEW = "__new__";
 
 type AccountFormProps = {
   initial: AccountFormValues;
@@ -44,20 +41,26 @@ type AccountFormProps = {
   accountIdReadOnly?: boolean;
   pending: boolean;
   serverError: string | null;
-  // Names already in the registry, offered as a pick (Design System -- Settings
-  // small UX, D-ST5). Picking fills the name; nobody types an internal id.
-  existingDepartments?: readonly string[];
-  existingTeams?: readonly string[];
-  // Edit: the pick is by id and the name inputs are read-only; the initial
-  // ids select the account's current department and team.
+  // Add only: the last choice of each select is "New department..." / "New team..."
+  // (AF-D2, AF-D6).
+  allowNew?: boolean;
+  // The registry lists feeding both selects (AF-D3).
   registryDepartments?: readonly RegistryPick[];
   registryTeams?: readonly RegistryPick[];
+  // Edit: the initial ids select the account's current department and team.
   initialIds?: AccountPickedIds;
+  // Rendered under the fields, above the button (AF-D1).
+  note?: ReactNode;
   onSubmit: (values: AccountFormValues, ids?: AccountPickedIds) => void;
 };
 
 function isFieldKey(key: unknown): key is AccountFieldKey {
-  return FIELDS.some((f) => f.key === key);
+  return (
+    key === "accountId" ||
+    key === "accountName" ||
+    key === "departmentName" ||
+    key === "teamName"
+  );
 }
 
 export function AccountForm({
@@ -67,34 +70,59 @@ export function AccountForm({
   accountIdReadOnly = false,
   pending,
   serverError,
-  existingDepartments = [],
-  existingTeams = [],
-  registryDepartments,
-  registryTeams,
+  allowNew = false,
+  registryDepartments = [],
+  registryTeams = [],
   initialIds,
+  note,
   onSubmit,
 }: AccountFormProps) {
   const formId = useId();
   const [values, setValues] = useState<AccountFormValues>(initial);
-  const [ids, setIds] = useState<AccountPickedIds | undefined>(initialIds);
+  const [deptSel, setDeptSel] = useState(initialIds?.departmentId ?? "");
+  const [teamSel, setTeamSel] = useState(initialIds?.teamId ?? "");
   const [errors, setErrors] = useState<
     Partial<Record<AccountFieldKey, string>>
   >({});
 
-  const teamMissing = registryTeams !== undefined && ids?.teamId === "";
+  const hasDepartments = registryDepartments.length > 0;
+  const newDepartment = !hasDepartments || deptSel === NEW;
+  const showTeamSelect = hasDepartments && deptSel !== NEW;
+  const newTeam = newDepartment || teamSel === NEW;
+  const teamMissing = !allowNew && teamSel === "";
+  const teamsOfDepartment = registryTeams.filter(
+    (t) => t.departmentId === undefined || t.departmentId === deptSel,
+  );
 
-  function pickDepartment(picked: RegistryPick) {
-    if (!ids || !initialIds) return;
-    const sameAsInitial = picked.id === initialIds.departmentId;
-    const keptTeam = sameAsInitial
-      ? registryTeams?.find((t) => t.id === initialIds.teamId)
-      : undefined;
-    setIds({ departmentId: picked.id, teamId: keptTeam?.id ?? "" });
-    setValues((prev) => ({
-      ...prev,
-      departmentName: picked.name,
-      teamName: keptTeam?.name ?? "",
-    }));
+  function set(key: AccountFieldKey, value: string) {
+    setValues((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function pickDepartment(value: string) {
+    setDeptSel(value);
+    if (value === NEW || value === "") {
+      set("departmentName", "");
+      setTeamSel("");
+      set("teamName", "");
+      return;
+    }
+    const picked = registryDepartments.find((d) => d.id === value);
+    set("departmentName", picked?.name ?? "");
+    const kept =
+      initialIds?.departmentId === value
+        ? registryTeams.find((t) => t.id === initialIds.teamId)
+        : undefined;
+    setTeamSel(kept?.id ?? "");
+    set("teamName", kept?.name ?? "");
+  }
+
+  function pickTeam(value: string) {
+    setTeamSel(value);
+    if (value === NEW || value === "") {
+      set("teamName", "");
+      return;
+    }
+    set("teamName", registryTeams.find((t) => t.id === value)?.name ?? "");
   }
 
   function handleSubmit(event: FormEvent) {
@@ -112,7 +140,48 @@ export function AccountForm({
       return;
     }
     setErrors({});
-    onSubmit(values, ids);
+    onSubmit(
+      values,
+      initialIds ? { departmentId: deptSel, teamId: teamSel } : undefined,
+    );
+  }
+
+  function textField(key: AccountFieldKey, label: string, help?: ReactNode) {
+    const id = `${formId}-${key}`;
+    return (
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-1">
+          <label htmlFor={id} className="text-sm font-medium">
+            {label}
+          </label>
+          {help}
+        </div>
+        <Input
+          id={id}
+          value={values[key]}
+          readOnly={key === "accountId" && accountIdReadOnly}
+          className="min-w-0"
+          aria-invalid={errors[key] !== undefined}
+          aria-describedby={errors[key] ? `${id}-error` : undefined}
+          onChange={(e) => set(key, e.target.value)}
+        />
+        {errorLine(key)}
+      </div>
+    );
+  }
+
+  function errorLine(key: AccountFieldKey) {
+    const error = errors[key];
+    if (!error) return null;
+    return (
+      <p
+        id={`${formId}-${key}-error`}
+        role="alert"
+        className="text-destructive text-sm"
+      >
+        {error}
+      </p>
+    );
   }
 
   return (
@@ -121,123 +190,120 @@ export function AccountForm({
       noValidate
       className="flex max-w-[72ch] flex-col gap-4"
     >
-      {FIELDS.map(({ key, label }) => {
-        const id = `${formId}-${key}`;
-        const error = errors[key];
-        const readOnly = key === "accountId" && accountIdReadOnly;
-        const registry =
-          key === "departmentName"
-            ? registryDepartments
-            : key === "teamName"
-              ? registryTeams?.filter(
-                  (t) =>
-                    t.departmentId === undefined ||
-                    t.departmentId === ids?.departmentId,
-                )
-              : undefined;
-        const idKey = key === "departmentName" ? "departmentId" : "teamId";
-        const existing =
-          registry !== undefined
-            ? []
-            : key === "departmentName"
-              ? existingDepartments
-              : key === "teamName"
-                ? existingTeams
-                : [];
-        const pickLabel =
-          key === "departmentName" ? "Existing department" : "Existing team";
-        return (
-          <div key={key} className="flex flex-col gap-1.5">
-            <label htmlFor={id} className="text-sm font-medium">
-              {label}
+      {textField("accountId", "AWS account ID")}
+      {textField(
+        "accountName",
+        "Account name",
+        <FieldHelp field="Account name">
+          A label for this AWS account, for example its alias. It is not the
+          team&apos;s name.
+        </FieldHelp>,
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        {hasDepartments ? (
+          <>
+            <label
+              htmlFor={`${formId}-department`}
+              className="text-sm font-medium"
+            >
+              Department
+            </label>
+            <NativeSelect
+              id={`${formId}-department`}
+              value={deptSel}
+              onChange={(e) => pickDepartment(e.target.value)}
+            >
+              {deptSel === "" ? (
+                <option value="">Pick a department</option>
+              ) : null}
+              {registryDepartments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+              {allowNew ? <option value={NEW}>New department…</option> : null}
+            </NativeSelect>
+          </>
+        ) : null}
+        {allowNew && newDepartment ? (
+          <>
+            <label
+              htmlFor={`${formId}-departmentName`}
+              className="text-sm font-medium"
+            >
+              Department name
             </label>
             <Input
-              id={id}
-              value={values[key]}
-              readOnly={readOnly || registry !== undefined}
+              id={`${formId}-departmentName`}
+              value={values.departmentName}
               className="min-w-0"
-              aria-invalid={error !== undefined}
-              aria-describedby={error ? `${id}-error` : undefined}
-              onChange={(e) =>
-                setValues((prev) => ({ ...prev, [key]: e.target.value }))
+              aria-invalid={errors.departmentName !== undefined}
+              aria-describedby={
+                errors.departmentName
+                  ? `${formId}-departmentName-error`
+                  : undefined
               }
+              onChange={(e) => set("departmentName", e.target.value)}
             />
-            {registry !== undefined && ids !== undefined ? (
-              <>
-                <label
-                  htmlFor={`${id}-pick`}
-                  className="text-muted-foreground text-sm"
-                >
-                  {pickLabel}
-                </label>
-                <NativeSelect
-                  id={`${id}-pick`}
-                  value={ids[idKey]}
-                  onChange={(e) => {
-                    const picked = registry.find(
-                      (r) => r.id === e.target.value,
-                    );
-                    if (!picked) return;
-                    if (key === "departmentName") {
-                      pickDepartment(picked);
-                      return;
-                    }
-                    setIds((prev) =>
-                      prev ? { ...prev, [idKey]: picked.id } : prev,
-                    );
-                    setValues((prev) => ({ ...prev, [key]: picked.name }));
-                  }}
-                >
-                  {ids[idKey] === "" ? (
-                    <option value="">Pick a team</option>
-                  ) : null}
-                  {registry.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </>
-            ) : null}
-            {existing.length > 0 ? (
-              <>
-                <label
-                  htmlFor={`${id}-pick`}
-                  className="text-muted-foreground text-sm"
-                >
-                  {pickLabel}
-                </label>
-                <NativeSelect
-                  id={`${id}-pick`}
-                  value=""
-                  onChange={(e) => {
-                    const picked = e.target.value;
-                    if (picked) {
-                      setValues((prev) => ({ ...prev, [key]: picked }));
-                    }
-                  }}
-                >
-                  <option value="">Pick an existing one</option>
-                  {existing.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </>
-            ) : null}
-            {error ? (
-              <p
-                id={`${id}-error`}
-                role="alert"
-                className="text-destructive text-sm"
+          </>
+        ) : null}
+        {errorLine("departmentName")}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        {showTeamSelect ? (
+          <>
+            <div className="flex items-center gap-1">
+              <label htmlFor={`${formId}-team`} className="text-sm font-medium">
+                Team
+              </label>
+              <TeamHelp />
+            </div>
+            <NativeSelect
+              id={`${formId}-team`}
+              value={teamSel}
+              onChange={(e) => pickTeam(e.target.value)}
+            >
+              {teamSel === "" ? <option value="">Pick a team</option> : null}
+              {teamsOfDepartment.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+              {allowNew && deptSel !== "" ? (
+                <option value={NEW}>New team…</option>
+              ) : null}
+            </NativeSelect>
+          </>
+        ) : null}
+        {allowNew && newTeam ? (
+          <>
+            <div className="flex items-center gap-1">
+              <label
+                htmlFor={`${formId}-teamName`}
+                className="text-sm font-medium"
               >
-                {error}
-              </p>
-            ) : null}
-          </div>
-        );
-      })}
+                Team name
+              </label>
+              {showTeamSelect ? null : <TeamHelp />}
+            </div>
+            <Input
+              id={`${formId}-teamName`}
+              value={values.teamName}
+              className="min-w-0"
+              aria-invalid={errors.teamName !== undefined}
+              aria-describedby={
+                errors.teamName ? `${formId}-teamName-error` : undefined
+              }
+              onChange={(e) => set("teamName", e.target.value)}
+            />
+          </>
+        ) : null}
+        {errorLine("teamName")}
+      </div>
+
+      {note}
       {serverError ? (
         <p role="alert" className="text-destructive text-sm">
           {serverError}
@@ -247,5 +313,14 @@ export function AccountForm({
         {submitLabel}
       </Button>
     </form>
+  );
+}
+
+function TeamHelp() {
+  return (
+    <FieldHelp field="Team">
+      The team whose cost this account counts towards. A team made under
+      Management → Team cannot hold an AWS account.
+    </FieldHelp>
   );
 }
