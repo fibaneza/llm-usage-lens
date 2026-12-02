@@ -14,6 +14,14 @@ export const dailySk = (utcDay: string): string => `DAILY#${utcDay}`;
 export const datePk = (utcDay: string): string => `DATE#${utcDay}`;
 export const deptPk = (departmentId: string): string => `DEPT#${departmentId}`;
 
+// Data Model spec - Access Patterns, PERF-1b (PB-D1): account registry index.
+export const ACCOUNTS_GSI1PK = "ACCOUNTS";
+export const MIGRATION_ACCOUNT_REGISTRY_SK = "MIGRATION#ACCOUNT_REGISTRY";
+export const accountRegistrySk = (
+  departmentId: string,
+  accountId: string,
+): string => `DEPT#${departmentId}#ACCT#${accountId}`;
+
 // Access Control spec — "Data model additions"; contract R2 §2.
 export type ScopeType = "team" | "department";
 

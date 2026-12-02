@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACCOUNTS_GSI1PK,
   GSI1_NAME,
+  MIGRATION_ACCOUNT_REGISTRY_SK,
   META_SK,
   SYNC_SK,
   SYSTEM_PK,
   TABLE_NAME_DEFAULT,
   accountPk,
+  accountRegistrySk,
   dailySk,
   datePk,
   deptPk,
@@ -41,6 +44,23 @@ describe("table key builders", () => {
   it("uses the SYSTEM / SYNC#LATEST keys for SyncStatus", () => {
     expect(SYSTEM_PK).toBe("SYSTEM");
     expect(SYNC_SK).toBe("SYNC#LATEST");
+  });
+
+  // Source: data-model spec - Access Patterns, PERF-1b, PB-D1 (T-P1B1).
+  it("T-P1B1 PB-D1: builds the account registry keys", () => {
+    expect(ACCOUNTS_GSI1PK).toBe("ACCOUNTS");
+    expect(accountRegistrySk("dept-eng", "123456789012")).toBe(
+      "DEPT#dept-eng#ACCT#123456789012",
+    );
+    expect(MIGRATION_ACCOUNT_REGISTRY_SK).toBe("MIGRATION#ACCOUNT_REGISTRY");
+  });
+
+  it("T-P1B1 PB-D1: the registry keys are re-exported from the entry point", () => {
+    expect(shared.ACCOUNTS_GSI1PK).toBe("ACCOUNTS");
+    expect(shared.accountRegistrySk("d", "a")).toBe("DEPT#d#ACCT#a");
+    expect(shared.MIGRATION_ACCOUNT_REGISTRY_SK).toBe(
+      "MIGRATION#ACCOUNT_REGISTRY",
+    );
   });
 
   it("is re-exported from the @llm-usage-lens/shared entry point", () => {

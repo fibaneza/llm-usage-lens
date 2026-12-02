@@ -8,7 +8,12 @@ import {
   waitUntilTableExists,
 } from "@aws-sdk/client-dynamodb";
 import type { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { GSI1_NAME } from "@llm-usage-lens/shared";
+import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  GSI1_NAME,
+  MIGRATION_ACCOUNT_REGISTRY_SK,
+  SYSTEM_PK,
+} from "@llm-usage-lens/shared";
 
 import { createScriptClient, log, resolveTarget } from "./lib/dynamodb-local";
 
@@ -74,6 +79,15 @@ export async function createTable(
     { client, maxWaitTime: WAIT_SECONDS },
     { TableName: tableName },
   );
+  // A new table starts on the registry keys, so it is born migrated (PB-D2).
+  if (outcome === "created") {
+    await DynamoDBDocumentClient.from(client).send(
+      new PutCommand({
+        TableName: tableName,
+        Item: { PK: SYSTEM_PK, SK: MIGRATION_ACCOUNT_REGISTRY_SK },
+      }),
+    );
+  }
   return outcome;
 }
 

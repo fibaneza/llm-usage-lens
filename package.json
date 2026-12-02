@@ -23,6 +23,7 @@
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --project integration --project integration-serial",
     "db:create-table": "tsx scripts/create-table.ts",
+    "db:backfill-account-registry": "tsx scripts/backfill-account-registry.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:seed:empty": "tsx scripts/seed-empty.ts",
     "db:seed:large": "tsx scripts/seed-large.ts",

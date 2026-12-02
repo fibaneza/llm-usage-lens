@@ -10,10 +10,14 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import {
   AccountMetaSchema,
+  ACCOUNTS_GSI1PK,
   GSI1_NAME,
   META_SK,
+  MIGRATION_ACCOUNT_REGISTRY_SK,
+  SYSTEM_PK,
   UpdateAccountPatchSchema,
   accountPk,
+  accountRegistrySk,
   deptPk,
 } from "@llm-usage-lens/shared";
 import type {
@@ -39,7 +43,18 @@ export async function getAccountMeta(
   return Item ? AccountMetaSchema.parse(Item) : null;
 }
 
-export async function getAllAccounts(): Promise<AccountMeta[]> {
+// PB-D5: the marker is read on every call, never cached in the module.
+async function registryMigrated(): Promise<boolean> {
+  const { Item } = await getDocumentClient().send(
+    new GetCommand({
+      TableName: getTableName(),
+      Key: { PK: SYSTEM_PK, SK: MIGRATION_ACCOUNT_REGISTRY_SK },
+    }),
+  );
+  return Boolean(Item);
+}
+
+async function scanAccounts(): Promise<AccountMeta[]> {
   const accounts: AccountMeta[] = [];
   let startKey: Record<string, unknown> | undefined;
   do {
@@ -59,9 +74,7 @@ export async function getAllAccounts(): Promise<AccountMeta[]> {
   return accounts;
 }
 
-export async function getAccountsByDepartment(
-  departmentId: string,
-): Promise<AccountMeta[]> {
+async function queryRegistry(departmentId?: string): Promise<AccountMeta[]> {
   const accounts: AccountMeta[] = [];
   let startKey: Record<string, unknown> | undefined;
   do {
@@ -69,8 +82,14 @@ export async function getAccountsByDepartment(
       new QueryCommand({
         TableName: getTableName(),
         IndexName: GSI1_NAME,
-        KeyConditionExpression: "gsi1pk = :pk",
-        ExpressionAttributeValues: { ":pk": deptPk(departmentId) },
+        KeyConditionExpression:
+          departmentId === undefined
+            ? "gsi1pk = :pk"
+            : "gsi1pk = :pk AND begins_with(gsi1sk, :dept)",
+        ExpressionAttributeValues:
+          departmentId === undefined
+            ? { ":pk": ACCOUNTS_GSI1PK }
+            : { ":pk": ACCOUNTS_GSI1PK, ":dept": `${deptPk(departmentId)}#` },
         ExclusiveStartKey: startKey,
       }),
     );
@@ -79,7 +98,21 @@ export async function getAccountsByDepartment(
     }
     startKey = page.LastEvaluatedKey;
   } while (startKey);
-  return accounts;
+  // A department id containing "#" shares the begins_with prefix (T-P1B2).
+  return departmentId === undefined
+    ? accounts
+    : accounts.filter((a) => a.departmentId === departmentId);
+}
+
+export async function getAllAccounts(): Promise<AccountMeta[]> {
+  return (await registryMigrated()) ? queryRegistry() : scanAccounts();
+}
+
+export async function getAccountsByDepartment(
+  departmentId: string,
+): Promise<AccountMeta[]> {
+  if (await registryMigrated()) return queryRegistry(departmentId);
+  return (await scanAccounts()).filter((a) => a.departmentId === departmentId);
 }
 
 export async function createAccount(
@@ -99,8 +132,8 @@ export async function createAccount(
         ...account,
         PK: accountPk(account.accountId),
         SK: META_SK,
-        gsi1pk: deptPk(account.departmentId),
-        gsi1sk: accountPk(account.accountId),
+        gsi1pk: ACCOUNTS_GSI1PK,
+        gsi1sk: accountRegistrySk(account.departmentId, account.accountId),
       },
       ConditionExpression: "attribute_not_exists(PK)",
     }),
@@ -124,8 +157,10 @@ async function updateExisting(
   );
   if (typeof fields.departmentId === "string") {
     names["#g"] = "gsi1pk";
-    values[":g"] = deptPk(fields.departmentId);
-    sets.push("#g = :g");
+    values[":g"] = ACCOUNTS_GSI1PK;
+    names["#s"] = "gsi1sk";
+    values[":s"] = accountRegistrySk(fields.departmentId, accountId);
+    sets.push("#g = :g", "#s = :s");
   }
   try {
     const { Attributes } = await getDocumentClient().send(

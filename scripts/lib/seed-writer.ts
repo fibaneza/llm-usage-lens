@@ -1,14 +1,15 @@
 import { BatchWriteCommand } from "@aws-sdk/lib-dynamodb";
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import {
+  ACCOUNTS_GSI1PK,
   DailyRollupItemSchema,
   META_SK,
   SYNC_SK,
   SYSTEM_PK,
   accountPk,
+  accountRegistrySk,
   dailySk,
   datePk,
-  deptPk,
   runBounded,
 } from "@llm-usage-lens/shared";
 
@@ -108,8 +109,8 @@ export async function writeSeed(
       ...account,
       PK: accountPk(account.accountId),
       SK: META_SK,
-      gsi1pk: deptPk(account.departmentId),
-      gsi1sk: accountPk(account.accountId),
+      gsi1pk: ACCOUNTS_GSI1PK,
+      gsi1sk: accountRegistrySk(account.departmentId, account.accountId),
     })),
     // parse() throws on a date/key mismatch or cost-invariant violation so a
     // bad seed never reaches the table (Rule 60.17).

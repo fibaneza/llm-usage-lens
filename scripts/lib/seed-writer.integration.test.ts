@@ -1,10 +1,15 @@
 import { DynamoDBClient, DeleteTableCommand } from "@aws-sdk/client-dynamodb";
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   ScanCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { DailyRollupItemSchema } from "@llm-usage-lens/shared";
+import {
+  DailyRollupItemSchema,
+  MIGRATION_ACCOUNT_REGISTRY_SK,
+  SYSTEM_PK,
+} from "@llm-usage-lens/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTable } from "../create-table";
@@ -61,7 +66,8 @@ describe("writeSeed", () => {
     );
   });
 
-  it("lays out AccountMeta keys per the Entity Map", async () => {
+  // Source: data-model spec - PERF-1b, PB-D1 (new keys), PB-D3 (no marker), T-P1B6.
+  it("T-P1B6 PB-D1: lays out AccountMeta keys per the Entity Map (account registry keys)", async () => {
     const account = seed.accounts[0];
     if (!account) throw new Error("seed has no accounts");
     const { Item } = await doc.send(
@@ -72,9 +78,32 @@ describe("writeSeed", () => {
     );
     expect(Item).toMatchObject({
       ...account,
-      gsi1pk: `DEPT#${account.departmentId}`,
-      gsi1sk: `ACCT#${account.accountId}`,
+      gsi1pk: "ACCOUNTS",
+      gsi1sk: `DEPT#${account.departmentId}#ACCT#${account.accountId}`,
     });
+  });
+
+  it("T-P1B6 PB-D3: writeSeed writes no migration marker", async () => {
+    const name = `bedrock-usage-test-swm-${Math.random().toString(36).slice(2, 10)}`;
+    await createTable(raw, name);
+    try {
+      await doc.send(
+        new DeleteCommand({
+          TableName: name,
+          Key: { PK: "SYSTEM", SK: "MIGRATION#ACCOUNT_REGISTRY" },
+        }),
+      );
+      await writeSeed(doc, name, seed);
+      const { Item } = await doc.send(
+        new GetCommand({
+          TableName: name,
+          Key: { PK: "SYSTEM", SK: "MIGRATION#ACCOUNT_REGISTRY" },
+        }),
+      );
+      expect(Item).toBeUndefined();
+    } finally {
+      await raw.send(new DeleteTableCommand({ TableName: name }));
+    }
   });
 
   it("lays out DailyRollup keys per the Entity Map", async () => {
@@ -143,21 +172,21 @@ describe("writeSeed", () => {
   // Source: docs/specs/2026-05-15-data-model.md — "`date` attribute" (write-side
   // DailyRollupItemSchema is the gate); Rule 60.17 (no silent failures).
   describe("rejects an invalid rollup before writing anything", () => {
-    const countItems = async (table: string): Promise<number> => {
-      let count = 0;
+    // PB-D2: createTable writes the migration marker, so a fresh table holds
+    // exactly that item; anything else is a stray write from writeSeed.
+    const allItems = async (
+      table: string,
+    ): Promise<Record<string, unknown>[]> => {
+      const items: Record<string, unknown>[] = [];
       let startKey: Record<string, unknown> | undefined;
       do {
         const page = await doc.send(
-          new ScanCommand({
-            TableName: table,
-            Select: "COUNT",
-            ExclusiveStartKey: startKey,
-          }),
+          new ScanCommand({ TableName: table, ExclusiveStartKey: startKey }),
         );
-        count += page.Count ?? 0;
+        items.push(...(page.Items ?? []));
         startKey = page.LastEvaluatedKey;
       } while (startKey);
-      return count;
+      return items;
     };
 
     const freshTable = async (): Promise<string> => {
@@ -172,19 +201,24 @@ describe("writeSeed", () => {
     it.each([
       ["a broken cost invariant", { ...victim, cost: victim.cost + 1 }],
       ["a malformed date", { ...victim, date: "2026-13-01" }],
-    ])("writes nothing when a rollup has %s", async (_label, bad) => {
-      const table = await freshTable();
-      try {
-        const data = {
-          ...seed,
-          rollups: [...seed.rollups.filter((r) => r !== victim), bad],
-        };
-        await expect(writeSeed(doc, table, data)).rejects.toThrow();
-        expect(await countItems(table)).toBe(0);
-      } finally {
-        await raw.send(new DeleteTableCommand({ TableName: table }));
-      }
-    });
+    ])(
+      "PB-D2: writes nothing but the marker when a rollup has %s",
+      async (_label, bad) => {
+        const table = await freshTable();
+        try {
+          const data = {
+            ...seed,
+            rollups: [...seed.rollups.filter((r) => r !== victim), bad],
+          };
+          await expect(writeSeed(doc, table, data)).rejects.toThrow();
+          const items = await allItems(table);
+          const marker = { PK: SYSTEM_PK, SK: MIGRATION_ACCOUNT_REGISTRY_SK };
+          expect(items).toEqual([marker]);
+        } finally {
+          await raw.send(new DeleteTableCommand({ TableName: table }));
+        }
+      },
+    );
   });
 
   it("is idempotent when re-run (overwrites, no duplicates)", async () => {

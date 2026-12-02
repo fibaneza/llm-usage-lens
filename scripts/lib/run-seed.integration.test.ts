@@ -1,7 +1,9 @@
 import { DynamoDBClient, DeleteTableCommand } from "@aws-sdk/client-dynamodb";
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
+  PutCommand,
   ScanCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -26,6 +28,9 @@ const NOW = new Date("2026-10-23T00:30:00Z");
 const TEAM_LEAD_OID = "local:team-lead@localhost";
 // The stored identity META item and its one team ADMINSCOPE item.
 const TEAM_LEAD_ITEMS = 2;
+// PERF-1b PB-D3: seedTable leaves the table migrated, so the marker is there.
+const MARKER_SK = "MIGRATION#ACCOUNT_REGISTRY";
+const MARKER_ITEMS = 1;
 
 async function scanAll(): Promise<Record<string, unknown>[]> {
   const items: Record<string, unknown>[] = [];
@@ -78,7 +83,10 @@ describe("seedTable", () => {
     expect(counts.rollups).toBe(0);
     const items = await scanAll();
     expect(items.filter((i) => String(i.SK).startsWith("DAILY#"))).toEqual([]);
-    expect(items.filter((i) => i.PK === "SYSTEM")).toEqual([]);
+    // Only the PERF-1b migration marker (PB-D3) remains under SYSTEM.
+    expect(
+      items.filter((i) => i.PK === "SYSTEM" && i.SK !== MARKER_SK),
+    ).toEqual([]);
     // The team lead identity (M3) is also a META item; count accounts only.
     const accounts = items.filter(
       (i) => i.SK === "META" && !String(i.PK).startsWith("IDENT#"),
@@ -94,8 +102,8 @@ describe("seedTable", () => {
     });
     const items = await scanAll();
     expect(items.length).toBe(
-      // + SYSTEM/SYNC#LATEST + the two team lead items (M3, D14)
-      counts.accounts + counts.rollups + 1 + TEAM_LEAD_ITEMS,
+      // + SYSTEM/SYNC#LATEST + the migration marker (PB-D3) + the two team lead items (M3, D14)
+      counts.accounts + counts.rollups + 1 + MARKER_ITEMS + TEAM_LEAD_ITEMS,
     );
   });
 
@@ -141,13 +149,84 @@ describe("seedTable", () => {
     expect(items.filter((i) => String(i.PK).startsWith("GROUPMAP#"))).toEqual(
       [],
     );
-    // Existing counts unchanged apart from the two team lead items.
+    // Existing counts unchanged apart from the two team lead items and the
+    // migration marker (PB-D3).
     expect(items.length).toBe(
-      counts.accounts + counts.rollups + 1 + TEAM_LEAD_ITEMS,
+      counts.accounts + counts.rollups + 1 + MARKER_ITEMS + TEAM_LEAD_ITEMS,
     );
     expect(
       (meta(items)?.lastSeenRoles as string[] | undefined) ?? [],
     ).not.toContain("internal-admin");
+  });
+
+  // Source: data-model spec - Access Patterns, PERF-1b, PB-D3, test T-P1B6.
+  it("T-P1B6 PB-D3: seedTable leaves the table migrated (marker present, accounts on the registry keys)", async () => {
+    await seedTable(doc, tableName, "default", NOW, { reset: true });
+    const marker = await doc.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: "SYSTEM", SK: MARKER_SK },
+      }),
+    );
+    expect(marker.Item).toBeDefined();
+    const accounts = (await scanAll()).filter(
+      (i) => i.SK === "META" && String(i.PK).startsWith("ACCT#"),
+    );
+    expect(accounts.length).toBeGreaterThan(0);
+    for (const a of accounts) {
+      expect(a.gsi1pk).toBe("ACCOUNTS");
+      expect(a.gsi1sk).toBe(
+        `DEPT#${String(a.departmentId)}#ACCT#${String(a.accountId)}`,
+      );
+    }
+  });
+
+  it("T-P1B6 PB-D3: an old-key account already in the table is moved, not lost", async () => {
+    const old = {
+      PK: "ACCT#111122223333",
+      SK: "META",
+      gsi1pk: "DEPT#dept-ui",
+      gsi1sk: "ACCT#111122223333",
+      accountId: "111122223333",
+      accountName: "saved-in-ui",
+      departmentId: "dept-ui",
+      departmentName: "UI",
+      teamId: "team-ui",
+      teamName: "UI team",
+      region: "ap-southeast-2",
+      active: true,
+      createdAt: "2026-05-15T08:00:00.000Z",
+      updatedAt: "2026-05-15T08:00:00.000Z",
+    };
+    await seedTable(doc, tableName, "default", NOW, { reset: true });
+    await doc.send(
+      new DeleteCommand({
+        TableName: tableName,
+        Key: { PK: "SYSTEM", SK: MARKER_SK },
+      }),
+    );
+    await doc.send(new PutCommand({ TableName: tableName, Item: old }));
+
+    await seedTable(doc, tableName, "default", NOW, { reset: false });
+
+    const { Item } = await doc.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: old.PK, SK: "META" },
+      }),
+    );
+    expect(Item).toEqual({
+      ...old,
+      gsi1pk: "ACCOUNTS",
+      gsi1sk: "DEPT#dept-ui#ACCT#111122223333",
+    });
+    const marker = await doc.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: "SYSTEM", SK: MARKER_SK },
+      }),
+    );
+    expect(marker.Item).toBeDefined();
   });
 
   it("seeding twice leaves one team lead identity (idempotent, D14)", async () => {

@@ -29,7 +29,7 @@ All data is stored in a single DynamoDB table (`bedrock-usage`) with one GSI. Th
 
 | Entity | PK | SK | GSI1pk | GSI1sk |
 |--------|----|----|--------|--------|
-| AccountMeta | `ACCT#{accountId}` | `META` | `DEPT#{departmentId}` | `ACCT#{accountId}` |
+| AccountMeta | `ACCT#{accountId}` | `META` | `ACCOUNTS` | `DEPT#{departmentId}#ACCT#{accountId}` (PERF-1b; before it `DEPT#{departmentId}` / `ACCT#{accountId}`) |
 | DailyRollup | `ACCT#{accountId}` | `DAILY#{YYYY-MM-DD}` | `DATE#{YYYY-MM-DD}` | `ACCT#{accountId}` |
 | SyncStatus | `SYSTEM` | `SYNC#LATEST` | — | — |
 | Migration marker (PERF-1b) | `SYSTEM` | `MIGRATION#ACCOUNT_REGISTRY` | — | — |
@@ -39,7 +39,7 @@ All data is stored in a single DynamoDB table (`bedrock-usage`) with one GSI. Th
 
 The `SYSTEM` partition holds one-off system items: the sync status and, from PERF-1b, the account-registry migration marker that the backfill writes (*Access Patterns* — PERF-1b *Migration*). Neither item is on GSI1.
 
-Forward note (2026-11-17): from Phase 5 unit PERF-1b the `AccountMeta` GSI1 keys become `ACCOUNTS` / `DEPT#{departmentId}#ACCT#{accountId}` (*Access Patterns* below). Until that unit ships, the row above is what the code writes.
+Forward note (2026-11-17): from Phase 5 unit PERF-1b the `AccountMeta` GSI1 keys become `ACCOUNTS` / `DEPT#{departmentId}#ACCT#{accountId}` (*Access Patterns* below). *Built 2026-12-02 (unit PERF-1b): the row above now shows the new keys; items written before it keep the old ones until the backfill.*
 
 Access-control entities (identity, member affiliation, admin scopes, role grants, group mappings, visibility, password users and their SSO reservations and references, audit records, the per-user approval, the password sign-in switch) share this table under new key prefixes — see [Access Control spec](2026-11-10-access-control.md) — *Data model additions* (decided 2026-11-10). `byUser` keys are canonical usage identities (the lower-cased email after the SSO prefix; same spec — *Canonical usage identity*), canonicalised on read until the Phase 6 collector writes them. LiteLLM entities (connection, operation toggles, team links and their claims, gateway configuration, key requests) use the `LITELLM#` prefix — see [LiteLLM spec](2026-11-10-litellm.md) — *Data model additions*; no service key or key value is ever stored.
 
@@ -76,8 +76,9 @@ Maps an AWS account to the organizational hierarchy. Managed via the Settings pa
 ```
 PK:      ACCT#{accountId}           e.g. ACCT#123456789012
 SK:      META
-GSI1pk:  DEPT#{departmentId}        e.g. DEPT#dept-engineering
-GSI1sk:  ACCT#{accountId}           e.g. ACCT#123456789012
+GSI1pk:  ACCOUNTS                                (PERF-1b; before it DEPT#{departmentId})
+GSI1sk:  DEPT#{departmentId}#ACCT#{accountId}    e.g. DEPT#dept-engineering#ACCT#123456789012
+                                                (PERF-1b; before it ACCT#{accountId})
 
 Attributes:
   accountId        string           "123456789012"
@@ -170,7 +171,42 @@ grow with the table, not with the number of accounts. Two steps:
      that rule. That is the user's decision, taken when PERF-1b is built
      (implementation-phases — *Decision policy*); until then a deployed
      environment stays on the Scan fallback, which is correct.
-   Until PERF-1b ships the entity map above stays as written.
+   ~~Until PERF-1b ships the entity map above stays as written.~~ *(Superseded 2026-12-02: PERF-1b is built and the entity map shows the new keys.)*
+   **Build decisions (unit PERF-1b, 2026-12-02, agent decisions).**
+   - **PB-D1 — key builders.** `packages/shared/src/table.ts` holds
+     `ACCOUNTS_GSI1PK` (`ACCOUNTS`), `accountRegistrySk(departmentId,
+     accountId)` and `MIGRATION_ACCOUNT_REGISTRY_SK` (under `SYSTEM_PK`);
+     no other file spells these keys. *Reason:* one place for key formats,
+     as for every other key.
+   - **PB-D2 — `createTable` writes the marker only when it created the
+     table.** *Reason:* a table that already exists may hold accounts with
+     the old keys, and a marker there would hide them from the `Query`.
+   - **PB-D3 — the seed commands run the backfill after writing**
+     (`seedTable`); `writeSeed` writes the new keys and no marker.
+     *Reason:* a seeded dev table that also holds accounts saved through
+     the UI before PERF-1b loses none of them, and a freshly seeded table
+     ends migrated.
+   - **PB-D4 — writes.** Create sets both keys; an update that changes
+     `departmentId` sets both in the same `UpdateItem`; an update without a
+     department change leaves the keys as they are. *Reason:* an old item is
+     moved by the backfill, never by a re-save (above).
+   - **PB-D5 — the marker is read per call** (one `GetItem` before the
+     list read), never held in a module variable; both reads stay behind
+     the existing cached wrappers (step 1). *Reason:* a backfill run while a
+     task is up takes effect at the next cache refresh, with no restart.
+   - **PB-D6 — Open (user decision, before the collector deploy):** how
+     the backfill runs against the deployed table. Options: (a) a user-run
+     `--allow-non-local` mode with the default credential chain (needs a
+     dated exception in Rules 10.5 and 50.1 and a security review); (b) a
+     one-off run inside the collector or a Lambda with its own role. Until
+     decided, the script is local-only: it refuses a non-local endpoint as
+     every repo-root script does (coordinator ruling, 2026-12-02). A
+     deployed table stays on the Scan fallback, which is correct.
+     Precondition for either option (review of PERF-1b, 2026-12-02): run
+     the deployed backfill only after every running task runs PERF-1b code.
+     A task from before PERF-1b still writes the old keys, so an account it
+     creates after the marker would be missing from the `Query`; the Scan
+     fallback stays in use until the backfill runs.
 
 *Round 6 (2026-12-01):* the dashboard side is unit PERF-1b; the collector's
 registry read is unit CL6. PERF-0 has not run, so this unit counts its

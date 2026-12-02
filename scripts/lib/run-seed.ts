@@ -3,6 +3,7 @@ import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import { runBounded } from "@llm-usage-lens/shared";
 
+import { backfillAccountRegistry } from "../backfill-account-registry";
 import { createTable } from "../create-table";
 import {
   createScriptClient,
@@ -97,7 +98,10 @@ export async function seedTable(
   options: { reset: boolean },
 ): Promise<{ accounts: number; rollups: number }> {
   if (options.reset) await clearTable(doc, tableName);
-  return writeSeed(doc, tableName, buildSeedData(profile, now));
+  const counts = await writeSeed(doc, tableName, buildSeedData(profile, now));
+  // Leaves the table migrated, moving any old-key account too (PB-D3).
+  await backfillAccountRegistry(doc, tableName);
+  return counts;
 }
 
 // Shared body of the seed CLIs. Only `empty` resets, so it reproduces the

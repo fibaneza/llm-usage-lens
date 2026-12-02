@@ -113,6 +113,35 @@ Order: **FoundationStack, then DashboardServiceStack**. Undeploy in reverse.
   KMS key** (and their data); deleting those is a separate, explicit manual
   step. Destroy the DashboardServiceStack first.
 
+## Account registry backfill
+
+Unit PERF-1b moved the account list onto GSI1 (`gsi1pk = ACCOUNTS`; Data
+Model spec — *Access Patterns*, PERF-1b, PB-D1–PB-D6). Accounts saved
+before that release still carry the old keys. Until the table holds the
+marker item `PK = SYSTEM`, `SK = MIGRATION#ACCOUNT_REGISTRY`, the dashboard
+lists accounts with the old `Scan`, which is correct but reads the whole
+table. The marker means "every account has the new keys": the dashboard
+then lists them with one `Query`.
+
+- **Deployed tables: pending a user decision.** How the backfill runs
+  against a deployed table is open (Data Model spec — PB-D6). Until it is
+  decided, the script is local-only and refuses any non-local endpoint, and
+  a deployed table stays on the `Scan`, which is correct. This runbook gets
+  the deployed step once the decision is made.
+- **Precondition (whichever option is chosen):** run the deployed backfill
+  only after every running task runs PERF-1b code (a finished deploy, no
+  old task left). An older task still writes the old keys, and an account
+  it creates after the marker would drop out of the list. Until the
+  backfill runs, the `Scan` fallback stays in use.
+- **What it does:** it sets the two GSI1 keys on every account (active or
+  deactivated) with a conditional update that changes nothing else, then
+  writes the marker last; a second run changes nothing. It prints the
+  counts of accounts moved and already moved.
+- **Locally:** `pnpm db:create-table` on a new table and every `pnpm
+  db:seed*` command already leave the table migrated (PB-D2, PB-D3);
+  `pnpm db:backfill-account-registry` migrates an existing DynamoDB Local
+  table.
+
 ## Break-glass data access
 
 The table resource policy refuses every principal except the dashboard task

@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import type { CreateAccountInput } from "@llm-usage-lens/shared";
 
 import {
@@ -23,6 +24,8 @@ import {
   ensureTestTable,
   loadFixtures,
   makeAccount,
+  testDoc,
+  TEST_TABLE_NAME,
 } from "@/test/support/test-support";
 
 const acct = (n: number) => String(n).padStart(12, "0");
@@ -99,6 +102,57 @@ describe("updateAccount", () => {
       await updateAccount("999999999999", { accountName: "x" }),
     ).toBeNull();
     expect(await getAccountMeta("999999999999")).toBeNull();
+  });
+});
+
+// Source: docs/specs/2026-05-15-data-model.md - Access Patterns, item 2
+// "PERF-1b", PB-D1, PB-D4; test T-P1B1.
+async function storedKeys(accountId: string) {
+  const { Item } = await testDoc().send(
+    new GetCommand({
+      TableName: TEST_TABLE_NAME,
+      Key: { PK: `ACCT#${accountId}`, SK: "META" },
+    }),
+  );
+  return { gsi1pk: Item?.gsi1pk, gsi1sk: Item?.gsi1sk };
+}
+
+describe("account registry keys (PERF-1b)", () => {
+  it("T-P1B1 PB-D4: createAccount writes gsi1pk ACCOUNTS and gsi1sk DEPT#{dept}#ACCT#{id}", async () => {
+    const created = await createAccount(input);
+    expect(await storedKeys(input.accountId)).toEqual({
+      gsi1pk: "ACCOUNTS",
+      gsi1sk: `DEPT#dept-finance#ACCT#${input.accountId}`,
+    });
+    expect(created).not.toHaveProperty("gsi1pk");
+    expect(created).not.toHaveProperty("PK");
+  });
+
+  it("T-P1B1 PB-D4: a seeded account carries the registry keys (writeSeed, PB-D3)", async () => {
+    expect(await storedKeys(existing.accountId)).toEqual({
+      gsi1pk: "ACCOUNTS",
+      gsi1sk: `DEPT#dept-engineering#ACCT#${existing.accountId}`,
+    });
+  });
+
+  it("T-P1B1 PB-D4: a department change moves both keys in the same write", async () => {
+    const updated = await updateAccount(existing.accountId, {
+      departmentId: "dept-finance",
+      departmentName: "Finance",
+    });
+    expect(updated).not.toHaveProperty("gsi1sk");
+    expect(await storedKeys(existing.accountId)).toEqual({
+      gsi1pk: "ACCOUNTS",
+      gsi1sk: `DEPT#dept-finance#ACCT#${existing.accountId}`,
+    });
+  });
+
+  it("T-P1B1 PB-D4: an update without a department change leaves the keys as they are", async () => {
+    const before = await storedKeys(existing.accountId);
+    await updateAccount(existing.accountId, { accountName: "renamed" });
+    await deactivateAccount(existing.accountId);
+    expect(await storedKeys(existing.accountId)).toEqual(before);
+    expect(before.gsi1pk).toBe("ACCOUNTS");
   });
 });
 

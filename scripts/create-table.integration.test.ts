@@ -3,6 +3,11 @@ import {
   DescribeTableCommand,
   DynamoDBClient,
 } from "@aws-sdk/client-dynamodb";
+import {
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createTable } from "./create-table";
@@ -20,6 +25,34 @@ const tableName = `bedrock-usage-test-ct-${Math.random().toString(36).slice(2, 1
 afterAll(async () => {
   await client.send(new DeleteTableCommand({ TableName: tableName }));
   client.destroy();
+});
+
+// Source: data-model spec - Access Patterns, PERF-1b, PB-D2, test T-P1B6.
+describe("createTable migration marker (PB-D2)", () => {
+  const doc = DynamoDBDocumentClient.from(client);
+  const marker = { PK: "SYSTEM", SK: "MIGRATION#ACCOUNT_REGISTRY" };
+  const markerName = `bedrock-usage-test-ctm-${Math.random().toString(36).slice(2, 10)}`;
+
+  afterAll(async () => {
+    await client.send(new DeleteTableCommand({ TableName: markerName }));
+  });
+
+  it("T-P1B6 PB-D2: a newly created table holds the marker", async () => {
+    expect(await createTable(client, markerName)).toBe("created");
+    const { Item } = await doc.send(
+      new GetCommand({ TableName: markerName, Key: marker }),
+    );
+    expect(Item).toMatchObject(marker);
+  });
+
+  it("T-P1B6 PB-D2: createTable on an existing table without the marker does not add it", async () => {
+    await doc.send(new DeleteCommand({ TableName: markerName, Key: marker }));
+    expect(await createTable(client, markerName)).toBe("exists");
+    const { Item } = await doc.send(
+      new GetCommand({ TableName: markerName, Key: marker }),
+    );
+    expect(Item).toBeUndefined();
+  });
 });
 
 describe("createTable", () => {

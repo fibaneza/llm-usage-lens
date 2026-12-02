@@ -261,6 +261,9 @@ export {
   roleGrantSk,
   usageKeyPk,
   visibilityPk,
+  ACCOUNTS_GSI1PK,
+  MIGRATION_ACCOUNT_REGISTRY_SK,
+  accountRegistrySk,
 } from "./table";
 export type { ScopeType } from "./table";
 
