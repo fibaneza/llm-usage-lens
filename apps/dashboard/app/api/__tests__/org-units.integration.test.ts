@@ -234,10 +234,83 @@ describe("GET /api/access/org-units - created app teams (M2; Created app teams)"
     expect(JSON.stringify(data)).not.toContain(guild.teamId);
   });
 
-  it("a created team adds no department: departments come only from the registry", async () => {
+  // Rewritten for unit DP1 (Data Model - Departments, DP-D1): the old title said
+  // departments come only from the registry; they now also come from created
+  // teams. The assertion stands: a created team in a department the registry
+  // already holds adds no second department.
+  it("a created team in a registry department adds no second department", async () => {
     await seedCreated("Guild", "dept-eng");
     signInAs("admin");
     const data = await expectData<OrgUnits>(await read());
     expect(byId(data.departments)).toEqual(ALL_DEPARTMENTS);
+  });
+});
+
+// Source: docs/specs/2026-05-15-data-model.md - "Departments (unit DP1,
+// 2026-12-02)", DP-D1: the department list is the distinct departmentId of the
+// account registry and of the created teams; unit DP1 adds the created teams'
+// departments "under today's scope rule" (global roles see all; a department
+// scope sees its departments; a team scope sees no department). Access Control
+// - "Name a new department", T-DP1.
+describe("GET /api/access/org-units - departments of created teams (DP-D1, T-DP1)", () => {
+  const LAB = { id: "dept-lab", name: "Lab" };
+  const seedLab = async (name: string) =>
+    ok(
+      await createAppTeam(
+        { name, departmentId: LAB.id, departmentName: LAB.name },
+        ctxAt(undefined, `req-seed-${name}`),
+      ),
+    );
+
+  it.each(["admin", "orgAdmin", "auditor"] as CallerName[])(
+    "%s sees a department that only created teams hold, once, beside the registry's",
+    async (caller) => {
+      await seedLab("Lab One");
+      await seedLab("Lab Two");
+      signInAs(caller);
+      const data = await expectData<OrgUnits>(await read());
+      expect(byId(data.departments)).toEqual(byId([...ALL_DEPARTMENTS, LAB]));
+      expect(data.teams.filter((t) => t.departmentId === LAB.id)).toHaveLength(
+        2,
+      );
+    },
+  );
+
+  it("a department-scope admin sees that department when its scope names it, and no other created team's department", async () => {
+    const { seedAdminScope } =
+      await import("@/test/support/matrix-route-support");
+    await seedLab("Lab One");
+    await seedAdminScope(CALLERS.viewerNone.oid, "department", LAB.id);
+    signInAs("viewerNone");
+    const data = await expectData<OrgUnits>(await read());
+    expect(data.departments).toEqual([LAB]);
+    expect(data.teams.map((t) => t.name)).toEqual(["Lab One"]);
+
+    signInAs("deptAdminEng");
+    const eng = await expectData<OrgUnits>(await read());
+    expect(eng.departments).toEqual([ALL_DEPARTMENTS[0]]);
+    expect(JSON.stringify(eng)).not.toContain("Lab");
+  });
+
+  it("a team-scope admin of the created team sees the team and no department (as for a registry team)", async () => {
+    const { seedAdminScope } =
+      await import("@/test/support/matrix-route-support");
+    const lab = await seedLab("Lab One");
+    await seedAdminScope(CALLERS.viewerNone.oid, "team", lab.teamId);
+    signInAs("viewerNone");
+    const data = await expectData<OrgUnits>(await read());
+    expect(data.departments).toEqual([]);
+    expect(data.teams.map((t) => t.id)).toEqual([lab.teamId]);
+  });
+
+  it("departments are sorted by name with the created teams' included", async () => {
+    await seedLab("Lab One");
+    signInAs("admin");
+    const data = await expectData<OrgUnits>(await read());
+    expect(data.departments.map((d) => d.name)).toEqual([
+      "Engineering",
+      "Lab",
+      "Ops",
+    ]);
   });
 });

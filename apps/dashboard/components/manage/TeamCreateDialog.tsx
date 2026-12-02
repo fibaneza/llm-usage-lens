@@ -29,7 +29,14 @@ import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 
 const DUPLICATE_NAME = "A team with this name already exists";
 
-type FieldErrors = { name?: string; departmentId?: string };
+type FieldErrors = {
+  name?: string;
+  departmentId?: string;
+  departmentName?: string;
+};
+
+// The select's last choice; no department id has this shape.
+const NEW_DEPARTMENT = "__new_department__";
 
 // Design System - Management pages, New team (D5, D6; unit M2): admin and
 // org-admin only (the page decides who gets the trigger; the route refuses
@@ -43,6 +50,7 @@ export function TeamCreateDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [departmentId, setDepartmentId] = useState("");
+  const [departmentName, setDepartmentName] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -52,15 +60,19 @@ export function TeamCreateDialog({
     enabled: open,
   });
   const departments = units.data?.departments ?? [];
+  // With no department at all the name field shows at once, no select.
+  const noDepartments = units.isSuccess && departments.length === 0;
+  const naming = noDepartments || departmentId === NEW_DEPARTMENT;
 
   const create = useMutation({
-    mutationFn: (body: { name: string; departmentId: string }) =>
+    mutationFn: (body: ReturnType<typeof CreateAppTeamInputSchema.parse>) =>
       mutateApi("/api/teams", "POST", body, CreateAppTeamResponseSchema),
   });
 
   const reset = () => {
     setName("");
     setDepartmentId("");
+    setDepartmentName("");
     setErrors({});
     setFailure(null);
     create.reset();
@@ -73,10 +85,9 @@ export function TeamCreateDialog({
 
   const submit = async () => {
     setFailure(null);
-    const parsed = CreateAppTeamInputSchema.safeParse({
-      name,
-      departmentId,
-    });
+    const parsed = CreateAppTeamInputSchema.safeParse(
+      naming ? { name, departmentName } : { name, departmentId },
+    );
     if (!parsed.success) {
       const next: FieldErrors = {};
       for (const issue of parsed.error.issues) {
@@ -84,6 +95,12 @@ export function TeamCreateDialog({
           next.name =
             name.trim().length === 0
               ? "Enter a team name"
+              : "Use 80 characters or fewer";
+        }
+        if (issue.path[0] === "departmentName" && !next.departmentName) {
+          next.departmentName =
+            departmentName.trim().length === 0
+              ? "Enter a department name"
               : "Use 80 characters or fewer";
         }
         if (issue.path[0] === "departmentId" && !next.departmentId) {
@@ -136,8 +153,8 @@ export function TeamCreateDialog({
           <DialogHeader>
             <DialogTitle>New team</DialogTitle>
             <DialogDescription>
-              A team without an AWS account. Members, admins and a LiteLLM link
-              are added afterwards.
+              A team does not need an AWS account. Members, team leads and a
+              LiteLLM link are added afterwards.
             </DialogDescription>
           </DialogHeader>
           <FormField label="Team name" error={errors.name}>
@@ -150,23 +167,38 @@ export function TeamCreateDialog({
               />
             )}
           </FormField>
-          <FormField label="Department" error={errors.departmentId}>
-            {(props) => (
-              <NativeSelect
-                {...props}
-                value={departmentId}
-                disabled={units.isPending}
-                onChange={(e) => setDepartmentId(e.target.value)}
-              >
-                <option value="">Select a department</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </FormField>
+          {noDepartments ? null : (
+            <FormField label="Department" error={errors.departmentId}>
+              {(props) => (
+                <NativeSelect
+                  {...props}
+                  value={departmentId}
+                  disabled={units.isPending}
+                  onChange={(e) => setDepartmentId(e.target.value)}
+                >
+                  <option value="">Select a department</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                  <option value={NEW_DEPARTMENT}>New department…</option>
+                </NativeSelect>
+              )}
+            </FormField>
+          )}
+          {naming ? (
+            <FormField label="Department name" error={errors.departmentName}>
+              {(props) => (
+                <Input
+                  {...props}
+                  value={departmentName}
+                  autoComplete="off"
+                  onChange={(e) => setDepartmentName(e.target.value)}
+                />
+              )}
+            </FormField>
+          ) : null}
           {units.isError ? (
             <FormError>Couldn&apos;t load departments</FormError>
           ) : null}

@@ -29,10 +29,30 @@ import {
 import type { AccessResult, AuditContext } from "./result";
 import { commitAudited, getItem } from "./store";
 
+// DP-D6: a new department adds departmentCreated, its id and its name to the
+// audit snapshot; an existing one adds nothing.
+const departmentAudit = (input: {
+  departmentId: string;
+  departmentName: string;
+  departmentCreated?: boolean;
+}): Record<string, string | boolean> =>
+  input.departmentCreated
+    ? {
+        departmentCreated: true,
+        departmentId: input.departmentId,
+        departmentName: input.departmentName,
+      }
+    : {};
+
 // Source: docs/specs/2026-05-15-data-model.md — "Entity: AppTeam";
 // docs/specs/2026-11-10-access-control.md — "Created app teams".
 export async function createAppTeam(
-  input: { name: string; departmentId: string; departmentName: string },
+  input: {
+    name: string;
+    departmentId: string;
+    departmentName: string;
+    departmentCreated?: boolean;
+  },
   ctx: AuditContext,
 ): Promise<AccessResult<AppTeam>> {
   const name = input.name.trim();
@@ -76,7 +96,11 @@ export async function createAppTeam(
       action: "appteam.create",
       target: { type: "team", id: value.teamId },
       teamId: value.teamId,
-      after: { teamId: value.teamId, version: value.version },
+      after: {
+        teamId: value.teamId,
+        version: value.version,
+        ...departmentAudit(input),
+      },
     },
     ctx,
   });
@@ -92,6 +116,7 @@ export async function updateAppTeam(
     name: string;
     departmentId: string;
     departmentName: string;
+    departmentCreated?: boolean;
     version: number;
   },
   ctx: AuditContext,
@@ -151,7 +176,11 @@ export async function updateAppTeam(
       target: { type: "team", id: teamId },
       teamId,
       before: { name: current.name, departmentId: current.departmentId },
-      after: { name: value.name, departmentId: value.departmentId },
+      after: {
+        name: value.name,
+        departmentId: value.departmentId,
+        ...departmentAudit(input),
+      },
     },
     ctx,
   });

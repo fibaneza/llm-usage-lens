@@ -10,6 +10,12 @@ vi.mock("next/cache", async () => {
 
 import { GET, POST, revalidate } from "@/app/api/accounts/route";
 
+import { createAppTeam } from "@/lib/data/access/app-teams";
+import { ctxAt, ok } from "@/test/support/access-test-support";
+import {
+  reserveDepartmentId,
+  type ReservedSource,
+} from "@/test/support/reserved-department-support";
 import {
   clearTable,
   ensureTestTable,
@@ -218,6 +224,99 @@ describe("POST /api/accounts - generated ids (D-ST5)", () => {
     const noTeam: Record<string, unknown> = base(12);
     delete noTeam.teamName;
     expect((await post(noTeam)).status).toBe(400);
+  });
+
+  // Data Model - Departments (unit DP1, 2026-12-02), DP-D2 / DP-D3, and Access
+  // Control - "Name a new department", T-DP8: the account's department id comes
+  // from departmentIdFor over both lists, so a department that only a created
+  // team holds is reused, and a reserved id is skipped for an account's new
+  // department too (this case existed for accounts before the unit).
+  // Guards planned: generateAccountIds -> departmentIdFor in
+  // app/api/accounts/route.ts (the id call only); `requireAdmin` unchanged.
+  it("T-DP8: the name of a created team's department gives the account that department's id", async () => {
+    ok(
+      await createAppTeam(
+        {
+          name: "Lab Guild",
+          departmentId: "dept-ops-lab-7",
+          departmentName: "Ops Lab",
+        },
+        ctxAt(),
+      ),
+    );
+    const res = await post(
+      base(20, { departmentName: "  ops   LAB ", teamName: "Ledger" }),
+    );
+    expect([200, 201]).toContain(res.status);
+    const body = (await res.json()) as { data: { departmentId: string } };
+    expect(body.data.departmentId).toBe("dept-ops-lab-7");
+  });
+
+  // DP-D2 (data-model spec): an account added by POST /api/accounts stores the
+  // department's existing name, not the typed variant; the id is reused too.
+  it.each([
+    ["finance ", "a trailing space"],
+    ["FINANCE", "a case variant"],
+  ])(
+    "DP-D2: departmentName %j (%s) stores the existing account department's name 'Finance' and reuses its id",
+    async (typed) => {
+      const first = await created(await post(base(23)));
+      const res = await post(base(24, { departmentName: typed }));
+      expect([200, 201]).toContain(res.status);
+      const body = (await res.json()) as {
+        data: { departmentId: string; departmentName: string };
+      };
+      expect(body.data.departmentName).toBe("Finance");
+      expect(body.data.departmentId).toBe(first.departmentId);
+      const listed = (await (await GET_all()).json()) as {
+        data: { accountId: string; departmentName: string }[];
+      };
+      expect(
+        listed.data.find((a) => a.accountId === "000000000024")?.departmentName,
+      ).toBe("Finance");
+    },
+  );
+
+  it("DP-D2: a created team's department name is stored, not the typed variant", async () => {
+    ok(
+      await createAppTeam(
+        {
+          name: "Lab Guild",
+          departmentId: "dept-ops-lab-7",
+          departmentName: "Ops Lab",
+        },
+        ctxAt(),
+      ),
+    );
+    const res = await post(
+      base(25, { departmentName: "ops lab ", teamName: "Ledger" }),
+    );
+    expect([200, 201]).toContain(res.status);
+    const body = (await res.json()) as {
+      data: { departmentId: string; departmentName: string };
+    };
+    expect(body.data.departmentId).toBe("dept-ops-lab-7");
+    expect(body.data.departmentName).toBe("Ops Lab");
+  });
+
+  it.each([
+    ["adminScope", "an admin scope"],
+    ["pendingInvite", "a pending department-scope invite"],
+    ["visibility", "a visibility entry"],
+    ["groupMapping", "a group mapping"],
+  ] as [ReservedSource, string][])(
+    "DP-D3: a reserved id (%s: %s) is skipped for an account's new department",
+    async (source) => {
+      await reserveDepartmentId(source, "dept-finance");
+      const data = await created(await post(base(21)));
+      expect(data.departmentId).toBe("dept-finance-2");
+    },
+  );
+
+  it("DP-D2: a department name with no letter or digit is 400 and writes nothing", async () => {
+    const res = await post(base(22, { departmentName: "!!!" }));
+    expect(res.status).toBe(400);
+    expect((await (await GET_all()).json()).data).toEqual([]);
   });
 });
 

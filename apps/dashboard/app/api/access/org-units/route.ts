@@ -71,6 +71,17 @@ export const GET = withRoute(async (_request, _ctx, session) => {
     }
   }
   for (const team of await getAppTeamsCached()) {
+    // DP-D1: a created team's department is listed under the same scope rule
+    // as a registry department.
+    if (
+      (global || actor.departmentScopes.has(team.departmentId)) &&
+      !departments.has(team.departmentId)
+    ) {
+      departments.set(team.departmentId, {
+        id: team.departmentId,
+        name: team.departmentName,
+      });
+    }
     const visible =
       global ||
       actor.teamScopes.has(team.teamId) ||

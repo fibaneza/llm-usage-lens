@@ -1,14 +1,20 @@
-import type { AccountMeta } from "@llm-usage-lens/shared";
+import type { AccountMeta, AppTeam } from "@llm-usage-lens/shared";
+
+import {
+  createIsReserved,
+  departmentIdFor,
+  normalizeDepartmentName,
+} from "@/lib/data/access/department-id";
 
 // D-ST5 (data-model spec - API Routes, POST /api/accounts): the server slugs
-// the name and makes it unique; an identical existing name reuses its id.
+// the name and makes it unique; an identical existing name reuses its id. The
+// department id comes from departmentIdFor (Departments, DP-D2, DP-D3: the one
+// department slug rule, unique against accounts, created teams, reserved ids).
 const slug = (name: string): string =>
   name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "x";
-
-const norm = (name: string): string => name.trim().toLowerCase();
 
 function uniqueId(prefix: string, name: string, taken: Set<string>): string {
   const base = `${prefix}-${slug(name)}`;
@@ -18,25 +24,29 @@ function uniqueId(prefix: string, name: string, taken: Set<string>): string {
 }
 
 // A team id is reused only for the same team name in the same department
-// (ids are unique per department); a department id by its normalised name.
-export function generateAccountIds(
+// (ids are unique per department).
+export async function generateAccountIds(
   names: { departmentName: string; teamName: string },
   accounts: readonly AccountMeta[],
-): { departmentId: string; teamId: string } {
-  const departmentKey = norm(names.departmentName);
-  const sameDepartment = accounts.filter(
-    (a) => norm(a.departmentName) === departmentKey,
+  appTeams: readonly AppTeam[],
+): Promise<{
+  departmentId: string;
+  departmentName: string;
+  teamId: string;
+}> {
+  const { departmentId, departmentName } = await departmentIdFor(
+    names.departmentName,
+    accounts,
+    appTeams,
+    createIsReserved(),
   );
-  const departmentId =
-    sameDepartment[0]?.departmentId ??
-    uniqueId(
-      "dept",
-      names.departmentName,
-      new Set(accounts.map((a) => a.departmentId)),
-    );
-  const teamKey = norm(names.teamName);
+  const teamKey = normalizeDepartmentName(names.teamName);
   const teamId =
-    sameDepartment.find((a) => norm(a.teamName) === teamKey)?.teamId ??
+    accounts.find(
+      (a) =>
+        a.departmentId === departmentId &&
+        normalizeDepartmentName(a.teamName) === teamKey,
+    )?.teamId ??
     uniqueId("team", names.teamName, new Set(accounts.map((a) => a.teamId)));
-  return { departmentId, teamId };
+  return { departmentId, departmentName, teamId };
 }

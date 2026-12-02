@@ -33,8 +33,11 @@ import {
   deleteAppTeam,
   getAppTeam,
   hasAppTeamName,
+  listAppTeams,
   updateAppTeam,
 } from "@/lib/data/access/app-teams";
+import { resolveTeamDepartment } from "@/lib/data/access/department-id";
+import { getAllAccounts } from "@/lib/data/account-meta";
 
 export const revalidate = 3600;
 
@@ -85,13 +88,15 @@ export const PATCH = withRoute(
   async (request, { params }, session) => {
     const id = parseInput((await params).id, IdParamSchema);
     const input = await parseJsonBody(request, UpdateAppTeamInputSchema);
-    const accounts = await getAllAccountsCached();
+    // Rule 60.10 (DP-D2): both lists are read per request, never cached.
+    const [accounts, appTeams] = await Promise.all([
+      getAllAccounts(),
+      listAppTeams(),
+    ]);
     if (!isReservedTeamId(id) && accounts.some((a) => a.teamId === id)) {
       return jsonError(400, "BAD_REQUEST", "Edited in Settings → AWS accounts");
     }
-    const department = accounts.find(
-      (a) => a.departmentId === input.departmentId,
-    );
+    const department = await resolveTeamDepartment(input, accounts, appTeams);
     if (!department) return jsonError(400, "BAD_REQUEST", "Unknown department");
     const key = appTeamNameKey(input.name);
     if (accounts.some((a) => appTeamNameKey(a.teamName) === key)) {
@@ -109,8 +114,9 @@ export const PATCH = withRoute(
       id,
       {
         name: input.name,
-        departmentId: input.departmentId,
+        departmentId: department.departmentId,
         departmentName: department.departmentName,
+        departmentCreated: department.created,
         version: input.version,
       },
       auditContext(session),

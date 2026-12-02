@@ -31,6 +31,7 @@ import {
   type CallerName,
 } from "@/test/support/matrix-route-support";
 import { ok } from "@/test/support/access-test-support";
+import { reserveDepartmentId } from "@/test/support/reserved-department-support";
 import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { GET as getOrgUnits } from "../../access/org-units/route";
@@ -658,5 +659,214 @@ describe("DELETE /api/teams/[id] - only an empty team (T-TD2)", () => {
     expect(revalidatedTags).toContain("app-teams");
     const again = await seedTeam("Platform Guild");
     expect(again.teamId).not.toBe(team.teamId);
+  });
+});
+
+// Source: docs/specs/2026-05-15-data-model.md - "Departments (unit DP1,
+// 2026-12-02)" (DP-D1..DP-D3) and docs/specs/2026-11-10-access-control.md -
+// "Name a new department" (DP-D5 who, DP-D6 audit, T-DP-T1..T3, T-DP5, T-DP9):
+// PATCH takes exactly one of departmentId and departmentName; a new department
+// is made by the move, under the route's own role check (`403` before parsing
+// stays with the route-contract suite; the role table for the new body is
+// here). Guards planned: the `permit` callback of PATCH in
+// app/api/teams/[id]/route.ts; departmentIdFor in
+// lib/data/access/department-id.ts; UpdateAppTeamInputSchema in packages/shared.
+describe("PATCH /api/teams/[id] - a new department by name (T-DP5, DP-D2)", () => {
+  const moveTo = (
+    departmentName: string,
+    over: Record<string, unknown> = {},
+  ) => ({
+    name: "Renamed Guild",
+    departmentName,
+    version: 1,
+    ...over,
+  });
+  type OrgUnitsBody = {
+    teams: { id: string; departmentId: string }[];
+    departments: { id: string; name: string }[];
+  };
+  const orgData = async () => expectData<OrgUnitsBody>(await orgUnits());
+
+  it.each(["admin", "orgAdmin"] as CallerName[])(
+    "%s: the team moves to the new department and the version rule holds (T-DP5)",
+    async (caller) => {
+      signInAs(caller);
+      const moved = AppTeamSchema.parse(
+        await expectData(await patch(team.teamId, moveTo(" Research  Lab "))),
+      );
+      expect(moved).toMatchObject({
+        teamId: team.teamId,
+        departmentId: "dept-research-lab",
+        departmentName: "Research  Lab",
+        version: 2,
+      });
+      expect(await getAppTeam(team.teamId)).toEqual(moved);
+      const data = await orgData();
+      expect(data.departments).toContainEqual({
+        id: "dept-research-lab",
+        name: "Research  Lab",
+      });
+      expect(data.teams.find((t) => t.id === team.teamId)?.departmentId).toBe(
+        "dept-research-lab",
+      );
+      // The version moved on: the same body again is stale.
+      await expectError(
+        await patch(team.teamId, moveTo("Research Lab")),
+        409,
+        "CONFLICT",
+      );
+    },
+  );
+
+  it("a stale version is 409, writes nothing and makes no department", async () => {
+    await expectData(await patch(team.teamId, change()));
+    const stored = await nonAuditItems();
+    const auditBefore = (await auditToday()).length;
+    await expectError(
+      await patch(team.teamId, moveTo("Research Lab", { version: 1 })),
+      409,
+      "CONFLICT",
+    );
+    expect(await nonAuditItems()).toEqual(stored);
+    expect((await auditToday()).length).toBe(auditBefore);
+    expect((await orgData()).departments.map((d) => d.name)).not.toContain(
+      "Research Lab",
+    );
+  });
+
+  it("a name that matches an existing department (other case, in either list) gives its id and its name", async () => {
+    const other = await seedTeam("Other Guild", "dept-ops");
+    await expectData(
+      await patch(
+        other.teamId,
+        moveTo("Research Lab", { name: "Other Guild" }),
+      ),
+    );
+    const moved = await expectData<AppTeam>(
+      await patch(team.teamId, moveTo(" OPS ")),
+    );
+    expect(moved).toMatchObject({
+      departmentId: "dept-ops",
+      departmentName: "Ops",
+    });
+    const lab = await expectData<AppTeam>(
+      await patch(moved.teamId, moveTo("RESEARCH   LAB", { version: 2 })),
+    );
+    expect(lab).toMatchObject({
+      departmentId: "dept-research-lab",
+      departmentName: "Research Lab",
+    });
+  });
+
+  it.each([
+    ["both", change({ departmentName: "Research Lab" })],
+    ["neither", { name: "Renamed Guild", version: 1 }],
+  ])(
+    "%s is 400 and nothing is written (T-DP3, DP-D2)",
+    async (_label, body) => {
+      const stored = await nonAuditItems();
+      await expectError(await patch(team.teamId, body), 400, "BAD_REQUEST");
+      expect(await nonAuditItems()).toEqual(stored);
+      expect(await getAppTeam(team.teamId)).toEqual(team);
+    },
+  );
+
+  it("a department name with no letter or digit is 400 with the department message, writes nothing, no fallback id (DP-D2, T-DP6)", async () => {
+    const stored = await nonAuditItems();
+    const res = await expectError(
+      await patch(team.teamId, moveTo("!!!")),
+      400,
+      "BAD_REQUEST",
+    );
+    expect(res.error.message).toBe(
+      "Department name must contain a letter or digit",
+    );
+    expect(await nonAuditItems()).toEqual(stored);
+    expect(await getAppTeam(team.teamId)).toEqual(team);
+  });
+
+  it("a team name that another team has is still 409 and makes no department (name rules unchanged)", async () => {
+    const mine = await seedTeam("Mine");
+    const stored = await nonAuditItems();
+    await expectError(
+      await patch(mine.teamId, moveTo("Research Lab", { name: team.name })),
+      409,
+      "CONFLICT",
+    );
+    expect(await nonAuditItems()).toEqual(stored);
+  });
+
+  it.each([
+    "teamAdminA",
+    "deptAdminEng",
+    "auditor",
+    "viewerNone",
+    "memberA",
+  ] as CallerName[])(
+    "%s with a valid new-department body gets 403 FORBIDDEN, nothing is written, no department appears (T-DP-T2)",
+    async (caller) => {
+      signInAs(caller);
+      const stored = await nonAuditItems();
+      await expectError(
+        await patch(team.teamId, moveTo("Research Lab")),
+        403,
+        "FORBIDDEN",
+      );
+      expect(await nonAuditItems()).toEqual(stored);
+      expect(await getAppTeam(team.teamId)).toEqual(team);
+      signInAs("admin");
+      expect((await orgData()).departments.map((d) => d.name)).not.toContain(
+        "Research Lab",
+      );
+    },
+  );
+
+  it("the audit record carries departmentCreated, the id and the name when new, and nothing new when the department existed (DP-D6, T-DP9)", async () => {
+    await expectData(await patch(team.teamId, moveTo("Research Lab")));
+    const created = (await auditToday()).filter(
+      (r) => r.action === "appteam.update",
+    );
+    expect(created).toHaveLength(1);
+    expect(created[0]?.after).toMatchObject({
+      name: "Renamed Guild",
+      departmentId: "dept-research-lab",
+      departmentCreated: true,
+      departmentName: "Research Lab",
+    });
+    expect(Object.keys(created[0]?.after ?? {}).sort()).toEqual([
+      "departmentCreated",
+      "departmentId",
+      "departmentName",
+      "name",
+    ]);
+    expect(created[0]?.before).toMatchObject({
+      name: "Platform Guild",
+      departmentId: "dept-eng",
+    });
+
+    await expectData(await patch(team.teamId, moveTo("ops", { version: 2 })));
+    const updates = (await auditToday()).filter(
+      (r) => r.action === "appteam.update",
+    );
+    expect(updates).toHaveLength(2);
+    const existing = updates.find(
+      (r) =>
+        (r.after as { departmentId?: string })?.departmentId === "dept-ops",
+    );
+    expect(Object.keys(existing?.after ?? {}).sort()).toEqual([
+      "departmentId",
+      "name",
+    ]);
+  });
+
+  it("a move to a reserved department id gets another id: the old scope holder cannot manage the team (DP-D3, T-DP7)", async () => {
+    await reserveDepartmentId("adminScope", "dept-x", CALLERS.viewerNone.oid);
+    const moved = await expectData<AppTeam>(
+      await patch(team.teamId, moveTo("X")),
+    );
+    expect(moved.departmentId).toBe("dept-x-2");
+    signInAs("viewerNone");
+    const data = await orgData();
+    expect(data.teams.map((t) => t.id)).not.toContain(team.teamId);
   });
 });

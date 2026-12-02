@@ -4,25 +4,34 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetDeniedAudit } from "@/lib/data/access/audit";
 import {
+  createAppTeam,
   getAppTeam,
   hasAppTeamName,
   listAppTeams,
 } from "@/lib/data/access/app-teams";
 import { resetFakeCache, revalidatedTags } from "@/test/fakes/next-cache-fake";
 import { rollups } from "@/test/fixtures/scope-fixtures";
+import { ok } from "@/test/support/access-test-support";
 import {
   CALLERS,
+  PEOPLE,
   accounts,
+  affiliationOf,
   auditToday,
   deniedToday,
   expectData,
   expectError,
   invoke,
   nonAuditItems,
+  seedCtx,
   seedWorld,
   signInAs,
   type CallerName,
 } from "@/test/support/matrix-route-support";
+import {
+  reserveDepartmentId,
+  type ReservedSource,
+} from "@/test/support/reserved-department-support";
 import {
   clearTable,
   ensureTestTable,
@@ -31,6 +40,7 @@ import {
 } from "@/test/support/test-support";
 
 import { GET as getOrgUnits } from "../access/org-units/route";
+import { GET as getMembers, POST as postMember } from "./[id]/members/route";
 import { GET, POST } from "./route";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Created app teams" (who
@@ -293,5 +303,397 @@ describe("GET /api/teams stays the Bedrock team list (Data Model - Entity: AppTe
     const text = JSON.stringify(after);
     expect(text).not.toContain(team.teamId);
     expect(text).not.toContain(team.name);
+  });
+});
+
+// Source: docs/specs/2026-05-15-data-model.md - "Departments (unit DP1,
+// 2026-12-02)" (DP-D1 no department record: a department exists while an
+// account or a created team is in it; DP-D2 one id function; DP-D3 a new
+// department never inherits old access, reserved ids read per candidate and
+// uncached) and docs/specs/2026-11-10-access-control.md - "Name a new
+// department" (DP-D5 who, DP-D6 audit, T-DP-T1..T3, T-DP1..T-DP9). The body
+// names exactly one of departmentId and departmentName. The 401, 403 before
+// parsing, no-store and denied-audit cases stay with the route-contract suite
+// (Rule 60.23); this block adds the role table for the new body (security).
+//
+// Planned guards: the `permit` callback of POST in app/api/teams/route.ts for
+// 403 before parsing (DP-D5: no second check on the body); departmentIdFor in
+// lib/data/access/department-id.ts for the id, the match and the reserved ids;
+// CreateAppTeamInputSchema in packages/shared for the both/neither 400.
+type OrgUnitsBody = {
+  teams: { id: string; name: string; departmentId: string }[];
+  departments: { id: string; name: string }[];
+};
+const orgData = async () => expectData<OrgUnitsBody>(await orgUnits());
+const NO_LETTER = "Department name must contain a letter or digit";
+const LAB = { name: "Lab Guild", departmentName: "Research Lab" };
+
+describe("POST /api/teams - a new department by name (DP-D2, T-DP1)", () => {
+  it("201: a dept-<slug> id and the name as typed; org-units then lists the department and the team, with no AWS account", async () => {
+    const team = await created({ ...LAB, departmentName: "  Research Lab " });
+    expect(team).toMatchObject({
+      name: "Lab Guild",
+      departmentId: "dept-research-lab",
+      departmentName: "Research Lab",
+      version: 1,
+    });
+    expect(await getAppTeam(team.teamId)).toEqual(team);
+    const data = await orgData();
+    expect(data.departments).toContainEqual({
+      id: "dept-research-lab",
+      name: "Research Lab",
+    });
+    expect(data.teams).toContainEqual(
+      expect.objectContaining({
+        id: team.teamId,
+        departmentId: "dept-research-lab",
+        hasAwsAccount: false,
+      }),
+    );
+  });
+
+  it("two teams in one new department make one department, and a later team can name it by id (DP-D1)", async () => {
+    const first = await created(LAB);
+    const second = await created({
+      name: "Lab Two",
+      departmentName: "research LAB",
+    });
+    const third = await created({
+      name: "Lab Three",
+      departmentId: first.departmentId,
+    });
+    expect(second.departmentId).toBe(first.departmentId);
+    expect(third).toMatchObject({
+      departmentId: first.departmentId,
+      departmentName: "Research Lab",
+    });
+    const data = await orgData();
+    expect(
+      data.departments.filter((d) => d.id === first.departmentId),
+    ).toHaveLength(1);
+  });
+
+  it("a team name that collides is still 409 and makes no department (name rules unchanged)", async () => {
+    const before = await nonAuditItems();
+    await expectError(
+      await create({ name: " a ", departmentName: "Brand New" }),
+      409,
+      "CONFLICT",
+    );
+    expect(await nonAuditItems()).toEqual(before);
+    expect((await orgData()).departments.map((d) => d.name)).not.toContain(
+      "Brand New",
+    );
+  });
+});
+
+describe("POST /api/teams - the same department by another spelling is the same department (DP-D2, T-DP2, T-DP-T3)", () => {
+  // One row per class.
+  it.each([
+    ["other case", "RESEARCH lab"],
+    ["outer spaces", "   Research Lab   "],
+    ["collapsed inner spaces", "Research     Lab"],
+  ])(
+    "%s of a created team's department: the existing id and the existing name, no second department",
+    async (_label, typed) => {
+      const first = await created(LAB);
+      const second = await created({
+        name: "Second Guild",
+        departmentName: typed,
+      });
+      expect(second).toMatchObject({
+        departmentId: first.departmentId,
+        departmentName: "Research Lab",
+      });
+      const data = await orgData();
+      expect(
+        data.departments.filter((d) => d.name.toLowerCase().includes("lab")),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("the registry's department by another case and padding: its id and its name", async () => {
+    const team = await created({
+      name: "Eng Guild",
+      departmentName: " ENGINEERING ",
+    });
+    expect(team).toMatchObject({
+      departmentId: "dept-eng",
+      departmentName: "Engineering",
+    });
+  });
+
+  it("another Unicode form (NFD against a stored NFC name) is the same department", async () => {
+    await loadFixtures({
+      accounts: [
+        makeAccount(9, {
+          teamId: "team-cafe",
+          teamName: "Cafe Ops",
+          departmentId: "dept-caf",
+          departmentName: "Café",
+        }),
+      ],
+    });
+    const team = await created({
+      name: "Cafe Guild",
+      departmentName: "Café",
+    });
+    expect(team).toMatchObject({
+      departmentId: "dept-caf",
+      departmentName: "Café",
+    });
+  });
+
+  // Rule 60.10, DP-D2: both lists are read uncached on a create. The cached
+  // registry and directory are primed by org-units, then one list changes.
+  it.each([
+    [
+      "an account added after the registry was cached",
+      async () => {
+        await loadFixtures({
+          accounts: [
+            makeAccount(8, {
+              teamId: "team-late",
+              teamName: "Late",
+              departmentId: "dept-late",
+              departmentName: "Late Dept",
+            }),
+          ],
+        });
+      },
+    ],
+    [
+      "a created team added after the directory was cached",
+      async () => {
+        ok(
+          await createAppTeam(
+            {
+              name: "Late",
+              departmentId: "dept-late",
+              departmentName: "Late Dept",
+            },
+            seedCtx(),
+          ),
+        );
+      },
+    ],
+  ])("%s", async (_label, arrange) => {
+    await orgData();
+    await arrange();
+    const team = await created({
+      name: "Next Guild",
+      departmentName: "late DEPT",
+    });
+    expect(team).toMatchObject({
+      departmentId: "dept-late",
+      departmentName: "Late Dept",
+    });
+  });
+});
+
+describe("POST /api/teams - exactly one of departmentId and departmentName (T-DP3, DP-D3 bounds)", () => {
+  it.each([
+    [
+      "both",
+      {
+        name: "Guild",
+        departmentId: "dept-eng",
+        departmentName: "Engineering",
+      },
+    ],
+    ["neither", { name: "Guild" }],
+    ["a blank department name", { name: "Guild", departmentName: "   " }],
+    [
+      "a department name over 80 characters",
+      { name: "Guild", departmentName: "d".repeat(81) },
+    ],
+  ])("%s is 400 and nothing is written", async (_label, body) => {
+    const before = await nonAuditItems();
+    await expectError(await create(body), 400, "BAD_REQUEST");
+    expect(await nonAuditItems()).toEqual(before);
+    expect(await listAppTeams()).toEqual([]);
+  });
+
+  it("an 80-character department name (after trimming) is accepted", async () => {
+    const team = await created({
+      name: "Guild",
+      departmentName: ` ${"d".repeat(80)} `,
+    });
+    expect(team.departmentName).toBe("d".repeat(80));
+  });
+
+  it.each(["!!!", " - ", "éè"])(
+    "a department name %j with no letter or digit is 400 and writes nothing, no fallback id (DP-D2, T-DP6)",
+    async (departmentName) => {
+      const before = await nonAuditItems();
+      const res = await expectError(
+        await create({ name: "Guild", departmentName }),
+        400,
+        "BAD_REQUEST",
+      );
+      expect(res.error.message).toBe(NO_LETTER);
+      expect(await nonAuditItems()).toEqual(before);
+      expect(await hasAppTeamName("Guild")).toBe(false);
+    },
+  );
+
+  it("an unknown departmentId stays 400; an id held only by a created team is accepted (DP-D1)", async () => {
+    await expectError(
+      await create({ name: "Guild", departmentId: "dept-none" }),
+      400,
+      "BAD_REQUEST",
+    );
+    const lab = await created(LAB);
+    const second = await created({
+      name: "Guild",
+      departmentId: lab.departmentId,
+    });
+    expect(second.departmentName).toBe("Research Lab");
+  });
+});
+
+describe("POST /api/teams - who may name a new department (DP-D5, T-DP4, T-DP-T2)", () => {
+  it("internal-org-admin: 201 and the same result as internal-admin", async () => {
+    signInAs("orgAdmin");
+    const team = await created(LAB);
+    expect(team).toMatchObject({
+      departmentId: "dept-research-lab",
+      departmentName: "Research Lab",
+      createdBy: CALLERS.orgAdmin.oid,
+    });
+    expect((await orgData()).departments).toContainEqual({
+      id: "dept-research-lab",
+      name: "Research Lab",
+    });
+  });
+
+  // Role table (security): the leads in scope, an auditor, a viewer and a
+  // member, each with a VALID body that names a new department.
+  it.each([
+    "teamAdminA",
+    "deptAdminEng",
+    "auditor",
+    "viewerNone",
+    "memberA",
+  ] as CallerName[])(
+    "%s with a valid new-department body gets 403 FORBIDDEN, nothing is written, no department appears",
+    async (caller) => {
+      signInAs(caller);
+      const before = await nonAuditItems();
+      await expectError(await create(LAB), 403, "FORBIDDEN");
+      expect(await nonAuditItems()).toEqual(before);
+      expect(await listAppTeams()).toEqual([]);
+      signInAs("admin");
+      const data = await orgData();
+      expect(data.departments.map((d) => d.id)).not.toContain(
+        "dept-research-lab",
+      );
+      expect(data.departments.map((d) => d.name)).not.toContain("Research Lab");
+    },
+  );
+});
+
+describe("POST /api/teams - the audit record of a new department (DP-D6, T-DP9)", () => {
+  const onlyRecord = async () => {
+    const records = (await auditToday()).filter(
+      (r) => r.action === "appteam.create",
+    );
+    expect(records).toHaveLength(1);
+    return records[0]!;
+  };
+
+  it("a new department: after carries departmentCreated true, the id and the name, and nothing else new", async () => {
+    const team = await created(LAB);
+    const record = await onlyRecord();
+    expect(record.after).toMatchObject({
+      teamId: team.teamId,
+      version: 1,
+      departmentCreated: true,
+      departmentId: "dept-research-lab",
+      departmentName: "Research Lab",
+    });
+    expect(Object.keys(record.after ?? {}).sort()).toEqual([
+      "departmentCreated",
+      "departmentId",
+      "departmentName",
+      "teamId",
+      "version",
+    ]);
+  });
+
+  it.each([
+    ["by name", { name: "Guild", departmentName: "engineering" }],
+    ["by id", { name: "Guild", departmentId: "dept-eng" }],
+  ])(
+    "an existing department %s: no departmentCreated and no new field",
+    async (_label, body) => {
+      await created(body);
+      const record = await onlyRecord();
+      expect(Object.keys(record.after ?? {}).sort()).toEqual([
+        "teamId",
+        "version",
+      ]);
+    },
+  );
+});
+
+// T-DP7 / T-DP-T1 end to end: a department id that an access record still
+// names, with no account and no team in the department, is never given to a
+// new department of the same name (DP-D3). The four sources: an admin scope, a
+// pending department-scope invite, a visibility entry and a group mapping.
+describe("POST /api/teams - a new department never takes a reserved id (DP-D3, T-DP7, T-DP-T1)", () => {
+  const SOURCES: [ReservedSource, string, string][] = [
+    ["adminScope", "dept-x", "X"],
+    ["pendingInvite", "dept-y", "Y"],
+    ["visibility", "dept-z", "Z"],
+    ["groupMapping", "dept-w", "W"],
+  ];
+
+  it("all four sources: X, Y, Z and W each get another id", async () => {
+    for (const [source, id] of SOURCES) {
+      await reserveDepartmentId(source, id, CALLERS.viewerNone.oid);
+    }
+    for (const [, id, name] of SOURCES) {
+      const team = await created({
+        name: `Team ${name}`,
+        departmentName: name,
+      });
+      expect(team).toMatchObject({
+        departmentId: `${id}-2`,
+        departmentName: name,
+      });
+    }
+  });
+
+  it("the old scope holder cannot read or manage the new department's team", async () => {
+    await reserveDepartmentId("adminScope", "dept-x", CALLERS.viewerNone.oid);
+    const team = await created({ name: "Team X", departmentName: "X" });
+    expect(team.departmentId).not.toBe("dept-x");
+
+    signInAs("viewerNone");
+    const data = await orgData();
+    expect(data.teams.map((t) => t.id)).not.toContain(team.teamId);
+    expect(data.departments.map((d) => d.id)).not.toContain(team.departmentId);
+    const read = await invoke(getMembers, {
+      method: "GET",
+      path: `/api/teams/${team.teamId}/members`,
+      params: { id: team.teamId },
+    });
+    expect(read.status).toBe(404);
+    const write = await invoke(postMember, {
+      method: "POST",
+      path: `/api/teams/${team.teamId}/members`,
+      params: { id: team.teamId },
+      body: { oid: PEOPLE.alice.oid },
+    });
+    expect([403, 404]).toContain(write.status);
+    expect(await affiliationOf(PEOPLE.alice.oid)).toBeNull();
+  });
+
+  it("a record written after an earlier create applies at once: the reserved ids are read uncached (Rule 60.10)", async () => {
+    await created({ name: "Team Warm", departmentName: "Warm Dept" });
+    await reserveDepartmentId("visibility", "dept-r");
+    const team = await created({ name: "Team R", departmentName: "R" });
+    expect(team.departmentId).toBe("dept-r-2");
   });
 });

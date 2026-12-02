@@ -9,8 +9,6 @@ export function TeamAdminsPanel({
   viewer: AccessViewer;
   teamId: string;
 }) {
-  // Unit TL1 (D-TL-5): the Edit page has no email field.
-  return (
-    <TeamAdminsSection viewer={viewer} teamId={teamId} emailForm={false} />
-  );
+  // Unit TL1 (D-TL-5): a team has no email field, here or in Settings.
+  return <TeamAdminsSection viewer={viewer} teamId={teamId} />;
 }

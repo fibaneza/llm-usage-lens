@@ -47,7 +47,8 @@ vi.mock("next/navigation", () => ({
 // - Native <select> labelled "Scope": options "Team: <name>" for every team in
 //   scope and, only when the viewer may grant department scopes (admin,
 //   org-admin), "Department: <name>". First option preselected.
-// - Add form: field "Work email or UPN" + button "Add admin".
+// - Add form (a department scope only, D-TL-5 as amended 2026-12-02): field
+//   "Work email or UPN" + button "Add department admin".
 // - Row action: icon button labelled "Revoke admin <name>".
 // - Scope options come from GET /api/access/org-units (F10, registry-backed),
 //   names from the row itself (F11), falling back to the oid.
@@ -162,17 +163,19 @@ describe("TeamAdminsSection", () => {
     );
   });
 
-  it("grants a team scope to a pending work email", async () => {
+  // D-TL-5 as amended 2026-12-02 (TL1 review W1, W3): the email form is for a
+  // department scope only, and it says "team lead", never "admin".
+  it("grants a department scope to a pending work email: 'Add department admin', then 'becomes a department admin at their first sign-in'", async () => {
     const user = userEvent.setup();
     const api = stubAccessApi(
       routes({
-        "POST /api/teams/team-pay/admins": () =>
+        "POST /api/departments/dept-eng/admins": () =>
           ok(
             {
               kind: "adminScope",
               emailOrUpn: "dana@example.com",
-              scopeType: "team",
-              scopeId: "team-pay",
+              scopeType: "department",
+              scopeId: "dept-eng",
               createdBy: "oid-admin",
               createdAt: "2026-11-15T00:00:00.000Z",
               version: 1,
@@ -183,21 +186,51 @@ describe("TeamAdminsSection", () => {
     );
     renderWithProviders(<TeamAdminsSection viewer={ADMIN} />);
     await screen.findByRole("row", { name: /Bob Brown/ });
+    await user.selectOptions(
+      screen.getByLabelText("Scope"),
+      "Department: Engineering",
+    );
     await user.type(
       screen.getByLabelText(/work email or upn/i),
       "dana@example.com",
     );
-    await user.click(screen.getByRole("button", { name: /add admin/i }));
+    await user.click(
+      screen.getByRole("button", { name: "Add department admin" }),
+    );
     expect(
-      await screen.findByText(/dana@example\.com.*(pending|first sign-in)/is),
+      await screen.findByText(
+        "dana@example.com is pending and becomes a department admin at their first sign-in.",
+      ),
     ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/becomes an admin/i);
     expect(api.writes()).toEqual([
       expect.objectContaining({
         method: "POST",
-        path: "/api/teams/team-pay/admins",
+        path: "/api/departments/dept-eng/admins",
         body: { emailOrUpn: "dana@example.com" },
       }),
     ]);
+  });
+
+  // D-TL-5 as amended 2026-12-02 (TL1 review W1): a team chosen in the picker
+  // has no email field; a department keeps it under its heading.
+  it("a team chosen in the Scope picker has no email field and no Add button; a department scope has the form under 'Invite someone who has no record yet'", async () => {
+    const user = userEvent.setup();
+    stubAccessApi(routes());
+    renderWithProviders(<TeamAdminsSection viewer={ADMIN} />);
+    await screen.findByRole("row", { name: /Bob Brown/ });
+    expect(screen.queryByLabelText(/work email or upn/i)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^add (admin|team lead)$/i }),
+    ).toBeNull();
+    await user.selectOptions(
+      screen.getByLabelText("Scope"),
+      "Department: Engineering",
+    );
+    expect(
+      await screen.findByText("Invite someone who has no record yet"),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Work email or UPN")).toBeVisible();
   });
 
   it("grants a department scope to the department's route", async () => {
@@ -229,7 +262,9 @@ describe("TeamAdminsSection", () => {
       screen.getByLabelText(/work email or upn/i),
       "dana@example.com",
     );
-    await user.click(screen.getByRole("button", { name: /add admin/i }));
+    await user.click(
+      screen.getByRole("button", { name: "Add department admin" }),
+    );
     await vi.waitFor(() =>
       expect(api.writes().map((c) => c.path)).toEqual([
         "/api/departments/dept-eng/admins",
@@ -242,8 +277,14 @@ describe("TeamAdminsSection", () => {
     const api = stubAccessApi(routes());
     renderWithProviders(<TeamAdminsSection viewer={ADMIN} />);
     await screen.findByRole("row", { name: /Bob Brown/ });
+    await user.selectOptions(
+      screen.getByLabelText("Scope"),
+      "Department: Engineering",
+    );
     await user.type(screen.getByLabelText(/work email or upn/i), "nope");
-    await user.click(screen.getByRole("button", { name: /add admin/i }));
+    await user.click(
+      screen.getByRole("button", { name: "Add department admin" }),
+    );
     expect(await screen.findByText(/valid email/i)).toBeInTheDocument();
     expect(api.writes()).toEqual([]);
   });
@@ -409,7 +450,7 @@ const pendingRoute = (items: () => unknown[]) => (call: { search: string }) => {
 const LEAD = /^lead@example\.com/;
 
 describe("TeamAdminsSection invites in the admins list (T-TM1)", () => {
-  it("lists a team's admin invites with 'Invited — not an admin yet' and the Sydney date with its zone label; not other scopes' nor member invites", async () => {
+  it("lists a team's admin invites with 'Invited — not a team lead yet' and the Sydney date with its zone label; not other scopes' nor member invites", async () => {
     stubAccessApi(
       routes({
         "GET /api/access/pending": pendingRoute(() => [
@@ -424,7 +465,7 @@ describe("TeamAdminsSection invites in the admins list (T-TM1)", () => {
     );
     renderWithProviders(<TeamAdminsSection viewer={ADMIN} teamId="team-pay" />);
     const row = await screen.findByRole("row", { name: LEAD });
-    expect(row).toHaveTextContent("Invited — not an admin yet");
+    expect(row).toHaveTextContent("Invited — not a team lead yet");
     expect(row).toHaveTextContent("13 Nov 2026 AEDT");
     expect(screen.getByRole("row", { name: /Bob Brown/ })).toBeVisible();
     expect(
@@ -606,6 +647,9 @@ describe("TeamAdminsSection Cancel invite and re-read (T-TM1, T-TM6)", () => {
       within(row).getByRole("button", { name: /cancel invite/i }),
     );
     const dialog = await screen.findByRole("dialog");
+    // D-TL-5 (2026-12-02): the cancel dialog says "team lead", never "admin".
+    expect(dialog).toHaveTextContent(/will not become a team lead/i);
+    expect(dialog).not.toHaveTextContent(/become an admin/i);
     expect(api.writes()).toEqual([]);
     await user.click(
       within(dialog).getByRole("button", { name: "Cancel invite" }),
@@ -659,33 +703,46 @@ describe("TeamAdminsSection Cancel invite and re-read (T-TM1, T-TM6)", () => {
     });
   });
 
-  it("Add admin shows the new invite at once: the invites and the admins are read again", async () => {
+  it("Add department admin (department scope) shows the new invite at once: the invites and the admins are read again", async () => {
     const user = userEvent.setup();
     let added = false;
+    const invite = () =>
+      adminInvite({
+        emailOrUpn: "dana@example.com",
+        scopeType: "department",
+        scopeId: "dept-eng",
+      });
     const api = stubAccessApi(
       routes({
         "GET /api/access/pending": pendingRoute(() =>
-          added ? [adminInvite({ emailOrUpn: "dana@example.com" })] : [],
+          added ? [invite()] : [],
         ),
-        "POST /api/teams/team-pay/admins": () => {
+        "POST /api/departments/dept-eng/admins": () => {
           added = true;
-          return ok(adminInvite({ emailOrUpn: "dana@example.com" }), 201);
+          return ok(invite(), 201);
         },
       }),
     );
-    renderWithProviders(<TeamAdminsSection viewer={ADMIN} teamId="team-pay" />);
+    renderWithProviders(<TeamAdminsSection viewer={ADMIN} />);
     await screen.findByRole("row", { name: /Bob Brown/ });
-    const adminsBefore = api.to("GET /api/teams/team-pay/admins").length;
+    await user.selectOptions(
+      screen.getByLabelText("Scope"),
+      "Department: Engineering",
+    );
+    await screen.findByRole("row", { name: /Alice Adams/ });
+    const adminsBefore = api.to("GET /api/departments/dept-eng/admins").length;
     await user.type(
       screen.getByLabelText("Work email or UPN"),
       "dana@example.com",
     );
-    await user.click(screen.getByRole("button", { name: "Add admin" }));
-    const row = await screen.findByRole("row", { name: /dana@example\.com/ });
-    expect(row).toHaveTextContent("Invited — not an admin yet");
-    expect(api.to("GET /api/teams/team-pay/admins").length).toBeGreaterThan(
-      adminsBefore,
+    await user.click(
+      screen.getByRole("button", { name: "Add department admin" }),
     );
+    const row = await screen.findByRole("row", { name: /dana@example\.com/ });
+    expect(row).toHaveTextContent("Invited — not a team lead yet");
+    expect(
+      api.to("GET /api/departments/dept-eng/admins").length,
+    ).toBeGreaterThan(adminsBefore);
   });
 });
 
@@ -693,8 +750,8 @@ describe("TeamAdminsSection Cancel invite and re-read (T-TM1, T-TM6)", () => {
 // Unit TL1 (Access Control - Team leads from the member list, D-TL-1..D-TL-6,
 // T-TL1..T-TL5; Design System - Team leads from the member list). Team edit
 // renders <TeamAdminsPanel viewer teamId /> (no email form); Settings -> Access
-// renders <TeamAdminsSection viewer teamId /> (the `?team=` fallback keeps the
-// email form, below the list). Contract the suite fixes:
+// renders <TeamAdminsSection viewer teamId /> (the `?team=` fallback has the
+// list and the search and, since D-TL-5 as amended 2026-12-02, no email field). Contract the suite fixes:
 // - AccessViewer gains `oid` (the caller's id; sources.md) so the caller's own
 //   row has no action (D-TL-3).
 // - One table of every member and every lead merged by person; a Role Badge
@@ -955,6 +1012,10 @@ describe("Make regular member and Remove as lead (T-TL3; D-TL-2)", () => {
         body: { version: 1 },
       }),
     ]);
+    // D-TL-5 (TL1 review W2): the status line follows every change of role.
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Bob Brown is no longer a team lead of Payments",
+    );
   });
 
   it("Remove as lead on a lead who is not a member: the same confirmation, DELETE with the version, the row leaves", async () => {
@@ -983,6 +1044,9 @@ describe("Make regular member and Remove as lead (T-TL3; D-TL-2)", () => {
         body: { version: 3 },
       }),
     ]);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Eli Ernst is no longer a team lead of Payments",
+    );
   });
 
   it("cancelling the confirmation writes nothing", async () => {
@@ -1121,7 +1185,7 @@ describe("People search (T-TL4; D-TL-4)", () => {
 });
 
 describe("Invitations on Team edit and in Settings (T-TL5; D-TL-5)", () => {
-  it("Team edit has no email field and no Add admin button", async () => {
+  it("Team edit has no email field and no Add admin / Add team lead button", async () => {
     stubAccessApi(teamState().routes());
     renderWithProviders(
       <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
@@ -1130,7 +1194,7 @@ describe("Invitations on Team edit and in Settings (T-TL5; D-TL-5)", () => {
     expect(screen.queryByLabelText(/email|upn/i)).toBeNull();
     expect(screen.queryByRole("textbox", { name: /email|upn/i })).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /add admin/i }),
+      screen.queryByRole("button", { name: /add (admin|team lead)/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -1158,19 +1222,245 @@ describe("Invitations on Team edit and in Settings (T-TL5; D-TL-5)", () => {
     ).toBeVisible();
   });
 
-  it("Settings -> Access keeps the email form, below the list, under 'Invite someone who has no record yet'", async () => {
+  // Rewritten 2026-12-02 (TL1 review W1; D-TL-5 as amended): it asserted the
+  // email form with a team chosen. A team shows the list and the search and no
+  // email field; the field stays only for a department scope (picker case above).
+  it("Settings -> Access with a team chosen (?team=) shows the list and the search and no email field (D-TL-5, amended 2026-12-02)", async () => {
     stubAccessApi(teamState().routes());
     renderWithProviders(
       <TeamAdminsSection viewer={AS_ADMIN} teamId="team-pay" />,
     );
     await rowOf(/Alice Adams/);
-    const heading = screen.getByText("Invite someone who has no record yet");
-    const field = screen.getByLabelText("Work email or UPN");
-    const table = screen.getByRole("table");
-    const follows = (a: Node, b: Node) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(table, heading)).toBe(true);
-    expect(follows(heading, field)).toBe(true);
-    expect(screen.getByRole("button", { name: "Add admin" })).toBeVisible();
+    expect(screen.getByLabelText("Search people")).toBeVisible();
+    expect(screen.queryByLabelText(/email|upn/i)).toBeNull();
+    expect(
+      screen.queryByText("Invite someone who has no record yet"),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /add (admin|team lead)/i }),
+    ).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unit TL2 (D-TL-7..D-TL-9; T-TL9..T-TL12): one row per person. A pending lead
+// invitation for a member's email shows on that member's row, never as a row of
+// its own. Alice (alice@example.com) is a member, not a lead; Bob is a member
+// and a lead. The invitation is cancelled by the existing pending delete,
+// DELETE /api/teams/team-pay/admins/<emailOrUpn> { version }.
+// ---------------------------------------------------------------------------
+const PENDING_TEXT = "Lead invitation pending";
+const OLD_TEXT = /invited — not a team lead yet/i;
+const ALICE_CANCEL = "DELETE /api/teams/team-pay/admins/Alice@Example.com";
+
+function invitedState(invites: Record<string, unknown>[]) {
+  const t = teamState();
+  const live = { invites: [...invites] };
+  return {
+    ...t,
+    live,
+    routes: (extra: Record<string, unknown> = {}) =>
+      t.routes({
+        "GET /api/access/pending": pendingRoute(() => live.invites),
+        ...extra,
+      }),
+  };
+}
+const aliceInvite = (over: Record<string, unknown> = {}) =>
+  adminInvite({ emailOrUpn: "Alice@Example.com", version: 5, ...over });
+
+describe("One row per person (T-TL9; D-TL-7)", () => {
+  it.each([
+    ["the same case", "alice@example.com"],
+    ["another case", "ALICE@Example.COM"],
+    ["outer spaces", "  alice@example.com  "],
+  ])(
+    "a member with a pending lead invitation (%s) is one row reading 'Lead invitation pending', with no invitation row",
+    async (_label, emailOrUpn) => {
+      stubAccessApi(invitedState([aliceInvite({ emailOrUpn })]).routes());
+      renderWithProviders(
+        <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
+      );
+      const alice = await rowOf(/Alice Adams/);
+      expect(within(alice).getByText("Member")).toBeVisible();
+      expect(within(alice).getByText(PENDING_TEXT)).toBeVisible();
+      expect(screen.getAllByRole("row", { name: /alice/i })).toHaveLength(1);
+      expect(screen.queryByText(OLD_TEXT)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /cancel invite alice/i }),
+      ).toBeNull();
+    },
+  );
+});
+
+describe("Make team lead on a row with an invitation (T-TL10; D-TL-8)", () => {
+  it("posts { oid }, then deletes the matching invitation with its version; the row reads Team lead with no invitation text", async () => {
+    const user = userEvent.setup();
+    const t = invitedState([aliceInvite()]);
+    const api = stubAccessApi(
+      t.routes({
+        [ALICE_CANCEL]: () => {
+          t.live.invites = [];
+          return ok({ oid: "Alice@Example.com" });
+        },
+      }),
+    );
+    renderWithProviders(
+      <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
+    );
+    const alice = await rowOf(/Alice Adams/);
+    await user.click(
+      within(alice).getByRole("button", { name: /make team lead/i }),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("row", { name: /Alice Adams/ })).getByText(
+          "Team lead",
+        ),
+      ).toBeVisible(),
+    );
+    await waitFor(() =>
+      expect(api.writes()).toEqual([
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/teams/team-pay/admins",
+          body: { oid: "oid-alice" },
+        }),
+        expect.objectContaining({
+          method: "DELETE",
+          path: "/api/teams/team-pay/admins/Alice@Example.com",
+          body: { version: 5 },
+        }),
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByText(PENDING_TEXT)).toBeNull());
+    expect(screen.queryByText(OLD_TEXT)).toBeNull();
+  });
+
+  it("a failed cancel shows its message and the role still reads Team lead (the grant stands)", async () => {
+    const user = userEvent.setup();
+    const api = stubAccessApi(
+      invitedState([aliceInvite()]).routes({
+        [ALICE_CANCEL]: () => fail(403, "FORBIDDEN"),
+      }),
+    );
+    renderWithProviders(
+      <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
+    );
+    await user.click(
+      within(await rowOf(/Alice Adams/)).getByRole("button", {
+        name: /make team lead/i,
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(/permission/i);
+    expect(
+      within(screen.getByRole("row", { name: /Alice Adams/ })).getByText(
+        "Team lead",
+      ),
+    ).toBeVisible();
+    expect(api.writes().map((w) => w.method)).toEqual(["POST", "DELETE"]);
+  });
+});
+
+describe("Cancel invitation on a member's row (T-TL11; D-TL-8)", () => {
+  it("deletes only the invitation, with its version; the person stays a member", async () => {
+    const user = userEvent.setup();
+    const t = invitedState([aliceInvite()]);
+    const api = stubAccessApi(
+      t.routes({
+        [ALICE_CANCEL]: () => {
+          t.live.invites = [];
+          return ok({ oid: "Alice@Example.com" });
+        },
+      }),
+    );
+    renderWithProviders(
+      <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
+    );
+    const alice = await rowOf(/Alice Adams/);
+    await user.click(
+      within(alice).getByRole("button", { name: /cancel invitation/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(api.writes()).toEqual([]);
+    await user.click(
+      within(dialog).getByRole("button", { name: /^cancel invit/i }),
+    );
+    await waitFor(() => expect(screen.queryByText(PENDING_TEXT)).toBeNull());
+    expect(api.writes()).toEqual([
+      expect.objectContaining({
+        method: "DELETE",
+        path: "/api/teams/team-pay/admins/Alice@Example.com",
+        body: { version: 5 },
+      }),
+    ]);
+    const after = screen.getByRole("row", { name: /Alice Adams/ });
+    expect(within(after).getByText("Member")).toBeVisible();
+  });
+});
+
+describe("Other invitation matches (T-TL12; D-TL-9)", () => {
+  it("an invitation matching an existing lead is not shown, and is cancelled with that row's next change (Make regular member)", async () => {
+    const user = userEvent.setup();
+    const t = invitedState([
+      adminInvite({ emailOrUpn: "bob@example.com", version: 8 }),
+    ]);
+    const api = stubAccessApi(
+      t.routes({
+        "DELETE /api/teams/team-pay/admins/bob@example.com": () => {
+          t.live.invites = [];
+          return ok({ oid: "bob@example.com" });
+        },
+      }),
+    );
+    renderWithProviders(
+      <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
+    );
+    const bob = await rowOf(/Bob Brown/);
+    expect(within(bob).getByText("Team lead")).toBeVisible();
+    expect(screen.queryByText(PENDING_TEXT)).toBeNull();
+    expect(screen.queryByText(OLD_TEXT)).toBeNull();
+    expect(screen.getAllByRole("row", { name: /bob/i })).toHaveLength(1);
+    await user.click(
+      within(bob).getByRole("button", { name: /make regular member/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: CONFIRM }));
+    await waitFor(() =>
+      expect(api.writes()).toEqual([
+        expect.objectContaining({
+          method: "DELETE",
+          path: "/api/teams/team-pay/admins/oid-bob",
+          body: { version: 1 },
+        }),
+        expect.objectContaining({
+          method: "DELETE",
+          path: "/api/teams/team-pay/admins/bob@example.com",
+          body: { version: 8 },
+        }),
+      ]),
+    );
+  });
+
+  it("an invitation matching nobody keeps its own row with Cancel invite, beside a matched one", async () => {
+    stubAccessApi(
+      invitedState([]).routes({
+        "GET /api/access/pending": pendingRoute(() => [
+          aliceInvite(),
+          adminInvite(),
+        ]),
+      }),
+    );
+    renderWithProviders(
+      <TeamAdminsPanel viewer={AS_ADMIN} teamId="team-pay" />,
+    );
+    const own = await screen.findByRole("row", { name: LEAD });
+    expect(
+      within(own).getByRole("button", { name: /cancel invite/i }),
+    ).toBeVisible();
+    expect(within(own).getByText(OLD_TEXT)).toBeVisible();
+    expect(
+      within(await rowOf(/Alice Adams/)).getByText(PENDING_TEXT),
+    ).toBeVisible();
   });
 });

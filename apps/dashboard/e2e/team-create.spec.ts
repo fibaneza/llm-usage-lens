@@ -172,6 +172,79 @@ test.describe("New team (unit M2, D5, D6)", () => {
     ).toHaveAttribute("href", new RegExp(`${createdPath}$`));
   });
 
+  // Access Control - Name a new department (DP-D5, T-DP10, T-DP11): both roles
+  // may choose New department… and get one "Department name" field.
+  for (const role of ["internal-admin", "internal-org-admin"]) {
+    test(`${role} sees one Department name field after choosing New department… (T-DP10)`, async ({
+      page,
+      context,
+    }) => {
+      await signInAsTestUser(context, { roles: [role] });
+      await stubMe(page);
+      await openTeamPage(page);
+
+      await newTeamButton(page).click();
+      const dialog = page.getByRole("dialog", { name: "New team" });
+      await expect(
+        dialog.getByRole("textbox", { name: "Department name" }),
+      ).toHaveCount(0);
+      await dialog
+        .getByRole("combobox", { name: "Department" })
+        .selectOption({ label: "New department…" });
+      await expect(
+        dialog.getByRole("textbox", { name: "Department name" }),
+      ).toHaveCount(1);
+    });
+  }
+
+  // T-DP11: an admin makes a team in a new department and the team list shows
+  // both. The create reaches the real route; the department name is unique to
+  // the run (a second run names another department).
+  test("an admin makes a team in a new department and the team list shows both (T-DP11)", async ({
+    page,
+    context,
+  }) => {
+    let created: MeTeam | null = null;
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    await stubMe(page, () => created);
+    await page.route(/\/api\/teams(\?|$)/, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const response = await route.fetch();
+      const body: unknown = await response.json();
+      const data = (body as { data?: { teamId?: string; name?: string } }).data;
+      if (response.status() === 201 && data?.teamId && data.name) {
+        created = { teamId: data.teamId, teamName: data.name };
+      }
+      return route.fulfill({ response });
+    });
+    await openTeamPage(page);
+
+    const teamName = `E2E DP Team ${NEW_TEAM_NAME.slice(-8)}`;
+    const departmentName = `E2E Department ${NEW_TEAM_NAME.slice(-8)}`;
+    await newTeamButton(page).click();
+    const dialog = page.getByRole("dialog", { name: "New team" });
+    await dialog.getByRole("textbox", { name: "Team name" }).fill(teamName);
+    await dialog
+      .getByRole("combobox", { name: "Department" })
+      .selectOption({ label: "New department…" });
+    await dialog
+      .getByRole("textbox", { name: "Department name" })
+      .fill(departmentName);
+    await dialog.getByRole("button", { name: "Create team" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(
+      /\/dashboard\/manage\/team\/appteam-[0-9a-f-]+$/,
+    );
+    await page.goto("/dashboard/manage/team");
+    await waitForHydration(page);
+    await expect(
+      page.getByRole("link", { name: teamName, exact: true }),
+    ).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: teamName });
+    await expect(row).toContainText(departmentName);
+  });
+
   // Review m2-r1 U-B2: Rule 40.6 -- axe (WCAG 2 A/AA, serious or critical) and
   // no horizontal scroll, dialog open and with the duplicate-name error.
   for (const width of [375, 1440]) {

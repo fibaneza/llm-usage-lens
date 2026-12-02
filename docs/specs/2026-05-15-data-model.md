@@ -204,15 +204,19 @@ own commands in its tests.
   reason: two spellings that differ only by spacing or Unicode form must
   not make two departments, T-DP-T3*), for matching and for the slug. A
   name equal to an existing department's (in either list) gives that
-  department's id **and that department's existing name**: the team stores
-  the existing name, and the typed name is stored only when the department
-  is new, so a department has one display name. Otherwise the id is
+  department's id **and that department's existing name**: the team — and
+  an AWS account added by `POST /api/accounts` (coordinator ruling,
+  2026-12-02, DP1 review) — stores the existing name, and the typed name is
+  stored only when the department is new, so a department has one display
+  name for every writer. Otherwise the id is
   `dept-<slug>`, then `-2`, `-3`…, unique against every department id in
   both lists **and** against `reservedIds` (DP-D3). The slug is built from
   the `[a-z0-9]` runs of the normalised name joined by `-`. A name with no
-  such character is `400 VALIDATION_ERROR` ("Department name must contain a
+  such character is `400 BAD_REQUEST` ("Department name must contain a
   letter or digit") *(agent decision; reason: no fallback id, so two
-  symbol-only names never collide on a made-up id)*. Both lists are read
+  symbol-only names never collide on a made-up id. Code corrected
+  2026-12-02, unit DP1 red: the API error codes have no `VALIDATION_ERROR`;
+  every `400` of these routes is `BAD_REQUEST`)*. Both lists are read
   uncached on a create.
 - **DP-D3 — a new department never inherits old access** *(threat
   T-DP-T1)*. `reservedIds` is every department id that an admin scope, a
@@ -220,12 +224,26 @@ own commands in its tests.
   last account and team can leave such records behind; a new department
   with the same name must not take that id, or the old lead would manage
   it. This also closes the same case for `POST /api/accounts`, which had
-  it before this unit.
+  it before this unit. *(Agent decision, 2026-12-02, unit DP1 step 0;
+  reason: none of the three keeps a list of the departments it names, and a
+  set would need a table scan.)* `reservedIds` is a check per candidate id,
+  `isReserved(id)`, read uncached: a `Query` on GSI1 `ADMINS#DEPT#{id}`
+  (`Limit 1`; it holds the granted department scopes **and** the pending
+  department-scope invites, which would bind to the id at a sign-in), a
+  `GetItem` on `VIS#DEPT#{id}`, and the department targets of the group
+  mappings (one query of the `GROUPMAPS` index per request). A name that
+  matches an existing department reads none of them. The
+  `departmentName` of a team body is trimmed, 1–80 characters, the bounds
+  of a team name.
 - **DP-D4 — accepted limit** *(agent decision; reason: the routes are
   admin-only and the case needs two creates of one new name in the same
   instant; `POST /api/accounts` has had the same limit since ST1)*. Two
   such creates can give one name two ids. Recorded in
-  `docs/future-improvements.md` — *Department name claim*.
+  `docs/future-improvements.md` — *Department name claim*. The
+  reserved-id check (DP-D3) is read without a write condition, so a scope,
+  visibility entry or mapping written on the candidate id between the check
+  and the write is an accepted race as well (only admins write them, and a
+  grant on a not-yet-existing id is deliberate).
 
 ## Entity: DailyRollup
 

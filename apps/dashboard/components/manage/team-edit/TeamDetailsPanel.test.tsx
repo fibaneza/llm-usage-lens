@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -235,6 +235,48 @@ describe("TeamDetailsPanel (Edit page, Details; T-TM5, T-TP3)", () => {
       screen.queryByText("A team with this name already exists"),
     ).toBeNull();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  // T-DP10, T-DP5 (Access Control - Name a new department, DP-D5; the panel is
+  // the Edit page's form, open to admin and org-admin alike: the page decides).
+  it("the Department select ends with 'New department…'; choosing it shows one 'Department name' field and Save sends { name, departmentName, version }, never a departmentId (T-DP10)", async () => {
+    const api = stub();
+    const u = await show();
+    expect(
+      within(departmentBox())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Engineering", "Operations", "New department…"]);
+    expect(
+      screen.queryByRole("textbox", { name: "Department name" }),
+    ).toBeNull();
+    await u.selectOptions(departmentBox(), "New department…");
+    expect(
+      screen.getAllByRole("textbox", { name: "Department name" }),
+    ).toHaveLength(1);
+    await u.type(
+      screen.getByRole("textbox", { name: "Department name" }),
+      "  Customer Care ",
+    );
+    await u.click(save());
+    await waitFor(() => expect(api.patches()).toHaveLength(1));
+    const body = api.patches()[0]?.body as Record<string, unknown>;
+    expect(body).toEqual({
+      name: "Platform Guild",
+      departmentName: "Customer Care",
+      version: 3,
+    });
+    expect("departmentId" in body).toBe(false);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("an empty department name is refused inline and nothing is sent (T-DP10)", async () => {
+    const api = stub();
+    const u = await show();
+    await u.selectOptions(departmentBox(), "New department…");
+    await u.click(save());
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(api.patches()).toEqual([]);
   });
 
   it("another failure shows the server message and does not refresh", async () => {

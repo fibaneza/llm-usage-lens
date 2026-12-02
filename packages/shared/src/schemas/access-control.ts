@@ -513,6 +513,8 @@ const SNAPSHOT_KEYS: ReadonlySet<string> = new Set([
   "keyAlias",
   "name",
   "departmentId",
+  "departmentName",
+  "departmentCreated",
   "models",
   "maxBudget",
   "budgetDuration",

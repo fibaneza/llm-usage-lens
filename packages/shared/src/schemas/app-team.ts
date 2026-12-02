@@ -25,19 +25,37 @@ export const AppTeamSchema = z.object({
   version: z.number().int().min(1),
 });
 
+// A team names an existing department by id, or a department by name (unit
+// DP1, Data Model - "Departments", DP-D2; Access Control - "Name a new
+// department", T-DP3): exactly one of the two. The name is matched and slugged
+// on the server; its bounds are a team name's.
+const DepartmentIdSchema = z.string().trim().min(1).max(128);
+export const DepartmentNameInputSchema = z.string().trim().min(1).max(80);
+
 // Strict: a body `teamId` is a 400, never used (the id is server-generated).
-export const CreateAppTeamInputSchema = z.strictObject({
-  name: AppTeamNameSchema,
-  departmentId: z.string().trim().min(1).max(128),
-});
+// Both department fields, or neither, match no branch: 400.
+export const CreateAppTeamInputSchema = z.union([
+  z.strictObject({ name: AppTeamNameSchema, departmentId: DepartmentIdSchema }),
+  z.strictObject({
+    name: AppTeamNameSchema,
+    departmentName: DepartmentNameInputSchema,
+  }),
+]);
 
 // Strict: the id comes from the path, never the body (Access Control spec -
 // "Edit a created team", unit TP1).
-export const UpdateAppTeamInputSchema = z.strictObject({
-  name: AppTeamNameSchema,
-  departmentId: z.string().trim().min(1).max(128),
-  version: z.number().int().min(1),
-});
+export const UpdateAppTeamInputSchema = z.union([
+  z.strictObject({
+    name: AppTeamNameSchema,
+    departmentId: DepartmentIdSchema,
+    version: z.number().int().min(1),
+  }),
+  z.strictObject({
+    name: AppTeamNameSchema,
+    departmentName: DepartmentNameInputSchema,
+    version: z.number().int().min(1),
+  }),
+]);
 
 // Strict: the id comes from the path (Access Control spec - "Delete a created
 // team", unit TD1).

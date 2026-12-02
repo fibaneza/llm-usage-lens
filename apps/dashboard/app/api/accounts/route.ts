@@ -16,7 +16,7 @@ import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { scopeFor } from "@/lib/api/scoped-rollups";
 import { can } from "@/lib/auth/policy";
 import { createAccount, getAllAccounts } from "@/lib/data/account-meta";
-import { hasAppTeamName } from "@/lib/data/access/app-teams";
+import { hasAppTeamName, listAppTeams } from "@/lib/data/access/app-teams";
 
 import { generateAccountIds } from "./generate-ids";
 
@@ -44,7 +44,11 @@ const createHandler = withRoute(
       return jsonError(409, "CONFLICT", "A created team already has this name");
     }
     try {
-      const ids = generateAccountIds(input, await getAllAccounts());
+      const ids = await generateAccountIds(
+        input,
+        await getAllAccounts(),
+        await listAppTeams(),
+      );
       const created = AccountMetaSchema.parse(
         await createAccount({ ...input, ...ids }),
       );

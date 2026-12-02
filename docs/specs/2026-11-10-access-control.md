@@ -1240,10 +1240,47 @@ forward change".
   Access the same list and search lead, for the members of the team the
   section shows (the `?team=` fallback of *Team page, round 4*); the email field stays there,
   below them, as "Invite someone who has no record yet", for department
-  scopes.
+  scopes. *(Agent decision, 2026-12-02, TL1 review W1, unit DP1; reason:
+  the title of this decision is "no new lead invitations for a team", so
+  a team chosen in Settings → Access, by `?team=` or the picker, shows the
+  list and the search without the email field, as Team edit does; the
+  field stays only for a department scope, where no member list exists.)*
+  The status line follows every change of role, also after **Make regular
+  member** and **Remove as lead** ("Jane Doe is no longer a team lead of
+  Platform"), and the team rows say "team lead", never "admin" ("Invited —
+  not a team lead yet"; the cancel dialog "… become a team lead"). The
+  remaining email form, which serves a department scope only, says
+  **Add department admin** and "becomes a department admin at their first
+  sign-in" (TL1 review W2, W3; DP1 review nit, 2026-12-02: the form grants
+  a department scope, not a team lead).
 - **D-TL-6 — Unchanged.** Who may grant and revoke; the routes; the audit
   records `adminscope.grant` and `adminscope.revoke`; the LiteLLM team's
   own admins, which this never writes.
+- **D-TL-7 — One row per person** (unit TL2, user report 2026-12-02: the
+  same person showed twice, once as a member and once as "Invited — not an
+  admin yet"; coordinator decision; reason: the list is a list of people).
+  A pending lead invitation whose `emailOrUpn` equals a person's email
+  (trimmed, case-insensitive) shows on that person's row as a muted
+  **Lead invitation pending**, not as a row of its own. *(Agent decision,
+  2026-12-02, DP1+TL2 review; reason: member rows carry no UPN, so the
+  match is on the email only. An invitation keyed by a UPN that differs
+  from the email stays visible on its own row, so nothing is hidden.
+  Remaining edge: one person's email equal to another identity's UPN shows
+  that invitation on the email holder's row.)*
+- **D-TL-8 — Make team lead clears the matching invitation** (coordinator
+  decision; reason: no route or permission change keeps this a UI fix, and
+  a stale invitation is harmless if its cancel fails). On such a row
+  **Make team lead** grants by `oid`, then cancels the matching invitation
+  through the existing `DELETE` with its version: two calls from the
+  client, no route change. A failed cancel is shown and the grant stands.
+  The row also offers **Cancel invitation**.
+- **D-TL-9 — Other matches.** An invitation matching a person who is
+  already a lead is not shown, and is cancelled the next time that row
+  changes; an invitation matching nobody keeps its own row with **Cancel
+  invite** (D-TL-5). Known limit: a hidden invitation still binds at the
+  person's sign-in; it is hidden only while the person is a lead, so once
+  they are revoked by any path it shows again as **Lead invitation
+  pending** and an admin can cancel it.
 
 | Test | Proves |
 |---|---|
@@ -1255,6 +1292,10 @@ forward change".
 | T-TL6 | The routes' permissions are as before: a lead on its own row `403`, a lead of another team `404` (the existing route tests, unedited) |
 | T-TL7 | A scope granted to a person without a sign-in moves to the Entra id at the first SSO sign-in, with the person's other items |
 | T-TL8 | E2E: make a member a lead and back, by mouse and by keyboard; axe |
+| T-TL9 | One row per person: a member with a pending lead invitation for their email (any case, outer spaces) is one row with "Lead invitation pending", never a second invitation row |
+| T-TL10 | Make team lead on that row posts `{ oid }`, then `DELETE`s the matching invitation with its version; the row reads Team lead with no invitation; a failed cancel shows its message and the role stays Team lead |
+| T-TL11 | Cancel invitation on that row deletes only the invitation (with its version); the person stays a member |
+| T-TL12 | An invitation matching an existing lead is not shown and is cancelled on that row's next change; an invitation matching nobody keeps its own row with Cancel invite |
 
 **Mover.** Moving a member to another team needs authority over **both**
 teams; it is **one atomic transaction** (`TransactWriteItems` with the
@@ -1841,7 +1882,7 @@ department are editable, below; ~~delete stays in `docs/future-improvements.md`~
 - **T-DP5** `PATCH /api/teams/[id]` with a new `departmentName`, as each
   of the two roles: the team moves, the version rule holds.
 - **T-DP6** `departmentIdFor`: a reserved id is skipped (`-2`); an id used
-  by an account or a created team is skipped; a name of only symbols is `400 VALIDATION_ERROR` ("Department name must contain a letter or digit") and writes nothing; no fallback id.
+  by an account or a created team is skipped; a name of only symbols is `400 BAD_REQUEST` ("Department name must contain a letter or digit"; the code corrected from `VALIDATION_ERROR`, which the API does not have, 2026-12-02) and writes nothing; no fallback id.
 - **T-DP7** T-DP-T1 end to end: a department scope on `dept-x`, no
   account and no team in it; a new department "X" gets another id and the
   scope holder cannot read or manage it.

@@ -75,19 +75,14 @@ function scopePath(type: "team" | "department", id: string) {
 export function TeamAdminsSection({
   viewer,
   teamId,
-  emailForm = true,
 }: {
   viewer: AccessViewer;
   // Unit TM1 (D-TM2): the team page's team; no scope chooser, no department.
   // Unit TL1: with a team the list is the merged members-and-leads table.
   teamId?: string;
-  // Unit TL1 (D-TL-5): Team edit passes false; Settings keeps the form.
-  emailForm?: boolean;
 }) {
   if (teamId !== undefined) {
-    return (
-      <TeamLeadsList viewer={viewer} teamId={teamId} emailForm={emailForm} />
-    );
+    return <TeamLeadsList viewer={viewer} teamId={teamId} />;
   }
   return <ScopeAdminsSection viewer={viewer} />;
 }
@@ -181,7 +176,7 @@ function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
     onSuccess: (_data, emailOrUpn) => {
       setEmail("");
       setNotice(
-        `${emailOrUpn} is pending and becomes an admin at their first sign-in.`,
+        `${emailOrUpn} is pending and becomes a department admin at their first sign-in.`,
       );
       void refresh();
     },
@@ -239,29 +234,27 @@ function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {
-        <div className="max-w-[72ch]">
-          <FormField label="Scope">
-            {(props) => (
-              <NativeSelect
-                {...props}
-                value={scope.key}
-                onChange={(e) => {
-                  setChosen(e.target.value);
-                  setNotice(null);
-                  add.reset();
-                }}
-              >
-                {options.map((o) => (
-                  <option key={o.key} value={o.key}>
-                    {o.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </FormField>
-        </div>
-      }
+      <FormField label="Scope">
+        {(props) => (
+          <div className="max-w-[72ch]">
+            <NativeSelect
+              {...props}
+              value={scope.key}
+              onChange={(e) => {
+                setChosen(e.target.value);
+                setNotice(null);
+                add.reset();
+              }}
+            >
+              {options.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+      </FormField>
 
       {admins.length === 0 && invites.length === 0 ? (
         <EmptyState title={`No admins for this ${scope.type} yet.`} />
@@ -323,7 +316,9 @@ function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
                 <TableCell>{invite.emailOrUpn}</TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline">Invited — not an admin yet</Badge>
+                    <Badge variant="outline">
+                      Invited — not a team lead yet
+                    </Badge>
                     {stale.has(invite.emailOrUpn.toLowerCase()) ? (
                       <Badge variant="outline">Stale</Badge>
                     ) : null}
@@ -354,38 +349,43 @@ function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
         </Table>
       )}
 
-      <form
-        onSubmit={submit}
-        noValidate
-        className="flex max-w-[72ch] flex-col gap-3"
-      >
-        <FormField label="Work email or UPN" error={emailError}>
-          {(props) => (
-            <Input
-              {...props}
-              type="text"
-              inputMode="email"
-              autoComplete="off"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          )}
-        </FormField>
-        <div>
-          <Button type="submit" size="sm" disabled={add.isPending}>
-            Add admin
-          </Button>
-        </div>
-        {add.isError ? (
-          <FormError>{accessErrorMessage(add.error)}</FormError>
-        ) : null}
-        {notice ? <FormStatus>{notice}</FormStatus> : null}
-      </form>
+      {scope.type === "department" ? (
+        <form
+          onSubmit={submit}
+          noValidate
+          className="flex max-w-[72ch] flex-col gap-3"
+        >
+          <h3 className="text-sm font-medium">
+            Invite someone who has no record yet
+          </h3>
+          <FormField label="Work email or UPN" error={emailError}>
+            {(props) => (
+              <Input
+                {...props}
+                type="text"
+                inputMode="email"
+                autoComplete="off"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+          </FormField>
+          <div>
+            <Button type="submit" size="sm" disabled={add.isPending}>
+              Add department admin
+            </Button>
+          </div>
+          {add.isError ? (
+            <FormError>{accessErrorMessage(add.error)}</FormError>
+          ) : null}
+        </form>
+      ) : null}
+      {notice ? <FormStatus>{notice}</FormStatus> : null}
 
       {cancelling ? (
         <ConfirmDialog
           title="Cancel invite"
-          description={`Cancel the invite for ${cancelling.emailOrUpn}? They will not become an admin at their first sign-in.`}
+          description={`Cancel the invite for ${cancelling.emailOrUpn}? They will not become a team lead at their first sign-in.`}
           confirmLabel="Cancel invite"
           pending={cancelInvite.isPending}
           error={

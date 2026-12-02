@@ -97,7 +97,8 @@ describe("TeamCreateDialog (New team, D5/D6)", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the departments from org-units after the placeholder 'Select a department'", async () => {
+  // T-DP10: the select ends with the "New department…" choice.
+  it("lists the departments from org-units after the placeholder 'Select a department', ending with 'New department…'", async () => {
     stub();
     await openDialog();
     await loaded();
@@ -105,7 +106,12 @@ describe("TeamCreateDialog (New team, D5/D6)", () => {
       within(departmentBox())
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Select a department", "Engineering", "Operations"]);
+    ).toEqual([
+      "Select a department",
+      "Engineering",
+      "Operations",
+      "New department…",
+    ]);
   });
 
   it("a failed department load says so and creates nothing", async () => {
@@ -237,5 +243,98 @@ describe("TeamCreateDialog (New team, D5/D6)", () => {
     await u.click(screen.getByRole("button", { name: "New team" }));
     await screen.findByRole("dialog", { name: "New team" });
     expect(nameBox()).toHaveValue("");
+  });
+
+  // T-DP10 (Access Control - Name a new department, DP-D5; Design System - New
+  // team and Team details, new department). The dialog takes no role: the page
+  // decides who gets the trigger, so the same dialog serves admin and
+  // org-admin (the e2e spec opens it as both).
+  describe("New department… (T-DP10; DP-D5)", () => {
+    const NEW_DEPARTMENT = "New department…";
+    const newDepartmentBox = () =>
+      screen.getByRole("textbox", { name: "Department name" });
+
+    it("the select ends with 'New department…'; choosing it shows one 'Department name' field, and no field shows before", async () => {
+      stub();
+      const { u } = await openDialog();
+      await loaded();
+      expect(
+        within(departmentBox())
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual([
+        "Select a department",
+        "Engineering",
+        "Operations",
+        NEW_DEPARTMENT,
+      ]);
+      expect(
+        screen.queryByRole("textbox", { name: "Department name" }),
+      ).toBeNull();
+      await u.selectOptions(departmentBox(), NEW_DEPARTMENT);
+      expect(
+        screen.getAllByRole("textbox", { name: "Department name" }),
+      ).toHaveLength(1);
+    });
+
+    it("submits { name, departmentName } with both trimmed and never a departmentId", async () => {
+      const api = stub();
+      const { u, onCreated } = await openDialog();
+      await loaded();
+      await u.type(nameBox(), "  Platform Guild ");
+      await u.selectOptions(departmentBox(), NEW_DEPARTMENT);
+      await u.type(newDepartmentBox(), "  Customer Care ");
+      await u.click(screen.getByRole("button", { name: "Create team" }));
+
+      await waitFor(() => expect(api.posts()).toHaveLength(1));
+      const body = api.posts()[0]?.body as Record<string, unknown>;
+      expect(body).toEqual({
+        name: "Platform Guild",
+        departmentName: "Customer Care",
+      });
+      expect("departmentId" in body).toBe(false);
+      await waitFor(() => expect(onCreated).toHaveBeenCalledWith(TEAM));
+    });
+
+    it("an empty department name is refused inline, tied to its field, and nothing is sent", async () => {
+      const api = stub();
+      const { u } = await openDialog();
+      await loaded();
+      await u.type(nameBox(), "Platform Guild");
+      await u.selectOptions(departmentBox(), NEW_DEPARTMENT);
+      await u.click(screen.getByRole("button", { name: "Create team" }));
+
+      const alert = await screen.findByRole("alert");
+      expect(newDepartmentBox().getAttribute("aria-describedby")).toContain(
+        alert.id,
+      );
+      expect(api.posts()).toEqual([]);
+    });
+
+    it("with no department at all the 'Department name' field shows at once and there is no select", async () => {
+      const api = stub({
+        "GET /api/access/org-units": () =>
+          apiResponse({ data: { teams: [], departments: [] } }),
+      });
+      const { u } = await openDialog();
+      expect(
+        await screen.findByRole("textbox", { name: "Department name" }),
+      ).toBeVisible();
+      expect(screen.queryByRole("combobox", { name: "Department" })).toBeNull();
+      await u.type(nameBox(), "First Team");
+      await u.type(newDepartmentBox(), "First Department");
+      await u.click(screen.getByRole("button", { name: "Create team" }));
+      await waitFor(() => expect(api.posts()).toHaveLength(1));
+      expect(api.posts()[0]?.body).toEqual({
+        name: "First Team",
+        departmentName: "First Department",
+      });
+    });
+
+    it("the description says a team does not need an AWS account (Design System, DP1)", async () => {
+      stub();
+      const { dialog } = await openDialog();
+      expect(dialog).toHaveTextContent("A team does not need an AWS account.");
+    });
   });
 });

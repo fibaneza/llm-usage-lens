@@ -28,7 +28,14 @@ export type TeamEditTarget = {
   version: number;
 };
 
-type FieldErrors = { name?: string; departmentId?: string };
+type FieldErrors = {
+  name?: string;
+  departmentId?: string;
+  departmentName?: string;
+};
+
+// The select's last choice; no department id has this shape.
+const NEW_DEPARTMENT = "__new_department__";
 
 // Design System - Team page, round 4 (unit TM2), Details; round 3 (TP1), Edit
 // team; Access Control - Edit a created team (T-TP3, T-TM5). The page decides
@@ -45,6 +52,7 @@ export function TeamDetailsPanel({
   const queryClient = useQueryClient();
   const [name, setName] = useState(team.name);
   const [departmentId, setDepartmentId] = useState(team.departmentId);
+  const [departmentName, setDepartmentName] = useState("");
   const [version, setVersion] = useState(team.version);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -54,14 +62,16 @@ export function TeamDetailsPanel({
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsResponseSchema),
   });
   const departments = units.data?.departments ?? [];
+  const naming = departmentId === NEW_DEPARTMENT;
   const known = departments.some((d) => d.id === departmentId);
 
   const update = useMutation({
-    mutationFn: (body: {
-      name: string;
-      departmentId: string;
-      version: number;
-    }) =>
+    mutationFn: (
+      body: { name: string; version: number } & (
+        | { departmentId: string }
+        | { departmentName: string }
+      ),
+    ) =>
       mutateApi(
         `/api/teams/${encodeURIComponent(team.teamId)}`,
         "PATCH",
@@ -86,11 +96,21 @@ export function TeamDetailsPanel({
       setErrors({ departmentId: "Choose a department" });
       return;
     }
+    const newName = departmentName.trim();
+    if (naming && (newName.length === 0 || newName.length > 80)) {
+      setErrors({
+        departmentName:
+          newName.length === 0
+            ? "Enter a department name"
+            : "Use 80 characters or fewer",
+      });
+      return;
+    }
     setErrors({});
     try {
       const saved = await update.mutateAsync({
         name: parsedName.data,
-        departmentId,
+        ...(naming ? { departmentName: newName } : { departmentId }),
         version,
       });
       setVersion(saved.version);
@@ -150,9 +170,24 @@ export function TeamDetailsPanel({
                 {d.name}
               </option>
             ))}
+            {readOnly ? null : (
+              <option value={NEW_DEPARTMENT}>New department…</option>
+            )}
           </NativeSelect>
         )}
       </FormField>
+      {naming ? (
+        <FormField label="Department name" error={errors.departmentName}>
+          {(props) => (
+            <Input
+              {...props}
+              value={departmentName}
+              autoComplete="off"
+              onChange={(e) => setDepartmentName(e.target.value)}
+            />
+          )}
+        </FormField>
+      ) : null}
       {units.isError ? (
         <FormError>Couldn&apos;t load departments</FormError>
       ) : null}

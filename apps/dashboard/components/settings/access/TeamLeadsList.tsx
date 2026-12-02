@@ -14,8 +14,6 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
-import { z } from "zod";
 
 import { EmptyState } from "@/components/display/EmptyState";
 import { accessErrorMessage } from "@/components/settings/access/access-error-message";
@@ -62,7 +60,6 @@ import { formatSydneyDate } from "@/lib/sydney-time";
 // member list (unit TL1)" D-TL-1..D-TL-6; docs/specs/2026-05-15-design-system.md
 // - "Team leads from the member list". One table of every member and every
 // lead; one button per person; the routes decide who may write (D-TL-6).
-const EmailSchema = z.email("Enter a valid email address");
 const MIN_QUERY_LENGTH = 2;
 const MAX_RESULTS = 8;
 const DEBOUNCE_MS = 250;
@@ -75,12 +72,17 @@ type Person = {
   email: string | null;
   lead: AdminScopeRow | undefined;
   member: boolean;
+  invite: AdminInvite | undefined;
 };
+
+const sameEmail = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function mergePeople(
   members: readonly MemberRow[],
   admins: readonly AdminScopeRow[],
-): Person[] {
+  invites: readonly AdminInvite[],
+): { people: Person[]; unmatched: AdminInvite[] } {
   const byOid = new Map<string, Person>();
   for (const m of members) {
     byOid.set(m.oid, {
@@ -89,6 +91,7 @@ function mergePeople(
       email: m.email,
       lead: undefined,
       member: true,
+      invite: undefined,
     });
   }
   for (const a of admins) {
@@ -99,13 +102,24 @@ function mergePeople(
       email: known?.email ?? a.email,
       lead: a,
       member: known !== undefined,
+      invite: undefined,
     });
   }
-  return [...byOid.values()].sort(
+  // D-TL-7: an invitation for a person's email belongs on that person's row.
+  const unmatched: AdminInvite[] = [];
+  for (const invite of invites) {
+    const person = [...byOid.values()].find(
+      (p) => p.email !== null && sameEmail(p.email, invite.emailOrUpn),
+    );
+    if (person === undefined) unmatched.push(invite);
+    else person.invite ??= invite;
+  }
+  const people = [...byOid.values()].sort(
     (a, b) =>
       Number(b.lead !== undefined) - Number(a.lead !== undefined) ||
       a.name.localeCompare(b.name),
   );
+  return { people, unmatched };
 }
 
 function PersonCell({ name, email }: { name: string; email: string | null }) {
@@ -147,12 +161,9 @@ function ActionButton({
 export function TeamLeadsList({
   viewer,
   teamId,
-  emailForm,
 }: {
   viewer: AccessViewer;
   teamId: string;
-  // Settings -> Access keeps the email form (D-TL-5); Team edit does not.
-  emailForm: boolean;
 }) {
   const capabilities = accessCapabilities(viewer);
   const queryClient = useQueryClient();
@@ -163,10 +174,15 @@ export function TeamLeadsList({
   const path = `/api/teams/${idPath(teamId)}/admins`;
 
   const [notice, setNotice] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [emailError, setEmailError] = useState<string | undefined>();
   const [revoking, setRevoking] = useState<Person | null>(null);
   const [cancelling, setCancelling] = useState<AdminInvite | null>(null);
+  const cancelInviteCall = (item: AdminInvite) =>
+    mutateApi(
+      `${path}/${idPath(item.emailOrUpn)}`,
+      "DELETE",
+      { version: item.version },
+      IgnoredSchema,
+    );
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
 
@@ -221,51 +237,58 @@ export function TeamLeadsList({
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
 
   const makeLead = useMutation({
-    mutationFn: (who: { oid: string; name: string }) =>
-      mutateApi(path, "POST", { oid: who.oid }, IgnoredSchema),
+    mutationFn: async (who: {
+      oid: string;
+      name: string;
+      invite?: AdminInvite | undefined;
+    }) => {
+      const granted = await mutateApi(
+        path,
+        "POST",
+        { oid: who.oid },
+        IgnoredSchema,
+      );
+      // D-TL-8: clear the matching invitation; a failure is shown, the grant stands.
+      if (who.invite) await cancelInviteCall(who.invite);
+      return granted;
+    },
     onMutate: () => setNotice(null),
     onSuccess: (_data, who) => {
       setNotice(`${who.name} is now a team lead of ${teamName}`);
       void refresh();
       router.refresh();
     },
-    onError: () => void refresh(),
+    onError: () => {
+      void refresh();
+      router.refresh();
+    },
   });
   const revoke = useMutation({
-    mutationFn: (lead: AdminScopeRow) =>
-      mutateApi(
-        `${path}/${idPath(lead.oid)}`,
+    mutationFn: async (who: {
+      lead: AdminScopeRow;
+      name: string;
+      invite?: AdminInvite | undefined;
+    }) => {
+      const revoked = await mutateApi(
+        `${path}/${idPath(who.lead.oid)}`,
         "DELETE",
-        { version: lead.version },
+        { version: who.lead.version },
         IgnoredSchema,
-      ),
-    onSuccess: () => {
+      );
+      // D-TL-9: the invitation goes with the row's next change.
+      if (who.invite) await cancelInviteCall(who.invite);
+      return revoked;
+    },
+    onSuccess: (_data, who) => {
       setRevoking(null);
-      setNotice(null);
+      setNotice(`${who.name} is no longer a team lead of ${teamName}`);
       void refresh();
       router.refresh();
     },
     onError: () => void refresh(),
   });
-  const invite = useMutation({
-    mutationFn: (emailOrUpn: string) =>
-      mutateApi(path, "POST", { emailOrUpn }, IgnoredSchema),
-    onSuccess: (_data, emailOrUpn) => {
-      setEmail("");
-      setNotice(
-        `${emailOrUpn} is pending and becomes an admin at their first sign-in.`,
-      );
-      void refresh();
-    },
-  });
   const cancelInvite = useMutation({
-    mutationFn: (item: AdminInvite) =>
-      mutateApi(
-        `${path}/${idPath(item.emailOrUpn)}`,
-        "DELETE",
-        { version: item.version },
-        IgnoredSchema,
-      ),
+    mutationFn: (item: AdminInvite) => cancelInviteCall(item),
     onSuccess: () => {
       setCancelling(null);
       void refresh();
@@ -277,7 +300,7 @@ export function TeamLeadsList({
     return <Skeleton className="h-48 w-full" />;
   }
 
-  const people = mergePeople(members, admins);
+  const { people, unmatched } = mergePeople(members, admins, invites);
   const isCaller = (oid: string) =>
     viewer.oid !== undefined && oid === viewer.oid;
   const results = searching
@@ -288,19 +311,6 @@ export function TeamLeadsList({
         )
         .slice(0, MAX_RESULTS)
     : [];
-
-  function submitEmail(event: FormEvent) {
-    event.preventDefault();
-    setNotice(null);
-    invite.reset();
-    const parsed = EmailSchema.safeParse(email.trim());
-    if (!parsed.success) {
-      setEmailError(parsed.error.issues[0]?.message);
-      return;
-    }
-    setEmailError(undefined);
-    invite.mutate(parsed.data);
-  }
 
   function action(person: Person) {
     const lead = person.lead;
@@ -313,7 +323,11 @@ export function TeamLeadsList({
           disabled={makeLead.isPending}
           onClick={() => {
             makeLead.reset();
-            makeLead.mutate({ oid: person.oid, name: person.name });
+            makeLead.mutate({
+              oid: person.oid,
+              name: person.name,
+              invite: person.invite,
+            });
           }}
         />
       );
@@ -329,6 +343,8 @@ export function TeamLeadsList({
       />
     );
   }
+
+  const leaving = revoking?.lead;
 
   // Below md the rows are cards with the same action (Design System).
   const cardRow = "max-md:flex max-md:flex-col max-md:gap-2 max-md:border-b";
@@ -383,7 +399,7 @@ export function TeamLeadsList({
         </div>
       ) : null}
 
-      {people.length === 0 && invites.length === 0 ? (
+      {people.length === 0 && unmatched.length === 0 ? (
         <EmptyState title="No members or team leads yet." />
       ) : (
         <Table>
@@ -410,17 +426,42 @@ export function TeamLeadsList({
                     {person.lead?.source === "sso" ? (
                       <Badge variant="outline">Managed in Entra</Badge>
                     ) : null}
+                    {person.invite && !person.lead ? (
+                      <span className="text-muted-foreground text-xs">
+                        Lead invitation pending
+                      </span>
+                    ) : null}
                   </div>
                 </TableCell>
-                <TableCell className={cardCell}>{action(person)}</TableCell>
+                <TableCell className={cardCell}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {action(person)}
+                    {person.invite && !person.lead && mayCancel ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Cancel invitation ${person.name}`}
+                        onClick={() => {
+                          cancelInvite.reset();
+                          setCancelling(person.invite ?? null);
+                        }}
+                      >
+                        Cancel invitation
+                      </Button>
+                    ) : null}
+                  </div>
+                </TableCell>
               </TableRow>
             ))}
-            {invites.map((item) => (
+            {unmatched.map((item) => (
               <TableRow key={`invite:${item.emailOrUpn}`} className={cardRow}>
                 <TableCell className={cardCell}>{item.emailOrUpn}</TableCell>
                 <TableCell className={cardCell}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline">Invited — not an admin yet</Badge>
+                    <Badge variant="outline">
+                      Invited — not a team lead yet
+                    </Badge>
                     {stale.has(item.emailOrUpn.toLowerCase()) ? (
                       <Badge variant="outline">Stale</Badge>
                     ) : null}
@@ -456,42 +497,10 @@ export function TeamLeadsList({
       ) : null}
       {notice ? <FormStatus>{notice}</FormStatus> : null}
 
-      {emailForm ? (
-        <form
-          onSubmit={submitEmail}
-          noValidate
-          className="flex max-w-[72ch] flex-col gap-3"
-        >
-          <h3 className="text-sm font-medium">
-            Invite someone who has no record yet
-          </h3>
-          <FormField label="Work email or UPN" error={emailError}>
-            {(props) => (
-              <Input
-                {...props}
-                type="text"
-                inputMode="email"
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            )}
-          </FormField>
-          <div>
-            <Button type="submit" size="sm" disabled={invite.isPending}>
-              Add admin
-            </Button>
-          </div>
-          {invite.isError ? (
-            <FormError>{accessErrorMessage(invite.error)}</FormError>
-          ) : null}
-        </form>
-      ) : null}
-
       {cancelling ? (
         <ConfirmDialog
           title="Cancel invite"
-          description={`Cancel the invite for ${cancelling.emailOrUpn}? They will not become an admin at their first sign-in.`}
+          description={`Cancel the invite for ${cancelling.emailOrUpn}? They will not become a team lead at their first sign-in.`}
           confirmLabel="Cancel invite"
           pending={cancelInvite.isPending}
           error={
@@ -501,7 +510,7 @@ export function TeamLeadsList({
           onClose={() => setCancelling(null)}
         />
       ) : null}
-      {revoking?.lead ? (
+      {revoking !== null && leaving !== undefined ? (
         <ConfirmDialog
           title={revoking.member ? "Make regular member" : "Remove as lead"}
           description={
@@ -514,7 +523,13 @@ export function TeamLeadsList({
           }
           pending={revoke.isPending}
           error={revoke.isError ? accessErrorMessage(revoke.error) : null}
-          onConfirm={() => revoke.mutate(revoking.lead as AdminScopeRow)}
+          onConfirm={() =>
+            revoke.mutate({
+              lead: leaving,
+              name: revoking.name,
+              invite: revoking.invite,
+            })
+          }
           onClose={() => setRevoking(null)}
         />
       ) : null}
