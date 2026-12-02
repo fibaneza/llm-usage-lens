@@ -526,6 +526,15 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     badQuery: BAD_RANGE,
   }),
 
+  // ---- finance (LiteLLM spec - Monthly statement (L8); T-L8-1) ----
+  // CSV download; admin, org-admin, auditor and leads read, everyone else 403.
+  // A malformed month is 400. Unit L8.
+  read("finance/statement/route.ts", {
+    family: "litellm",
+    query: "month=2026-10",
+    badQuery: "month=not-a-month",
+  }),
+
   // ---- admin-only writes, core ----
   adminWrite("POST", "accounts/route.ts", {
     action: "account.create",

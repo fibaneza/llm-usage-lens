@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { csvRecords, parseCsv } from "@/test/support/csv-test-support";
+
 import { toCsv } from "./csv";
 
 // Implementation-phases Phase 4.2: "CSV exports correctly". The export follows
@@ -128,4 +130,108 @@ describe("toCsv", () => {
 
     expect(lines(csv).slice(1)).toEqual(["a=b,-1.5,2", "user@example.com,0,0"]);
   });
+});
+
+// T-L8-5, LT46 (docs/specs/2026-11-10-litellm.md - Monthly statement (L8), CSV
+// safety): a team or department name with a comma, a quote, a newline and a
+// leading `=` stays one cell and cannot run as a formula.
+describe("toCsv with statement names (T-L8-5, LT46)", () => {
+  it("round-trips a comma, quote, newline and leading = as one neutralised cell per name", () => {
+    const team = '=HYPERLINK("http://x", "y"), line\nbreak';
+    const department = '=Dept, "Q"\nline2';
+    const csv = toCsv(
+      [
+        { header: "department", value: (r: { d: string; t: string }) => r.d },
+        { header: "team", value: (r: { d: string; t: string }) => r.t },
+        { header: "row_type", value: () => "team" },
+      ],
+      [{ d: department, t: team }],
+    );
+
+    expect(parseCsv(csv)).toHaveLength(2);
+    const [record] = csvRecords(csv);
+    expect(record).toEqual({
+      department: `'${department}`,
+      team: `'${team}`,
+      row_type: "team",
+    });
+    // noUncheckedIndexedAccess: record and its team key are present (asserted above)
+    expect(record!.team!.startsWith("=")).toBe(false);
+  });
+});
+
+// LT46 + "Agent decisions (2026-12-02, L8 review round 1)", Money: the writer
+// leaves a plain decimal number string untouched (a negative reconciliation is
+// a number, not text) and still neutralises every formula-like text.
+describe("toCsv with decimal strings and formula-like text (LT46, L8 r1 Money)", () => {
+  const cell = (value: string): string => {
+    const csv = toCsv(
+      [{ header: "v", value: (r: { v: string }) => r.v }],
+      [{ v: value }],
+    );
+    const record = csvRecords(csv)[0];
+    expect(record).toBeDefined();
+    return record?.v ?? "";
+  };
+
+  it.each(["-15.000000", "0.500000", "-3", "-0.000001", "12.250000"])(
+    "writes the plain decimal %s as is, with no leading apostrophe",
+    (value) => {
+      expect(cell(value)).toBe(value);
+    },
+  );
+
+  it.each([
+    ['=HYPERLINK("x")'],
+    ["-1+1"],
+    ["@SUM(A1)"],
+    ["+1"],
+    ["\tcmd"],
+    ["\rcmd"],
+    ["-abc"],
+  ])(
+    "still neutralises the formula-like text %j with a leading apostrophe",
+    (value) => {
+      expect(cell(value)).toBe(`'${value}`);
+    },
+  );
+});
+
+// LT46 + L8 review round 2 ruling: Excel with ";" as the list separator splits
+// "1;=cmd" into a cell starting with "=", so a cell holding ";" or a tab
+// followed by a formula character is neutralised too; plain decimals stay.
+describe("toCsv with a formula character after a separator (LT46, L8 r2)", () => {
+  // LT46 + the L8 amendment (spec "Monthly statement (L8)" CSV safety): a field
+  // with ";" or a tab is always quoted; a ";"/tab followed by = + - @ also keeps
+  // the leading apostrophe; a plain decimal is written as is. Raw text asserted.
+  const rawField = (value: string): string => {
+    const csv = toCsv(
+      [{ header: "v", value: (r: { v: string }) => r.v }],
+      [{ v: value }],
+    );
+    const field = lines(csv)[1];
+    expect(field).toBeDefined();
+    return field ?? "";
+  };
+
+  it.each([["1;=cmd"], ["a;@SUM(1)"], ["x;+1"], ["y;-1+1"], ["a\t=1"]])(
+    "quotes %j and keeps the leading apostrophe (LT46, L8 amendment)",
+    (value) => {
+      expect(rawField(value)).toBe(`"'${value}"`);
+    },
+  );
+
+  it.each([["a;b"], ["a\tb"]])(
+    "quotes %j without an apostrophe when no formula follows (L8 amendment)",
+    (value) => {
+      expect(rawField(value)).toBe(`"${value}"`);
+    },
+  );
+
+  it.each(["-1.5", "12.250000", "a=b"])(
+    "writes %j as is, unquoted (LT46)",
+    (value) => {
+      expect(rawField(value)).toBe(value);
+    },
+  );
 });

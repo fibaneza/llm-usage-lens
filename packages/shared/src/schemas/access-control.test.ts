@@ -437,7 +437,11 @@ describe("audit schemas", () => {
     // identity.litellm-pending.remove (Access Control - Audit log, Covered).
     // TP1 adds appteam.update (Access Control - Edit a created team; Audit log).
     // TD1 adds appteam.delete (Access Control - Delete a created team; Audit log).
-    expect(AUDIT_ACTIONS).toHaveLength(80);
+    // L8 adds finance.statement.download (LiteLLM spec - Monthly statement (L8), Audit).
+    // The count pins the list so an added action is a deliberate change; it follows every
+    // AUDIT_ACTIONS append (unit L7 also appends one, so it changes again at merge).
+    expect(AUDIT_ACTIONS).toHaveLength(81);
+    expect(AUDIT_ACTIONS).toContain("finance.statement.download");
     for (const action of [
       "litellm.user.sync",
       "identity.litellm-pending.set",

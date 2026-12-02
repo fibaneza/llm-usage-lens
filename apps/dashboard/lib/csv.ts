@@ -3,15 +3,23 @@ export type CsvColumn<T> = {
   value: (row: T) => string | number;
 };
 
-const NEEDS_QUOTING = /[",\r\n]/;
+const NEEDS_QUOTING = /[",;\t\r\n]/;
+
+// A plain decimal (a signed money amount) is a number, not a formula (LT46).
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
+// A formula after a ";" or tab inside the cell (LT46).
+const EMBEDDED_FORMULA = /[;\t][=+\-@]/;
 
 function escapeField(value: string | number): string {
   // OWASP CSV injection: a text cell a spreadsheet would read as a formula gets
   // a leading apostrophe; numbers are written raw.
   const text =
-    typeof value === "string" && FORMULA_PREFIX.test(value)
+    typeof value === "string" &&
+    !PLAIN_NUMBER.test(value) &&
+    (FORMULA_PREFIX.test(value) || EMBEDDED_FORMULA.test(value))
       ? `'${value}`
       : String(value);
   return NEEDS_QUOTING.test(text) ? `"${text.replaceAll('"', '""')}"` : text;

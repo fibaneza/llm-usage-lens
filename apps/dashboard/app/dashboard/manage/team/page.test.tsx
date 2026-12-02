@@ -110,6 +110,12 @@ vi.mock("@/components/manage/TeamCreateTrigger", () => ({
   TeamCreateTrigger: () => <button type="button">New team</button>,
 }));
 
+// The Monthly statement control is a client component; a marker stands in so the
+// page's decision to mount it is what the tests see (T-L8-8).
+vi.mock("@/components/manage/MonthlyStatementControl", () => ({
+  MonthlyStatementControl: () => <div data-testid="monthly-statement" />,
+}));
+
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import TeamPage from "./page";
@@ -395,6 +401,39 @@ describe("TeamPage ?team= redirect (TM1 agent decision)", () => {
   it("a Viewer with ?team= gets notFound() (the gate runs first)", async () => {
     await expect(open({ team: "t1" })).rejects.toThrow("NEXT_NOT_FOUND");
   });
+});
+
+// T-L8-8 (LiteLLM spec - Monthly statement (L8), UI): the Monthly statement
+// control is on the team list for every role that reaches the page (admin,
+// org-admin, auditor, Lead) and absent for a Viewer and a member, who get the
+// 404 above before anything renders.
+describe("TeamPage list: Monthly statement control (T-L8-8)", () => {
+  it.each([
+    ["an internal-admin", ["internal-admin"], {}],
+    ["an internal-org-admin", ["internal-org-admin"], {}],
+    ["the internal-auditor", ["internal-auditor"], {}],
+    ["a team Lead", ["internal-viewer"], teamLead("t1")],
+    ["a department Lead", ["internal-viewer"], deptLead("dept-eng")],
+  ])("%s sees the control", async (_n, roles, authorization) => {
+    as(roles, authorization);
+    render(await settled(await open()));
+    expect(screen.getByTestId("monthly-statement")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a Viewer", ["internal-viewer"], {}],
+    [
+      "a plain team member",
+      ["internal-viewer"],
+      { affiliation: { teamId: "t1", departmentId: "dept-eng" } },
+    ],
+  ])(
+    "%s gets notFound(): the control is never rendered",
+    async (_n, roles, authorization) => {
+      as(roles, authorization);
+      await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+    },
+  );
 });
 
 // Resolves the async Server Components inside a returned tree (as a server

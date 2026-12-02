@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { globalRolesOf, resolveScope } from "@/lib/auth/policy";
 import { isMatrixWriter } from "@/lib/auth/write-policy";
+import { MonthlyStatementControl } from "@/components/manage/MonthlyStatementControl";
 import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { TeamListHeader } from "@/components/manage/TeamListHeader";
 import { TeamListTable } from "@/components/manage/TeamListTable";
@@ -11,6 +12,9 @@ import { managementAccessFor } from "@/lib/manage-access";
 import { listTeamRows, type TeamListRow } from "@/lib/manage/team-list";
 import { findTeamInScope, teamInScope } from "@/lib/manage/team-scope";
 import { scopeLabelFor } from "@/lib/scope-labels";
+
+// The server's current UTC calendar month, as the statement route judges it.
+const currentUtcMonth = (): string => new Date().toISOString().slice(0, 7);
 
 // Server-side gate (LiteLLM spec - Team configuration page, LD25; Access
 // Control - Navigation and landing by role, Enforcement item 2): a global
@@ -51,6 +55,7 @@ export default async function TeamListPage({
   return (
     <div className="flex flex-col gap-4">
       <TeamListHeader canCreateTeam={canCreateTeam} />
+      <MonthlyStatementControl currentMonth={currentUtcMonth()} />
       <SectionBoundary title="the teams" refreshOnRetry>
         <TeamListSection
           scope={scope}
