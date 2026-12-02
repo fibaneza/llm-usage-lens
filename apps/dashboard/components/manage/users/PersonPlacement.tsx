@@ -2,12 +2,13 @@
 
 import type { DirectoryRow, PersonInvite } from "@llm-usage-lens/shared";
 import { useQueryClient } from "@tanstack/react-query";
+import { Check, UserPlus } from "lucide-react";
 import { useState } from "react";
 
 import { TeamPickerDialog } from "@/components/manage/users/TeamPickerDialog";
 import { useOrgUnits } from "@/components/settings/access/access-queries";
 import { AcceptInviteDialog } from "@/components/settings/access/AcceptInviteDialog";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/litellm/team/icon-actions";
 
 // Source: Design System - Management -> Users, "Placing a person by hand"
 // (INV2): the People table and the user page offer Add to team (signed in, no
@@ -40,15 +41,12 @@ export function PersonPlacement({
   if (state === "signed-in") {
     return (
       <>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`Add to team — ${name}`}
+        <IconButton
+          label={`Add to team — ${name}`}
+          text="Add to team"
+          icon={UserPlus}
           onClick={() => setOpen(true)}
-        >
-          Add to team
-        </Button>
+        />
         {open ? (
           <TeamPickerDialog
             action={{ kind: "add", oid }}
@@ -67,16 +65,13 @@ export function PersonPlacement({
   return (
     <>
       {invites.map((invite) => (
-        <Button
+        <IconButton
           key={`${invite.teamId}\u0000${invite.key}`}
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`Approve ${name} (${teamName(invite.teamId)})`}
+          label={`Approve ${name} (${teamName(invite.teamId)})`}
+          text="Approve"
+          icon={Check}
           onClick={() => setApproving(`${invite.teamId}\u0000${invite.key}`)}
-        >
-          Approve
-        </Button>
+        />
       ))}
       {target ? (
         <AcceptInviteDialog

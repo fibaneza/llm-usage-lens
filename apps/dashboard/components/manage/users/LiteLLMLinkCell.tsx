@@ -13,6 +13,7 @@ import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 
 import { FieldHelp } from "@/components/display/FieldHelp";
+import { IconButton } from "@/components/litellm/team/icon-actions";
 import { accessErrorMessage } from "@/components/settings/access/access-error-message";
 import {
   FormError,
@@ -399,6 +400,7 @@ export function LiteLLMLinkCell({
   onChanged,
   showState = true,
   userHref,
+  compact = false,
 }: {
   subject: LinkSubject;
   link: LinkState;
@@ -412,6 +414,9 @@ export function LiteLLMLinkCell({
   // The linked LiteLLM user id links to its page (T-LP10), for the three
   // LiteLLM-reading roles only.
   userHref?: string;
+  // Table rows (RV-D7, unit RV1 2a): Unlink is an icon button and the link
+  // actions never wrap. The detail panels keep the default form.
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
@@ -437,7 +442,14 @@ export function LiteLLMLinkCell({
               )}
             </>
           ) : null}
-          {canWrite ? (
+          {canWrite && compact ? (
+            <IconButton
+              label="Unlink"
+              text="Unlink"
+              icon={Link2Off}
+              onClick={() => setOpen("unlink")}
+            />
+          ) : canWrite ? (
             <Button
               type="button"
               size="sm"
@@ -482,7 +494,11 @@ export function LiteLLMLinkCell({
             <Badge variant="outline">No LiteLLM user with that email</Badge>
           ) : null}
           {canWrite ? (
-            <div className="flex flex-wrap gap-2">
+            <div
+              className={
+                compact ? "flex flex-nowrap gap-2" : "flex flex-wrap gap-2"
+              }
+            >
               <div className="flex items-center gap-1">
                 <Button
                   type="button"

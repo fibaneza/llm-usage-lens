@@ -1872,6 +1872,19 @@ or critical axe violation) is never lowered and no rule is disabled.
   edit, and gives a yes or no on any file on the E2E budget's shared list
   (Rule 70.12: `components/layout/**`, `components/ui/**`,
   `app/globals.css`, ...). No component is edited before that.
+  *The checkpoint's outcome (the user, 2026-12-03):* part **2a** fixes the
+  row-and-actions defects of the team, user and LiteLLM tables (D1 the Team
+  page member list, D5 the Users People table, D6 the LiteLLM users table,
+  D7 the LiteLLM team members table, with a card list below `md`) in their
+  component files only; no shared file (`components/layout/**`,
+  `components/ui/**`, `app/globals.css`). Part **2b**, after the weekly
+  reset (7 Dec), takes the column-crush and top-bar defects (D2, D3, D3b,
+  D4, with the shared files and the full CI e2e), D8 (the LiteLLM tab row
+  keeps its scroller and gains an edge fade hint) and D9. *As built in 2a
+  (agent decisions):* an entity cell is capped and truncated with the full
+  value in its `title`; action and budget cells stay on one line; the table
+  scrolls in its own wrapper; every action keeps its accessible name (no
+  row menu), so no test that finds a button by name changes.
 - **RV-D7 — a table row is one row** *(agent decision from the user's
   report; it applies the existing *Responsive Tables* table spec, which
   already asks for inline icon actions, to the tables that do not follow
@@ -1892,6 +1905,16 @@ or critical axe violation) is never lowered and no rule is disabled.
   480, the actions in one row at the bottom as 44px buttons.
   It holds for every table of the team, user and LiteLLM pages; the
   member list of the Team page is the first one checked.
+  *Agent decision, 2026-12-03 (unit RV1, part 2a)* [reason: the row menu
+  would turn the Team page member list's seven actions into menu items,
+  which about forty existing tests and the e2e selectors find as buttons,
+  while seven 32px icon buttons fit on one line at 768 and up]: in 2a no
+  row menu is added; the actions stay inline icon buttons on one line,
+  each with its accessible name, a tooltip and the 32px / 44px targets.
+  In a card below `md` whose actions are wider than the card (seven 44px
+  buttons at 375), the action row stays one line and scrolls sideways
+  inside the card. The row menu for more than three actions is
+  revisited with part 2b.
 
 **Tests (RV1).**
 

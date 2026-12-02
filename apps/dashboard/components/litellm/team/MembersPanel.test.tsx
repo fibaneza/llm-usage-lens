@@ -3,6 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import {
+  expectActionsOnOneLine,
+  expectIconAction,
+} from "@/test/support/icon-action";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { MembersPanel } from "./MembersPanel";
@@ -1644,6 +1648,137 @@ describe("MembersPanel role, joined and sorting (TMV1; T-TMV2, T-TMV3, T-TMV4, T
       for (const label of ["Member", "Role", "Joined", "Spend", "Budget"]) {
         expect(screen.queryByRole("button", { name: label })).toBeNull();
       }
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
+});
+
+// RV1 (Design System - "Layout defects on small and medium screens", RV-D7,
+// T-RV9; defects.md D1): from md up each row action of the member list is an
+// icon button that keeps the accessible name its text button had, carries a
+// tooltip (title) naming the action, and the actions never wrap. The names
+// are the ones the tests above already find, so none of them is edited.
+describe("MembersPanel row actions as icon buttons (RV-D7, T-RV9, D1)", () => {
+  const ACTIONS = [
+    ["Daily spend for Ada Lovelace", "Daily spend"],
+    ["Remove Ada Lovelace", "Remove"],
+    ["Reset spend for Ada Lovelace", "Reset spend"],
+    ["Reset budget for Ada Lovelace", "Reset budget"],
+    ["Disable Ada Lovelace", "Disable"],
+    ["Enable Ada Lovelace", "Enable"],
+    ["Edit limits for Ada Lovelace", "Edit limits"],
+  ] as const;
+
+  it.each(ACTIONS)(
+    "%s is an icon button named as before with the tooltip '%s'",
+    async (name, text) => {
+      stub([...ALL_OPS, "getUserDailySpend"]);
+      renderPanel();
+      await screen.findByRole("button", { name });
+      const button = within(rowOf("Ada Lovelace")).getByRole("button", {
+        name,
+      });
+      expectIconAction(button, text);
+    },
+  );
+
+  it("the actions of a row share one non-wrapping group (D1: Actions cell 2 lines)", async () => {
+    stub([...ALL_OPS, "getUserDailySpend"]);
+    renderPanel();
+    const button = await screen.findByRole("button", {
+      name: "Reset spend for Ada Lovelace",
+    });
+    expectActionsOnOneLine(button);
+    for (const [name] of ACTIONS) {
+      expect(
+        within(rowOf("Ada Lovelace"))
+          .getByRole("button", { name })
+          .closest(".flex-nowrap"),
+      ).toBe(button.closest(".flex-nowrap"));
+    }
+  });
+
+  it("a member outside the dashboard keeps its actions on one line too (D1)", async () => {
+    stub([...ALL_OPS, "getUserDailySpend"], {
+      "GET /api/litellm/teams/t1/members": () =>
+        apiResponse({
+          data: {
+            ...MEMBERS,
+            litellmTeamId: "ll-1",
+            items: [
+              ...MEMBERS.items,
+              {
+                userId: "u-ext1",
+                email: "ext1@example.test",
+                spend: 3,
+                maxBudget: null,
+                rpmLimit: null,
+                tpmLimit: null,
+              },
+            ],
+          },
+        }),
+    });
+    renderPanel();
+    const button = await screen.findByRole("button", {
+      name: "Reset budget for ext1@example.test",
+    });
+    expectActionsOnOneLine(button);
+  });
+
+  it("the member cell is a primary line and one muted line; 'Not signed in yet' is a badge on the primary line (RV-D7)", async () => {
+    stub([...ALL_OPS, "getUserDailySpend"], {
+      "GET /api/litellm/teams/t1/members": () =>
+        apiResponse({
+          data: {
+            ...MEMBERS,
+            items: [
+              { ...member("ada", "Ada Lovelace", 77.1, 150), signedIn: false },
+            ],
+          },
+        }),
+    });
+    renderPanel();
+    await screen.findByRole("button", { name: "Reset spend for Ada Lovelace" });
+    const cell = within(rowOf("Ada Lovelace"))
+      .getByText("Not signed in yet")
+      .closest("td");
+    expect(cell).not.toBeNull();
+    const badge = within(cell as HTMLElement).getByText("Not signed in yet");
+    const email = within(cell as HTMLElement).getByText("ada@example.test");
+    const name = within(cell as HTMLElement).getByText("Ada Lovelace");
+    // The name and the badge share a line that does not hold the address.
+    let line = name.parentElement;
+    while (line && !line.contains(badge)) line = line.parentElement;
+    expect(line).not.toBe(cell);
+    expect(line).not.toContainElement(email);
+  });
+});
+
+// Rule 60.30 / RV-D7 (2a): the card's action scroller has vertical padding so
+// focus rings are not clipped.
+describe("MembersPanel card action scroller (Rule 60.30)", () => {
+  it("carries vertical padding", async () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 500,
+    });
+    try {
+      stub([...ALL_OPS, "getUserDailySpend"]);
+      renderPanel();
+      const list = await screen.findByRole("list", { name: "Team members" });
+      const button = within(list).getAllByRole("button", {
+        name: /^Reset spend for /,
+      })[0] as HTMLElement;
+      const scroller = button.closest(".overflow-x-auto") as HTMLElement;
+      expect(scroller.className).toMatch(/(^|\s)(py-1|p-1)(\s|$)/);
     } finally {
       Object.defineProperty(window, "innerWidth", {
         configurable: true,

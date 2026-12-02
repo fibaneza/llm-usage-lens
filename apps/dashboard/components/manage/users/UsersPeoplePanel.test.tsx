@@ -7,6 +7,10 @@ import {
   couldntLoad,
   expectEmptyState,
 } from "@/test/support/manage-section-states";
+import {
+  expectActionsOnOneLine,
+  expectIconAction,
+} from "@/test/support/icon-action";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { PendingLinksList } from "./PendingLinksList";
@@ -1445,5 +1449,79 @@ describe("Users page section failure (T-P5S1, T-P5S2)", () => {
     expect(await screen.findByText("p01@example.com")).toBeInTheDocument();
     expect(reads()).toBe(2);
     quiet.mockRestore();
+  });
+});
+
+// RV1 (Design System - "Layout defects on small and medium screens", RV-D7,
+// T-RV9; defects.md D5): the Team cell is one line - the team name or a dash
+// and the placement action beside it, never below it. The placement buttons
+// (PersonPlacement) become icon buttons that keep their accessible names
+// ("Add to team - <name>", "Approve <name> (<team>)"), which the INV2 tests
+// above still find unedited.
+describe("UsersPeoplePanel Team cell on one line (RV-D7, T-RV9, D5)", () => {
+  const SIGNED_IN = row({
+    oid: "oid-sam",
+    displayName: "Sam Rowe",
+    email: "sam@example.com",
+    match: null,
+    state: "signed-in",
+  });
+  const INVITED = row({
+    oid: "oid-ivy",
+    displayName: "Ivy Chen",
+    email: "ivy@example.com",
+    match: null,
+    state: "invited",
+    invites: [{ teamId: "team-a", key: "ivy@example.com" }],
+  });
+
+  it("Add to team is an icon button with its tooltip and the old name (T-RV9)", async () => {
+    stub([SIGNED_IN]);
+    show();
+    const button = await screen.findByRole("button", {
+      name: "Add to team \u2014 Sam Rowe",
+    });
+    expectIconAction(button, "Add to team");
+  });
+
+  it("Approve is an icon button with its tooltip and the old name (T-RV9)", async () => {
+    stub([INVITED]);
+    show();
+    const button = await screen.findByRole("button", {
+      name: "Approve Ivy Chen (Team A)",
+    });
+    expectIconAction(button, "Approve");
+  });
+
+  it.each([
+    ["signed-in", SIGNED_IN, "Add to team \u2014 Sam Rowe"],
+    ["invited", INVITED, "Approve Ivy Chen (Team A)"],
+  ])(
+    "%s: the team name and the placement action share a non-wrapping group (D5: Team cell 2 lines)",
+    async (_n, person, name) => {
+      stub([person]);
+      show();
+      expectActionsOnOneLine(await screen.findByRole("button", { name }));
+    },
+  );
+});
+
+// Design System - RV-D7 and its 2a decisions (unit RV1): max-width is ignored
+// on an auto-layout table cell, so the address is truncated by an inner block.
+describe("UsersPeoplePanel email cell truncation (RV-D7, D5)", () => {
+  it("the email is in an inner block with truncate and a max width, plus its title; the td carries neither", async () => {
+    stub([LINKED]);
+    show();
+    const ada = (await screen.findByText("Ada Lovelace")).closest(
+      "tr",
+    ) as HTMLElement;
+    const email = within(ada).getByText("ada@example.com");
+    const cell = email.closest("td") as HTMLElement;
+    expect(email).not.toBe(cell);
+    expect(email).toHaveClass("block", "truncate");
+    expect(email.className).toMatch(/max-w-/);
+    expect(email).toHaveAttribute("title", "ada@example.com");
+    expect(cell).not.toHaveClass("truncate");
+    expect(cell.className).not.toMatch(/max-w-/);
   });
 });

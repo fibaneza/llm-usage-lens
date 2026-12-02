@@ -4,6 +4,17 @@ import {
   LiteLLMMembersResponseSchema,
   LiteLLMUserDetailResponseSchema,
 } from "@llm-usage-lens/shared";
+import {
+  ChartLine,
+  Check,
+  RotateCcw,
+  SlidersHorizontal,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  UserX,
+  Wallet,
+} from "lucide-react";
 import { useQueryStates } from "nuqs";
 import { useId, useState } from "react";
 import { z } from "zod";
@@ -22,6 +33,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AcceptInviteDialog } from "@/components/settings/access/AcceptInviteDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -58,11 +70,13 @@ import type { TeamPanelProps } from "./panel-props";
 import { EmptyState } from "@/components/display/EmptyState";
 import { NotConnected, Unavailable } from "../LiteLLMSection";
 import {
-  ActionButton,
-  ConfirmAction,
-  FormDialog,
-  WriteError,
-} from "./write-parts";
+  ActionGroup,
+  IconActionButton,
+  IconButton,
+  IconConfirmAction,
+  IconFormDialog,
+} from "./icon-actions";
+import { ConfirmAction, FormDialog, WriteError } from "./write-parts";
 import { DailySpend } from "../DailySpend";
 import {
   useLiteLLMQuery,
@@ -151,9 +165,10 @@ function EditMemberLimits({
   const [rpm, setRpm] = useState("");
   const [tpm, setTpm] = useState("");
   return (
-    <FormDialog
+    <IconFormDialog
       label={`Edit limits for ${name}`}
       text="Edit limits"
+      icon={SlidersHorizontal}
       title={`Edit limits for ${name}`}
       submitLabel="Save"
       canSubmit={[budget, rpm, tpm].some((v) => v.trim() !== "")}
@@ -230,7 +245,7 @@ function EditMemberLimits({
           </label>
         </>
       ) : null}
-    </FormDialog>
+    </IconFormDialog>
   );
 }
 
@@ -273,13 +288,11 @@ function MemberDailySpend({ userId, name }: { userId: string; name: string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Daily spend for ${name}`}
-        >
-          Daily spend
-        </Button>
+        <IconButton
+          label={`Daily spend for ${name}`}
+          text="Daily spend"
+          icon={ChartLine}
+        />
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -337,9 +350,10 @@ function PlaceAction({
   if (state === "unknown") {
     return (
       <>
-        <ConfirmAction
+        <IconConfirmAction
           label={`Invite ${email}`}
           text="Invite"
+          icon={UserPlus}
           title="Invite to team?"
           description={`Invites ${email} to ${teamName}; they join when they first sign in. LiteLLM reported this email and it is not verified. Recorded in the audit log.`}
           disabled={pending}
@@ -352,9 +366,10 @@ function PlaceAction({
   if (state === "signed-in" && identityOid) {
     return (
       <>
-        <ConfirmAction
+        <IconConfirmAction
           label={`Add to team — ${email}`}
           text="Add to team"
+          icon={UserPlus}
           title="Add to team?"
           description={`Adds ${identityName ?? identityEmail ?? email}${identityEmail ? ` (${identityEmail})` : ""} to ${teamName} in the dashboard. They signed in as this person; LiteLLM reported ${email} and it is not verified. Recorded in the audit log.`}
           disabled={pending}
@@ -367,9 +382,10 @@ function PlaceAction({
   if (state === "invited") {
     return (
       <>
-        <ActionButton
+        <IconActionButton
           label={`Approve ${email}`}
           text="Approve"
+          icon={Check}
           disabled={pending}
           onClick={() => setApproving(true)}
         />
@@ -419,14 +435,12 @@ function ResetSpendAction({
       }}
     >
       <AlertDialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Reset spend for ${name}`}
+        <IconButton
+          label={`Reset spend for ${name}`}
+          text="Reset spend"
+          icon={RotateCcw}
           disabled={disabled}
-        >
-          Reset spend
-        </Button>
+        />
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -536,8 +550,11 @@ function MemberActions({
   const rowActions = oid ? ROW_OPERATIONS.some((op) => ops.has(op)) : false;
   if (!oid) {
     return (
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-xs">
+      <ActionGroup>
+        <span
+          className="text-muted-foreground max-w-[22ch] truncate text-xs"
+          title={NOT_IN_DASHBOARD}
+        >
           {NOT_IN_DASHBOARD}
         </span>
         {canAddToTeam ? (
@@ -562,36 +579,27 @@ function MemberActions({
           />
         ) : null}
         {litellmTeamId && ops.has("resetMemberBudget") ? (
-          <ConfirmAction
+          <IconConfirmAction
             label={`Reset budget for ${member.email}`}
             text="Reset budget"
+            icon={Wallet}
             title={`Reset budget for ${member.email}?`}
             description="The member's budget period restarts."
             disabled={pending}
             onConfirm={() => void actProxy("/reset-budget")}
           />
         ) : null}
-      </span>
+      </ActionGroup>
     );
   }
   if (!dailySpend && !rowActions) return null;
   return (
-    <span className="flex flex-wrap gap-2">
+    <ActionGroup>
       {dailySpend ? (
         <MemberDailySpend userId={member.userId} name={name} />
       ) : null}
       {oid ? (
         <>
-          {ops.has("removeTeamMember") ? (
-            <ConfirmAction
-              label={`Remove ${name}`}
-              text="Remove"
-              title={`Remove ${name}?`}
-              description={`Removes ${name} from ${teamName}. Recorded in the audit log.`}
-              disabled={pending}
-              onConfirm={() => void act("", "DELETE")}
-            />
-          ) : null}
           {canReset ? (
             <ResetSpendAction
               name={name}
@@ -603,9 +611,10 @@ function MemberActions({
             />
           ) : null}
           {ops.has("resetMemberBudget") ? (
-            <ConfirmAction
+            <IconConfirmAction
               label={`Reset budget for ${name}`}
               text="Reset budget"
+              icon={Wallet}
               title={`Reset budget for ${name}?`}
               description="The member's budget period restarts."
               disabled={pending}
@@ -613,17 +622,19 @@ function MemberActions({
             />
           ) : null}
           {ops.has("disableMember") ? (
-            <ActionButton
+            <IconActionButton
               label={`Disable ${name}`}
               text="Disable"
+              icon={UserX}
               disabled={pending}
               onClick={() => void act("/disable")}
             />
           ) : null}
           {ops.has("enableMember") ? (
-            <ActionButton
+            <IconActionButton
               label={`Enable ${name}`}
               text="Enable"
+              icon={UserCheck}
               disabled={pending}
               onClick={() => void act("/enable")}
             />
@@ -637,9 +648,21 @@ function MemberActions({
               limitsEnabled={ops.has("setMemberLimits")}
             />
           ) : null}
+          {ops.has("removeTeamMember") ? (
+            <IconConfirmAction
+              label={`Remove ${name}`}
+              text="Remove"
+              icon={UserMinus}
+              title={`Remove ${name}?`}
+              description={`Removes ${name} from ${teamName}. Recorded in the audit log.`}
+              disabled={pending}
+              onConfirm={() => void act("", "DELETE")}
+              className="text-destructive ml-1"
+            />
+          ) : null}
         </>
       ) : null}
-    </span>
+    </ActionGroup>
   );
 }
 
@@ -816,7 +839,9 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                     <dd>{budget}</dd>
                   </div>
                 </dl>
-                <MemberActions {...actionProps(member, name)} />
+                <div className="overflow-x-auto py-1">
+                  <MemberActions {...actionProps(member, name)} />
+                </div>
               </li>
             );
           })}
@@ -852,7 +877,7 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
             {shown.map((member) => {
               const name = member.name ?? member.email;
               const budget = (
-                <span className="flex flex-col items-end gap-1 font-mono tabular-nums">
+                <span className="flex flex-nowrap items-center justify-end gap-2 font-mono whitespace-nowrap tabular-nums">
                   {member.maxBudget == null || member.maxBudget <= 0 ? null : (
                     <span>{formatUsd(member.maxBudget)}</span>
                   )}
@@ -864,16 +889,23 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
               return (
                 <TableRow key={member.userId}>
                   <TableCell>
-                    <span className="flex flex-col">
-                      <span>{name}</span>
-                      <span className="text-muted-foreground text-xs">
+                    <span className="flex max-w-[28ch] min-w-0 flex-col">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate" title={name}>
+                          {name}
+                        </span>
+                        {member.signedIn === false ? (
+                          <Badge variant="outline" className="shrink-0">
+                            Not signed in yet
+                          </Badge>
+                        ) : null}
+                      </span>
+                      <span
+                        className="text-muted-foreground truncate text-xs"
+                        title={member.email}
+                      >
                         {member.email}
                       </span>
-                      {member.signedIn === false ? (
-                        <span className="text-muted-foreground text-xs">
-                          Not signed in yet
-                        </span>
-                      ) : null}
                     </span>
                   </TableCell>
                   <TableCell>

@@ -171,6 +171,7 @@ function RowLink({
       canCreate={canCreate}
       onChanged={onChanged}
       showState={false}
+      compact
     />
   );
 }
@@ -196,6 +197,7 @@ function RowReset({
       name={name}
       userReset
       enabledOperations={enabledOperations}
+      compact
     />
   );
 }
@@ -276,7 +278,13 @@ function RowsView({
     );
   };
   const actions = (row: ViewRow) => (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className={
+        isMobile
+          ? "flex flex-nowrap items-center gap-1 overflow-x-auto py-1"
+          : "flex flex-nowrap items-center gap-1"
+      }
+    >
       <RowLink
         row={row}
         mayLink={mayLink}
@@ -369,7 +377,14 @@ function RowsView({
                   <TableCell>
                     <RowName row={row} />
                   </TableCell>
-                  <TableCell className="break-all">{c.email}</TableCell>
+                  <TableCell>
+                    <span
+                      className="block max-w-[24ch] truncate"
+                      title={c.email}
+                    >
+                      {c.email}
+                    </span>
+                  </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {c.spend}
                   </TableCell>

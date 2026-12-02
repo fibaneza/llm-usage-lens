@@ -240,3 +240,28 @@ describe("ProxyUserLinkPanel controls (T-LP9)", () => {
     ).toBeNull();
   });
 });
+
+// RV-D7 (2a): only table rows go icon-only (compact); the detail panel keeps
+// the visible text.
+describe("ProxyUserLinkPanel keeps visible action text (RV-D7)", () => {
+  const visible = (button: HTMLElement, text: string) => {
+    const node = within(button).getByText(text);
+    expect(node.closest(".sr-only")).toBeNull();
+  };
+
+  it("Unlink and Reset spend show their text, not only a screen-reader label", async () => {
+    stubProxyUser();
+    render(true);
+    const region = await panel();
+    visible(
+      await within(region).findByRole("button", { name: /^unlink$/i }),
+      "Unlink",
+    );
+    visible(
+      within(region).getByRole("button", {
+        name: "Reset spend for Ada Lovelace",
+      }),
+      "Reset spend",
+    );
+  });
+});

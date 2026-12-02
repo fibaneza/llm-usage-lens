@@ -3,6 +3,7 @@
 import { LiteLLMUserMembershipsResponseSchema } from "@llm-usage-lens/shared";
 import type { LiteLLMUserMembership } from "@llm-usage-lens/shared";
 import { useQuery } from "@tanstack/react-query";
+import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { z } from "zod";
@@ -19,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/litellm/team/icon-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 
@@ -307,25 +309,36 @@ export function ResetMemberSpendDialog({
   name,
   userReset = false,
   enabledOperations,
+  compact = false,
 }: {
   oid?: string;
   litellmUserId: string;
   name: string;
   userReset?: boolean;
   enabledOperations?: string[];
+  // Table rows (RV-D7, unit RV1 2a): an icon trigger with the same name.
+  compact?: boolean;
 }) {
   const allows = (op: string) =>
     enabledOperations === undefined || enabledOperations.includes(op);
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Reset spend for ${name}`}
-        >
-          Reset spend
-        </Button>
+        {compact ? (
+          <IconButton
+            label={`Reset spend for ${name}`}
+            text="Reset spend"
+            icon={RotateCcw}
+          />
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Reset spend for ${name}`}
+          >
+            Reset spend
+          </Button>
+        )}
       </AlertDialogTrigger>
       <AlertDialogContent>
         <DialogBody

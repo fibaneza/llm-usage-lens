@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import {
+  expectActionsOnOneLine,
+  expectIconAction,
+} from "@/test/support/icon-action";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { LiteLLMTeamLinksSection } from "./LiteLLMTeamLinksSection";
@@ -38,6 +42,10 @@ vi.mock(
   "@/components/display/EmptyState",
   () => import("@/test/support/empty-state-probe"),
 );
+// RV1 (RV-D7): below md the members are a card list; the width is a mock, as
+// in the other card tests.
+const mobile = vi.hoisted(() => ({ on: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mobile.on }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -333,5 +341,149 @@ describe("LiteLLMTeamMembersPanel section states (T-P5S1..T-P5S3)", () => {
       /no members in alpha/i,
     );
     expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+// RV1 (Design System - "Layout defects on small and medium screens", RV-D7,
+// T-RV9; defects.md D7): from md up the Reset spend and Reset budget actions
+// are icon buttons that keep the names above (`Reset spend for ${label}`), with
+// a tooltip, on one non-wrapping line. Below md (375: the table hid Budget and
+// Actions behind a sideways scroll) the members are cards: a list named
+// `Members of ${teamName}` whose items hold the member's address as the title,
+// the Dashboard user, Spend and Budget as label and value pairs, and the
+// actions in one non-wrapping row at the bottom, under the same names.
+describe("LiteLLMTeamMembersPanel row actions (RV-D7, T-RV9, D7)", () => {
+  it.each([
+    ["Reset spend for Ada Lovelace", "Reset spend"],
+    ["Reset budget for Ada Lovelace", "Reset budget"],
+  ])("%s is an icon button with the tooltip '%s'", async (name, text) => {
+    stub();
+    panel(true);
+    await screen.findByRole("table", { name: "Members of Alpha" });
+    expectIconAction(
+      within(rowOf("ada@example.test")).getByRole("button", { name }),
+      text,
+    );
+  });
+
+  it("both actions of a row share one non-wrapping group (D7: Actions cell 2 lines at 768)", async () => {
+    stub();
+    panel(true);
+    await screen.findByRole("table", { name: "Members of Alpha" });
+    const row = rowOf("ada@example.test");
+    const spend = within(row).getByRole("button", {
+      name: "Reset spend for Ada Lovelace",
+    });
+    const budget = within(row).getByRole("button", {
+      name: "Reset budget for Ada Lovelace",
+    });
+    expectActionsOnOneLine(spend);
+    expect(spend.closest(".flex-nowrap")).toBe(budget.closest(".flex-nowrap"));
+  });
+});
+
+describe("LiteLLMTeamMembersPanel cards below md (RV-D7, D7)", () => {
+  const cards = async () => {
+    mobile.on = true;
+    stub();
+    panel(true);
+    const list = await screen.findByRole("list", { name: "Members of Alpha" });
+    const item = (text: string) =>
+      within(list)
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.includes(text)) as HTMLElement;
+    return { list, item };
+  };
+  afterEach(() => {
+    mobile.on = false;
+  });
+
+  it("renders one card per member and no table", async () => {
+    const { list, item } = await cards();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    const ada = item("ada@example.test");
+    expect(within(ada).getByText("ada@example.test")).toBeVisible();
+    for (const label of ["Dashboard user", "Spend", "Budget"]) {
+      expect(within(ada).getByText(label)).toBeVisible();
+    }
+    expect(ada).toHaveTextContent("Ada Lovelace");
+    expect(ada).toHaveTextContent("$6.00");
+    expect(ada).toHaveTextContent("$10.00");
+    expect(item("zed@example.test")).toHaveTextContent("Not linked");
+    expect(item("zed@example.test")).toHaveTextContent("No budget");
+  });
+
+  it("each card's actions keep their names and share one non-wrapping row", async () => {
+    const { item } = await cards();
+    const ada = item("ada@example.test");
+    const spend = within(ada).getByRole("button", {
+      name: "Reset spend for Ada Lovelace",
+    });
+    const budget = within(ada).getByRole("button", {
+      name: "Reset budget for Ada Lovelace",
+    });
+    expectActionsOnOneLine(spend);
+    expect(spend.closest(".flex-nowrap")).toBe(budget.closest(".flex-nowrap"));
+  });
+
+  it("the auditor's cards carry no action button (T-RS7)", async () => {
+    mobile.on = true;
+    stub();
+    panel(false);
+    await screen.findByRole("list", { name: "Members of Alpha" });
+    expect(screen.queryByRole("button", { name: /^Reset/ })).toBeNull();
+  });
+
+  it("a card's Reset spend still confirms and POSTs the LiteLLM-id route (D-RS4)", async () => {
+    const { item } = await cards();
+    // `cards` stubbed fetch; read the calls through the stubbed global.
+    const user = userEvent.setup();
+    await user.click(
+      within(item("zed@example.test")).getByRole("button", {
+        name: "Reset spend for zed@example.test",
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.filter(([, init]) => init?.method === "POST")
+          .map(([url]) => String(url)),
+      ).toEqual(["/api/litellm/proxy-teams/ll-111/members/ll-zed/reset-spend"]),
+    );
+  });
+});
+
+// Design System - RV-D7 (2a): the card's definition grid is one column under
+// 480px and two from there; its action scroller has vertical padding so focus
+// rings are not clipped (Rule 60.30).
+describe("LiteLLMTeamMembersPanel card layout (RV-D7, Rule 60.30)", () => {
+  afterEach(() => {
+    mobile.on = false;
+  });
+
+  it("the card dl is one column below 480px and two from min-[480px]", async () => {
+    mobile.on = true;
+    stub();
+    panel(true);
+    const list = await screen.findByRole("list", { name: "Members of Alpha" });
+    const dl = list.querySelector("dl") as HTMLElement;
+    expect(dl).toHaveClass("grid-cols-1", "min-[480px]:grid-cols-2");
+    expect(dl).not.toHaveClass("grid-cols-2");
+  });
+
+  it("the card's action scroller carries vertical padding (focus ring not clipped)", async () => {
+    mobile.on = true;
+    stub();
+    panel(true);
+    const list = await screen.findByRole("list", { name: "Members of Alpha" });
+    const button = within(list).getAllByRole("button", {
+      name: /^Reset spend for /,
+    })[0] as HTMLElement;
+    const scroller = button.closest(".overflow-x-auto") as HTMLElement;
+    expect(scroller.className).toMatch(/(^|\s)(py-1|p-1)(\s|$)/);
   });
 });

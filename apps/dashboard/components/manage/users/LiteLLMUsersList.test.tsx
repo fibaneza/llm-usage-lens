@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LiteLLMSection } from "@/components/litellm/LiteLLMSection";
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import {
+  expectActionsOnOneLine,
+  expectIconAction,
+} from "@/test/support/icon-action";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { LiteLLMUsersList } from "./LiteLLMUsersList";
@@ -1645,5 +1649,76 @@ describe("LiteLLMUsersList section states (T-P5S1..T-P5S3)", () => {
       await screen.findByText("Choose a team to list its members"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/couldn't load/i)).toBeNull();
+  });
+});
+
+// RV1 (Design System - "Layout defects on small and medium screens", RV-D7,
+// T-RV9; defects.md D6): from md up the row actions (Unlink, Reset spend) are
+// icon buttons that keep the names the tests above find, with a tooltip, in
+// one group that never wraps. Below md the stacked cards are unchanged.
+describe("LiteLLMUsersList row actions as icon buttons (RV-D7, T-RV9, D6)", () => {
+  const ON = ["createUser", "resetMemberSpend", "resetUserSpend"];
+
+  it.each([
+    ["Unlink", /^unlink/i, "Unlink"],
+    ["Reset spend", /^Reset spend for Ada Lovelace$/, "Reset spend"],
+  ])(
+    "%s is an icon button named as before with a tooltip",
+    async (_n, name, text) => {
+      stub({ enabledOperations: ON, mayLink: true });
+      renderWithProviders(<LiteLLMUsersList />);
+      const row = (await screen.findByText("Ada Lovelace")).closest(
+        "tr",
+      ) as HTMLElement;
+      expectIconAction(within(row).getByRole("button", { name }), text);
+    },
+  );
+
+  it("a row's actions share one non-wrapping group (D6: Actions cell 2 lines at 768)", async () => {
+    stub({ enabledOperations: ON, mayLink: true });
+    renderWithProviders(<LiteLLMUsersList />);
+    const row = (await screen.findByText("Ada Lovelace")).closest(
+      "tr",
+    ) as HTMLElement;
+    const unlink = within(row).getByRole("button", { name: /^unlink/i });
+    const reset = within(row).getByRole("button", {
+      name: "Reset spend for Ada Lovelace",
+    });
+    expectActionsOnOneLine(unlink);
+    expect(unlink.closest(".flex-nowrap")).toBe(reset.closest(".flex-nowrap"));
+  });
+
+  it("an unlinked row's actions are on one line too", async () => {
+    stub({ enabledOperations: ON, mayLink: true, users: [ROW_NONE] });
+    renderWithProviders(<LiteLLMUsersList />);
+    const row = (await screen.findByText("Bob Barker")).closest(
+      "tr",
+    ) as HTMLElement;
+    expectActionsOnOneLine(
+      within(row).getByRole("button", {
+        name: "Link to an existing LiteLLM user",
+      }),
+    );
+  });
+});
+
+// Rule 60.30 / RV-D7 (2a): the card's action scroller has vertical padding so
+// focus rings are not clipped.
+describe("LiteLLMUsersList card action scroller (Rule 60.30)", () => {
+  const ON = ["createUser", "resetMemberSpend", "resetUserSpend"];
+  it("carries vertical padding", async () => {
+    mobile.on = true;
+    try {
+      stub({ enabledOperations: ON, mayLink: true });
+      renderWithProviders(<LiteLLMUsersList />);
+      const list = await screen.findByRole("list", { name: "LiteLLM users" });
+      const button = within(list).getByRole("button", {
+        name: "Reset spend for Ada Lovelace",
+      });
+      const scroller = button.closest(".overflow-x-auto") as HTMLElement;
+      expect(scroller.className).toMatch(/(^|\s)(py-1|p-1)(\s|$)/);
+    } finally {
+      mobile.on = false;
+    }
   });
 });

@@ -446,3 +446,40 @@ describe("LiteLLMLinkCell link dialog search (WCAG 3.3.2)", () => {
     ).toBe(true);
   });
 });
+
+// RV-D7 (2a): in a table row the link actions never wrap.
+describe("LiteLLMLinkCell compact link actions (RV-D7)", () => {
+  const showCompact = (link: LinkState) =>
+    renderWithProviders(
+      <LiteLLMLinkCell
+        subject={SUBJECT}
+        link={link}
+        canWrite
+        canCreate
+        onChanged={vi.fn()}
+        compact
+      />,
+    );
+
+  it("an unlinked row's Link and Create LiteLLM user buttons sit in one flex-nowrap group", () => {
+    showCompact({ state: "none" });
+    const link = screen.getByRole("button", {
+      name: "Link to an existing LiteLLM user",
+    });
+    const create = screen.getByRole("button", { name: "Create LiteLLM user" });
+    const group = link.closest(".flex-nowrap");
+    expect(group).not.toBeNull();
+    expect(group).toBe(create.closest(".flex-nowrap"));
+    expect(group).not.toHaveClass("flex-wrap");
+  });
+
+  it("a match row's Link button is not inside a wrapping group", () => {
+    showCompact({
+      state: "match",
+      litellmUserId: "ll-ada",
+      email: "ada@lite.example.com",
+    });
+    const link = screen.getByRole("button", { name: /^link /i });
+    expect(link.closest(".flex-wrap")).toBeNull();
+  });
+});

@@ -1,8 +1,18 @@
 import { expect, test } from "@playwright/test";
 
 import { NAV_ITEMS } from "../lib/nav";
+import { expectNoBlockingViolations } from "./support/axe";
 import { collectConsoleErrors } from "./support/console-errors";
+import { deleteStoredIdentity, seedStoredIdentity } from "./support/identity";
 import { waitForHydration } from "./support/hydration";
+import {
+  expectRowsAreOneRow,
+  LL_TEAM,
+  measureCards,
+  measureRows,
+  mockTableApis,
+  PROBE_TEAM,
+} from "./support/responsive-tables";
 import { signInAsTestUser } from "./support/session";
 import { stubUsageSourceReads } from "./support/usage-source-stubs";
 
@@ -744,5 +754,192 @@ test.describe("top bar controls", () => {
     ).toBeVisible();
     await expect(h.getByText("Success", { exact: true })).toBeHidden();
     await expect(h.getByText(/^Next sync in \d+ min$/)).toBeHidden();
+  });
+});
+
+// Design System - "Layout defects on small and medium screens (unit RV1)",
+// RV-D7 and T-RV1/T-RV8 (defects.md D1, D5, D6, D7: class 7, a table row is
+// one row). At 768 and 1024, in the member list of the Team page, the People
+// table, the LiteLLM users table and the members of a LiteLLM team: each body
+// row is at most two text lines high (the entity cell may hold a second line,
+// every other cell holds one), the row's actions share one line, each is a
+// named 32px icon button. At 375 each card's actions share one line. Seeded
+// as the sweep is: a member with a long name, a long address, no sign-in and
+// every action.
+const PERSON_OID = "e2e-rv1-tables-person";
+const PERSON_NAME = "RV1 Tables Person With A Rather Long Display Name";
+const TABLE_WIDTHS = [
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+] as const;
+
+test.describe("table rows are one row (RV-D7, T-RV1, T-RV8)", () => {
+  test.beforeAll(async () => {
+    await seedStoredIdentity({
+      oid: PERSON_OID,
+      email: "rv1.tables.person.with.a.long.address@example.test",
+      displayName: PERSON_NAME,
+      lastSeenRoles: [],
+    });
+  });
+  test.afterAll(async () => {
+    await deleteStoredIdentity(PERSON_OID);
+  });
+  test.beforeEach(async ({ context, page }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    await mockTableApis(page);
+  });
+
+  for (const size of TABLE_WIDTHS) {
+    test.describe(`at ${size.width}px`, () => {
+      test.beforeEach(async ({ page }) => {
+        await page.setViewportSize(size);
+      });
+
+      test("D1 team page member list: rows are one row, actions icon buttons on one line", async ({
+        page,
+      }) => {
+        await page.goto(`/dashboard/manage/team/${PROBE_TEAM}?view=members`);
+        await waitForHydration(page);
+        const table = page.getByRole("table", { name: "Team members" });
+        await expect(table).toBeVisible();
+        const rows = await measureRows(table);
+        expectRowsAreOneRow(rows, { minRows: 4 });
+        // Every action of the seeded long member keeps its name.
+        const long = rows.find((r) => r.row.startsWith("Bartholomew"));
+        expect(long?.actionNames).toEqual(
+          expect.arrayContaining([
+            "Daily spend for Bartholomew Maximilian Featherstonehaugh-Cholmondeley the Third",
+            expect.stringMatching(/^Reset spend for /),
+            expect.stringMatching(/^Reset budget for /),
+            expect.stringMatching(/^Remove /),
+            expect.stringMatching(/^Edit limits for /),
+          ]),
+        );
+        await expectNoBlockingViolations(page);
+      });
+
+      test("D5 manage users People table: the Team cell is one line with Add to team beside it", async ({
+        page,
+      }) => {
+        await page.goto("/dashboard/manage/users");
+        await waitForHydration(page);
+        const table = page.getByRole("table", { name: "People" });
+        await expect(table).toBeVisible();
+        await expect(
+          table.getByRole("button", {
+            name: `Add to team \u2014 ${PERSON_NAME}`,
+          }),
+        ).toBeVisible();
+        const rows = await measureRows(table, {
+          actionColumn: "Team",
+          rowText: PERSON_NAME,
+        });
+        expectRowsAreOneRow(rows, { minRows: 1 });
+        expect(rows[0]?.actionNames).toEqual([
+          `Add to team \u2014 ${PERSON_NAME}`,
+        ]);
+        await expectNoBlockingViolations(page);
+      });
+
+      test("D6 LiteLLM users table: Unlink and Reset spend share one line", async ({
+        page,
+      }) => {
+        await page.goto("/dashboard/manage/litellm/users");
+        await waitForHydration(page);
+        const table = page.getByRole("table", { name: "LiteLLM users" });
+        await expect(table).toBeVisible();
+        const rows = await measureRows(table);
+        expectRowsAreOneRow(rows, { minRows: 1 });
+        expect(rows[0]?.actionNames).toEqual(
+          expect.arrayContaining(["Reset spend for Ada Lovelace"]),
+        );
+        expect(rows[0]?.actionNames.some((n) => /^unlink/i.test(n))).toBe(true);
+        await expectNoBlockingViolations(page);
+      });
+
+      test("D7 LiteLLM team members table: Reset spend and Reset budget share one line", async ({
+        page,
+      }) => {
+        await page.goto(`/dashboard/manage/litellm/teams/${LL_TEAM}`);
+        await waitForHydration(page);
+        const table = page.getByRole("table", { name: /^Members of/ });
+        await expect(table).toBeVisible();
+        const rows = await measureRows(table);
+        expectRowsAreOneRow(rows, { minRows: 2 });
+        expect(rows[0]?.actionNames).toEqual([
+          "Reset spend for Ada Lovelace",
+          "Reset budget for Ada Lovelace",
+        ]);
+        await expectNoBlockingViolations(page);
+      });
+    });
+  }
+
+  test.describe("at 375px (cards below md)", () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+    });
+
+    test("D1 member cards: each card's actions share one line", async ({
+      page,
+    }) => {
+      await page.goto(`/dashboard/manage/team/${PROBE_TEAM}?view=members`);
+      await waitForHydration(page);
+      const list = page.getByRole("list", { name: "Team members" });
+      await expect(list).toBeVisible();
+      const cards = await measureCards(list);
+      expect(cards.length).toBeGreaterThanOrEqual(4);
+      for (const card of cards) {
+        expect
+          .soft(card.actionLines, `card "${card.card}" action lines`)
+          .toBeLessThanOrEqual(1);
+        expect
+          .soft(card.unnamed, `card "${card.card}" unnamed buttons`)
+          .toBe(0);
+      }
+      await expectNoBlockingViolations(page);
+    });
+
+    test("D7 LiteLLM team members are cards, not a table; each card's actions share one line", async ({
+      page,
+    }) => {
+      await page.goto(`/dashboard/manage/litellm/teams/${LL_TEAM}`);
+      await waitForHydration(page);
+      const list = page.getByRole("list", { name: /^Members of/ });
+      await expect(list).toBeVisible();
+      await expect(
+        page.getByRole("table", { name: /^Members of/ }),
+      ).toHaveCount(0);
+      const cards = await measureCards(list);
+      expect(cards).toHaveLength(2);
+      for (const card of cards) {
+        expect
+          .soft(card.actionLines, `card "${card.card}" action lines`)
+          .toBeLessThanOrEqual(1);
+        expect
+          .soft(card.unnamed, `card "${card.card}" unnamed buttons`)
+          .toBe(0);
+      }
+      await expectNoBlockingViolations(page);
+    });
+
+    test("D5 manage users People page has no blocking axe violation at 375px", async ({
+      page,
+    }) => {
+      await page.goto("/dashboard/manage/users");
+      await waitForHydration(page);
+      await expect(page.getByText(PERSON_NAME).first()).toBeVisible();
+      await expectNoBlockingViolations(page);
+    });
+
+    test("D6 LiteLLM users page has no blocking axe violation at 375px", async ({
+      page,
+    }) => {
+      await page.goto("/dashboard/manage/litellm/users");
+      await waitForHydration(page);
+      await expect(page.getByText("Ada Lovelace").first()).toBeVisible();
+      await expectNoBlockingViolations(page);
+    });
   });
 });

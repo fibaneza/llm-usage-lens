@@ -297,8 +297,13 @@ function People({
                     {name}
                   </Link>
                 </TableCell>
-                <TableCell className="break-all">
-                  {row.email ?? EMPTY}
+                <TableCell>
+                  <div
+                    className="block max-w-[24ch] truncate"
+                    title={row.email ?? undefined}
+                  >
+                    {row.email ?? EMPTY}
+                  </div>
                 </TableCell>
                 <TableCell>{METHOD_LABELS[row.authMethod]}</TableCell>
                 <TableCell>{day(row.createdAt)}</TableCell>
@@ -306,7 +311,7 @@ function People({
                   {day(row.lastSignInAt, "Not signed in yet")}
                 </TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
                     <span>
                       {row.memberTeamId
                         ? (teamNames.get(row.memberTeamId) ?? row.memberTeamId)
@@ -324,7 +329,7 @@ function People({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
                     {state &&
                     (litellmConfigured || state.state === "linked") ? (
                       <LiteLLMLinkCell
@@ -338,6 +343,7 @@ function People({
                         canWrite={steps.link && row.oid !== ownOid}
                         canCreate={canCreate}
                         onChanged={refresh}
+                        compact
                       />
                     ) : (
                       <Badge variant="outline">
@@ -353,6 +359,7 @@ function People({
                         oid={row.oid}
                         litellmUserId={row.litellm.litellmUserId}
                         name={name}
+                        compact
                       />
                     ) : null}
                   </div>
