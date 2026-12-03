@@ -22,13 +22,13 @@
     "@types/node": "^25.9.3",
     "esbuild": "^0.28.2",
     "typescript": "^6.0.3",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "vitest": "^4.1.8"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock": "^3.1169.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.1169.0",
-    "@aws-sdk/client-sts": "^3.1169.0",
+    "@aws-sdk/client-bedrock": "^3.1181.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
+    "@aws-sdk/client-sts": "^3.1181.0",
     "zod": "^4.6.7"
   }
 }
