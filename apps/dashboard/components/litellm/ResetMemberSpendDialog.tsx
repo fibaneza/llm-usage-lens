@@ -5,7 +5,7 @@ import type { LiteLLMUserMembership } from "@llm-usage-lens/shared";
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { z } from "zod";
 
 import { formatUsd } from "@/components/charts/chart-data";
@@ -303,6 +303,35 @@ function DialogBody({
   );
 }
 
+// The trigger on its own, for a list that keeps one dialog per panel so a
+// table/cards switch never unmounts an open dialog (Rule 60; RV-D7).
+export function ResetMemberSpendButton({
+  name,
+  compact = false,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "children" | "size" | "title"> & {
+  name: string;
+  compact?: boolean;
+}) {
+  return compact ? (
+    <IconButton
+      label={`Reset spend for ${name}`}
+      text="Reset spend"
+      icon={RotateCcw}
+      {...props}
+    />
+  ) : (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`Reset spend for ${name}`}
+      {...props}
+    >
+      Reset spend
+    </Button>
+  );
+}
+
 export function ResetMemberSpendDialog({
   oid,
   litellmUserId,
@@ -310,6 +339,9 @@ export function ResetMemberSpendDialog({
   userReset = false,
   enabledOperations,
   compact = false,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
 }: {
   oid?: string;
   litellmUserId: string;
@@ -318,29 +350,26 @@ export function ResetMemberSpendDialog({
   enabledOperations?: string[];
   // Table rows (RV-D7, unit RV1 2a): an icon trigger with the same name.
   compact?: boolean;
+  // Controlled: the caller renders the trigger (ResetMemberSpendButton).
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  // Controlled only: returns focus to the trigger that opened the dialog.
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const allows = (op: string) =>
     enabledOperations === undefined || enabledOperations.includes(op);
+  const controlled = open !== undefined;
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        {compact ? (
-          <IconButton
-            label={`Reset spend for ${name}`}
-            text="Reset spend"
-            icon={RotateCcw}
-          />
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Reset spend for ${name}`}
-          >
-            Reset spend
-          </Button>
-        )}
-      </AlertDialogTrigger>
-      <AlertDialogContent>
+    <AlertDialog
+      {...(controlled ? { open } : {})}
+      {...(onOpenChange ? { onOpenChange } : {})}
+    >
+      {controlled ? null : (
+        <AlertDialogTrigger asChild>
+          <ResetMemberSpendButton name={name} compact={compact} />
+        </AlertDialogTrigger>
+      )}
+      <AlertDialogContent {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}>
         <DialogBody
           oid={oid}
           litellmUserId={litellmUserId}

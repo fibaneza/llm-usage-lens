@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -615,6 +615,100 @@ describe("Reset spend row action (RS1)", () => {
     ).toBeInTheDocument();
     const fetched = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
     expect(fetched).toContain("/api/litellm/users/ll-ada/memberships");
+  });
+
+  // Rule 60 / RV-D7 (CI failure, e2e/reset-spend-users.spec.ts): a resize that
+  // switches table <-> cards never closes an open row dialog.
+  it("an open Reset spend dialog survives the table -> cards switch and still confirms (RV-D7)", async () => {
+    stub({
+      enabledOperations: ON,
+      mayLink: true,
+      memberships: [
+        { teamId: "t1", teamName: "Payments", spend: 6, maxBudget: 10 },
+      ],
+    });
+    const user = userEvent.setup();
+    const view = renderWithProviders(<LiteLLMUsersList />);
+    try {
+      await user.click(
+        await screen.findByRole("button", {
+          name: "Reset spend for Ada Lovelace",
+        }),
+      );
+      await screen.findByRole("alertdialog", {
+        name: "Reset spend for Ada Lovelace?",
+      });
+      mobile.on = true;
+      view.rerender(<LiteLLMUsersList />);
+      await screen.findByRole("list", {
+        name: "LiteLLM users",
+        hidden: true,
+      });
+      const dialog = screen.getByRole("alertdialog", {
+        name: "Reset spend for Ada Lovelace?",
+      });
+      await user.click(
+        await within(dialog).findByRole("button", {
+          name: "Reset spend in Payments",
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          vi
+            .mocked(fetch)
+            .mock.calls.filter(([, i]) => i?.method === "POST")
+            .map(([u]) => String(u)),
+        ).toEqual([expect.stringContaining("reset-spend")]),
+      );
+    } finally {
+      mobile.on = false;
+    }
+  });
+
+  // Rule 60.30 (WCAG 2.4.3): focus returns to the control that opened a dialog.
+  it("Escape closes the Reset spend dialog and focus returns to its trigger (Rule 60.30)", async () => {
+    stub({ enabledOperations: ON, mayLink: true });
+    const user = userEvent.setup();
+    renderWithProviders(<LiteLLMUsersList />);
+    const name = "Reset spend for Ada Lovelace";
+    await user.click(await screen.findByRole("button", { name }));
+    await screen.findByRole("alertdialog", { name: `${name}?` });
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name })),
+    );
+  });
+
+  // Rule 60.30: the layout switched while the dialog was open.
+  it("after the table -> cards switch, Escape focuses the card's button with the same name (Rule 60.30)", async () => {
+    stub({ enabledOperations: ON, mayLink: true });
+    const user = userEvent.setup();
+    const view = renderWithProviders(<LiteLLMUsersList />);
+    const name = "Reset spend for Ada Lovelace";
+    try {
+      await user.click(await screen.findByRole("button", { name }));
+      await screen.findByRole("alertdialog", { name: `${name}?` });
+      mobile.on = true;
+      view.rerender(<LiteLLMUsersList />);
+      const list = await screen.findByRole("list", {
+        name: "LiteLLM users",
+        hidden: true,
+      });
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(list).getByRole("button", { name }),
+        ),
+      );
+    } finally {
+      mobile.on = false;
+    }
   });
 
   it("is also on the stacked card layout below md (touch)", async () => {

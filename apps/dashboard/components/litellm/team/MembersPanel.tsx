@@ -31,7 +31,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,7 +48,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/table/SearchInput";
 import { Input } from "@/components/ui/input";
@@ -74,7 +72,10 @@ import {
   IconActionButton,
   IconButton,
   IconConfirmAction,
-  IconFormDialog,
+  RowFormDialog,
+  RowDialogHost,
+  useCloseAutoFocus,
+  useRowDialogHost,
 } from "./icon-actions";
 import { ConfirmAction, FormDialog, WriteError } from "./write-parts";
 import { DailySpend } from "../DailySpend";
@@ -103,7 +104,7 @@ function AddMember({
   teamId: string;
   candidates: readonly Candidate[];
 }) {
-  const { write, pending, error, clearError } = useTeamWrite(teamId);
+  const { write, pending, error } = useTeamWrite(teamId);
   const [oid, setOid] = useState("");
   return (
     <FormDialog
@@ -116,7 +117,6 @@ function AddMember({
       hideSubmit={candidates.length === 0}
       pending={pending}
       error={error}
-      onOpen={clearError}
       onSubmit={async () => {
         const result = await write(
           teamPath(teamId, "/members"),
@@ -160,21 +160,65 @@ function EditMemberLimits({
   budgetEnabled: boolean;
   limitsEnabled: boolean;
 }) {
-  const { write, pending, error, clearError } = useTeamWrite(teamId);
+  const host = useRowDialogHost();
+  const [local, setLocal] = useState(false);
+  const dialog = (close: () => void) => (
+    <EditMemberLimitsDialog
+      teamId={teamId}
+      oid={oid}
+      name={name}
+      budgetEnabled={budgetEnabled}
+      limitsEnabled={limitsEnabled}
+      onClose={close}
+    />
+  );
+  return (
+    <>
+      <IconButton
+        label={`Edit limits for ${name}`}
+        text="Edit limits"
+        icon={SlidersHorizontal}
+        onClick={(event) =>
+          host ? host(dialog, event.currentTarget) : setLocal(true)
+        }
+      />
+      {!host && local ? dialog(() => setLocal(false)) : null}
+    </>
+  );
+}
+
+// The dialog holds the form state, so with a host it survives a table/cards
+// switch (RV-D7).
+function EditMemberLimitsDialog({
+  teamId,
+  oid,
+  name,
+  budgetEnabled,
+  limitsEnabled,
+  onClose,
+}: {
+  teamId: string;
+  oid: string;
+  name: string;
+  budgetEnabled: boolean;
+  limitsEnabled: boolean;
+  onClose: () => void;
+}) {
+  const { write, pending, error } = useTeamWrite(teamId);
   const [budget, setBudget] = useState("");
   const [rpm, setRpm] = useState("");
   const [tpm, setTpm] = useState("");
   return (
-    <IconFormDialog
-      label={`Edit limits for ${name}`}
-      text="Edit limits"
-      icon={SlidersHorizontal}
+    <RowFormDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
       title={`Edit limits for ${name}`}
       submitLabel="Save"
       canSubmit={[budget, rpm, tpm].some((v) => v.trim() !== "")}
       pending={pending}
       error={error}
-      onOpen={clearError}
       onSubmit={async () => {
         const maxBudgetInTeam = parsed(budget);
         if (budgetEnabled && maxBudgetInTeam !== undefined) {
@@ -245,7 +289,7 @@ function EditMemberLimits({
           </label>
         </>
       ) : null}
-    </IconFormDialog>
+    </RowFormDialog>
   );
 }
 
@@ -285,16 +329,44 @@ function DailySpendBody({ userId }: { userId: string }) {
 }
 
 function MemberDailySpend({ userId, name }: { userId: string; name: string }) {
+  const host = useRowDialogHost();
+  const [local, setLocal] = useState(false);
+  const dialog = (close: () => void) => (
+    <MemberDailySpendDialog name={name} userId={userId} onClose={close} />
+  );
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <IconButton
-          label={`Daily spend for ${name}`}
-          text="Daily spend"
-          icon={ChartLine}
-        />
-      </DialogTrigger>
-      <DialogContent>
+    <>
+      <IconButton
+        label={`Daily spend for ${name}`}
+        text="Daily spend"
+        icon={ChartLine}
+        onClick={(event) =>
+          host ? host(dialog, event.currentTarget) : setLocal(true)
+        }
+      />
+      {!host && local ? dialog(() => setLocal(false)) : null}
+    </>
+  );
+}
+
+function MemberDailySpendDialog({
+  name,
+  userId,
+  onClose,
+}: {
+  name: string;
+  userId: string;
+  onClose: () => void;
+}) {
+  const closeFocus = useCloseAutoFocus();
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent onCloseAutoFocus={closeFocus}>
         <DialogHeader>
           <DialogTitle>{`Daily spend for ${name}`}</DialogTitle>
           <DialogDescription>
@@ -409,40 +481,34 @@ function PlaceAction({
 
 // RS2 (D-RS7): the reset-spend confirmation. With resetUserSpend on, it offers
 // the user-level reset (all of LiteLLM) next to the default, this team only.
-function ResetSpendAction({
+function ResetSpendDialog({
   name,
-  disabled,
   userLevel,
   teamReset,
   onTeam,
   onUser,
+  onClose,
 }: {
   name: string;
-  disabled: boolean;
   userLevel: boolean;
   teamReset: boolean;
   onTeam: () => void;
   onUser: () => void;
+  onClose: () => void;
 }) {
   const [scope, setScope] = useState<"team" | "user">(
     teamReset ? "team" : "user",
   );
   const radioName = useId();
+  const closeFocus = useCloseAutoFocus();
   return (
     <AlertDialog
+      open
       onOpenChange={(open) => {
-        if (open) setScope(teamReset ? "team" : "user");
+        if (!open) onClose();
       }}
     >
-      <AlertDialogTrigger asChild>
-        <IconButton
-          label={`Reset spend for ${name}`}
-          text="Reset spend"
-          icon={RotateCcw}
-          disabled={disabled}
-        />
-      </AlertDialogTrigger>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={closeFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Reset spend for ${name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -483,6 +549,51 @@ function ResetSpendAction({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+// The trigger only when a RowDialogHost wraps the list: the dialog then lives in
+// the host, so a table/cards switch never closes it (RV-D7).
+function ResetSpendAction({
+  name,
+  disabled,
+  userLevel,
+  teamReset,
+  onTeam,
+  onUser,
+}: {
+  name: string;
+  disabled: boolean;
+  userLevel: boolean;
+  teamReset: boolean;
+  onTeam: () => void;
+  onUser: () => void;
+}) {
+  const host = useRowDialogHost();
+  const [local, setLocal] = useState(false);
+  const dialog = (close: () => void) => (
+    <ResetSpendDialog
+      name={name}
+      userLevel={userLevel}
+      teamReset={teamReset}
+      onTeam={onTeam}
+      onUser={onUser}
+      onClose={close}
+    />
+  );
+  return (
+    <>
+      <IconButton
+        label={`Reset spend for ${name}`}
+        text="Reset spend"
+        icon={RotateCcw}
+        disabled={disabled}
+        onClick={(event) =>
+          host ? host(dialog, event.currentTarget) : setLocal(true)
+        }
+      />
+      {!host && local ? dialog(() => setLocal(false)) : null}
+    </>
   );
 }
 
@@ -742,142 +853,60 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {ops.has("addTeamMember") ? (
-        <div>
-          <AddMember teamId={teamId} candidates={candidates ?? []} />
-        </div>
-      ) : null}
-      {truncated ? (
-        <p className="text-muted-foreground text-sm">
-          The list of signed-in people is truncated, so some members may not
-          show an Add to team action.
-        </p>
-      ) : null}
-      {items.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchInput
-            label="Search members"
-            hideLabel
-            placeholder="Search members"
-            delayMs={0}
-            value={search}
-            onChange={setSearch}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            aria-pressed={nearOnly}
-            onClick={() => setNearOnly((on) => !on)}
-          >
-            Near or over budget
-          </Button>
-          {ops.has("resetMemberSpend") ? (
-            <ConfirmAction
-              label="Reset spend for all members"
-              text="Reset spend for all members"
-              title="Reset spend for all members?"
-              description={`Resets spend for ${resettable} ${resettable === 1 ? "member" : "members"} to $0.00. Recorded in the audit log.`}
-              disabled={pending}
-              onConfirm={() => void resetAll()}
+    <RowDialogHost>
+      <div className="flex flex-col gap-3">
+        {ops.has("addTeamMember") ? (
+          <div>
+            <AddMember teamId={teamId} candidates={candidates ?? []} />
+          </div>
+        ) : null}
+        {truncated ? (
+          <p className="text-muted-foreground text-sm">
+            The list of signed-in people is truncated, so some members may not
+            show an Add to team action.
+          </p>
+        ) : null}
+        {items.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput
+              label="Search members"
+              hideLabel
+              placeholder="Search members"
+              delayMs={0}
+              value={search}
+              onChange={setSearch}
             />
-          ) : null}
-        </div>
-      ) : null}
-      <WriteError message={error} />
-      {items.length === 0 ? (
-        <EmptyState size="sm" title="No members in this team." />
-      ) : shown.length === 0 ? (
-        <EmptyState size="sm" title="No members match" />
-      ) : isMobile ? (
-        <ul role="list" aria-label="Team members" className="space-y-3">
-          {shown.map((member) => {
-            const name = member.name ?? member.email;
-            const budget = (
-              <span className="flex flex-col items-start gap-1 font-mono tabular-nums">
-                {member.maxBudget == null || member.maxBudget <= 0 ? null : (
-                  <span>{formatUsd(member.maxBudget)}</span>
-                )}
-                {member.spend === undefined ? null : (
-                  <BudgetBar spend={member.spend} budget={member.maxBudget} />
-                )}
-              </span>
-            );
-            return (
-              <li
-                key={member.userId}
-                className="bg-card text-card-foreground rounded-card space-y-3 border p-4"
-              >
-                <div className="min-w-0 font-medium break-words">{name}</div>
-                <div className="text-muted-foreground text-xs break-words">
-                  {member.email}
-                </div>
-                {member.signedIn === false ? (
-                  <div className="text-muted-foreground text-xs">
-                    Not signed in yet
-                  </div>
-                ) : null}
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground text-xs">Role</dt>
-                    <dd>{member.role ? ROLE_LABEL[member.role] : NONE}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground text-xs">Joined</dt>
-                    <dd>{formatSydneyDate(member.joinedAt ?? null, NONE)}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground text-xs">Spend</dt>
-                    <dd className="font-mono tabular-nums">
-                      {member.spend === undefined
-                        ? HIDDEN
-                        : formatUsd(member.spend)}
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground text-xs">Budget</dt>
-                    <dd>{budget}</dd>
-                  </div>
-                </dl>
-                <div className="overflow-x-auto py-1">
-                  <MemberActions {...actionProps(member, name)} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <Table>
-          <TableCaption className="sr-only">Team members</TableCaption>
-          <TableHeader>
-            <TableRow>
-              {(
-                [
-                  ["member", "Member", undefined],
-                  ["role", "Role", undefined],
-                  ["joined", "Joined", undefined],
-                  ["spend", "Spend", "text-right"],
-                  ["budget", "Budget", "text-right"],
-                ] as const
-              ).map(([key, label, className]) => (
-                <SortableHeader
-                  key={key}
-                  sortKey={key}
-                  sortKeys={MEMBER_SORT_KEYS}
-                  urlKeys={URL_KEYS}
-                  {...(className ? { className } : {})}
-                >
-                  {label}
-                </SortableHeader>
-              ))}
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={nearOnly}
+              onClick={() => setNearOnly((on) => !on)}
+            >
+              Near or over budget
+            </Button>
+            {ops.has("resetMemberSpend") ? (
+              <ConfirmAction
+                label="Reset spend for all members"
+                text="Reset spend for all members"
+                title="Reset spend for all members?"
+                description={`Resets spend for ${resettable} ${resettable === 1 ? "member" : "members"} to $0.00. Recorded in the audit log.`}
+                disabled={pending}
+                onConfirm={() => void resetAll()}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        <WriteError message={error} />
+        {items.length === 0 ? (
+          <EmptyState size="sm" title="No members in this team." />
+        ) : shown.length === 0 ? (
+          <EmptyState size="sm" title="No members match" />
+        ) : isMobile ? (
+          <ul role="list" aria-label="Team members" className="space-y-3">
             {shown.map((member) => {
               const name = member.name ?? member.email;
               const budget = (
-                <span className="flex flex-nowrap items-center justify-end gap-2 font-mono whitespace-nowrap tabular-nums">
+                <span className="flex flex-col items-start gap-1 font-mono tabular-nums">
                   {member.maxBudget == null || member.maxBudget <= 0 ? null : (
                     <span>{formatUsd(member.maxBudget)}</span>
                   )}
@@ -887,49 +916,137 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                 </span>
               );
               return (
-                <TableRow key={member.userId}>
-                  <TableCell>
-                    <span className="flex max-w-[28ch] min-w-0 flex-col">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate" title={name}>
-                          {name}
-                        </span>
-                        {member.signedIn === false ? (
-                          <Badge variant="outline" className="shrink-0">
-                            Not signed in yet
-                          </Badge>
-                        ) : null}
-                      </span>
-                      <span
-                        className="text-muted-foreground truncate text-xs"
-                        title={member.email}
-                      >
-                        {member.email}
-                      </span>
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {member.role ? ROLE_LABEL[member.role] : NONE}
-                  </TableCell>
-                  <TableCell>
-                    {formatSydneyDate(member.joinedAt ?? null, NONE)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
-                    {member.spend === undefined
-                      ? HIDDEN
-                      : formatUsd(member.spend)}
-                  </TableCell>
-                  <TableCell>{budget}</TableCell>
-                  <TableCell>
+                <li
+                  key={member.userId}
+                  className="bg-card text-card-foreground rounded-card space-y-3 border p-4"
+                >
+                  <div className="min-w-0 font-medium break-words">{name}</div>
+                  <div className="text-muted-foreground text-xs break-words">
+                    {member.email}
+                  </div>
+                  {member.signedIn === false ? (
+                    <div className="text-muted-foreground text-xs">
+                      Not signed in yet
+                    </div>
+                  ) : null}
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground text-xs">Role</dt>
+                      <dd>{member.role ? ROLE_LABEL[member.role] : NONE}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground text-xs">Joined</dt>
+                      <dd>{formatSydneyDate(member.joinedAt ?? null, NONE)}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground text-xs">Spend</dt>
+                      <dd className="font-mono tabular-nums">
+                        {member.spend === undefined
+                          ? HIDDEN
+                          : formatUsd(member.spend)}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground text-xs">Budget</dt>
+                      <dd>{budget}</dd>
+                    </div>
+                  </dl>
+                  <div className="overflow-x-auto py-1">
                     <MemberActions {...actionProps(member, name)} />
-                  </TableCell>
-                </TableRow>
+                  </div>
+                </li>
               );
             })}
-          </TableBody>
-        </Table>
-      )}
-    </div>
+          </ul>
+        ) : (
+          <Table>
+            <TableCaption className="sr-only">Team members</TableCaption>
+            <TableHeader>
+              <TableRow>
+                {(
+                  [
+                    ["member", "Member", undefined],
+                    ["role", "Role", undefined],
+                    ["joined", "Joined", undefined],
+                    ["spend", "Spend", "text-right"],
+                    ["budget", "Budget", "text-right"],
+                  ] as const
+                ).map(([key, label, className]) => (
+                  <SortableHeader
+                    key={key}
+                    sortKey={key}
+                    sortKeys={MEMBER_SORT_KEYS}
+                    urlKeys={URL_KEYS}
+                    {...(className ? { className } : {})}
+                  >
+                    {label}
+                  </SortableHeader>
+                ))}
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((member) => {
+                const name = member.name ?? member.email;
+                const budget = (
+                  <span className="flex flex-nowrap items-center justify-end gap-2 font-mono whitespace-nowrap tabular-nums">
+                    {member.maxBudget == null ||
+                    member.maxBudget <= 0 ? null : (
+                      <span>{formatUsd(member.maxBudget)}</span>
+                    )}
+                    {member.spend === undefined ? null : (
+                      <BudgetBar
+                        spend={member.spend}
+                        budget={member.maxBudget}
+                      />
+                    )}
+                  </span>
+                );
+                return (
+                  <TableRow key={member.userId}>
+                    <TableCell>
+                      <span className="flex max-w-[28ch] min-w-0 flex-col">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate" title={name}>
+                            {name}
+                          </span>
+                          {member.signedIn === false ? (
+                            <Badge variant="outline" className="shrink-0">
+                              Not signed in yet
+                            </Badge>
+                          ) : null}
+                        </span>
+                        <span
+                          className="text-muted-foreground truncate text-xs"
+                          title={member.email}
+                        >
+                          {member.email}
+                        </span>
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {member.role ? ROLE_LABEL[member.role] : NONE}
+                    </TableCell>
+                    <TableCell>
+                      {formatSydneyDate(member.joinedAt ?? null, NONE)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">
+                      {member.spend === undefined
+                        ? HIDDEN
+                        : formatUsd(member.spend)}
+                    </TableCell>
+                    <TableCell>{budget}</TableCell>
+                    <TableCell>
+                      <MemberActions {...actionProps(member, name)} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+    </RowDialogHost>
   );
 }
 

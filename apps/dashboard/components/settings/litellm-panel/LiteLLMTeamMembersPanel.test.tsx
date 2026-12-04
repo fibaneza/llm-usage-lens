@@ -206,6 +206,129 @@ describe("LiteLLMTeamMembersPanel (RS2, T-RS7)", () => {
     },
   );
 
+  // Rule 60 / RV-D7 (CI failure, e2e/reset-spend-users.spec.ts): a resize that
+  // switches table <-> cards never closes an open row dialog.
+  it.each([
+    ["Reset spend", "reset-spend"],
+    ["Reset budget", "reset-budget"],
+  ])(
+    "an open '%s' dialog survives the table -> cards switch and still confirms (RV-D7)",
+    async (text, action) => {
+      const calls = stub();
+      const user = userEvent.setup();
+      const ui = (
+        <LiteLLMTeamMembersPanel
+          litellmTeamId="ll-111"
+          teamName="Alpha"
+          canReset
+        />
+      );
+      const view = renderWithProviders(ui);
+      try {
+        await screen.findByRole("table", { name: "Members of Alpha" });
+        await user.click(
+          within(rowOf("zed@example.test")).getByRole("button", {
+            name: `${text} for zed@example.test`,
+          }),
+        );
+        await screen.findByRole("alertdialog");
+        mobile.on = true;
+        view.rerender(
+          <LiteLLMTeamMembersPanel
+            litellmTeamId="ll-111"
+            teamName="Alpha"
+            canReset
+          />,
+        );
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("table", { hidden: true }),
+          ).not.toBeInTheDocument(),
+        );
+        const dialog = screen.getByRole("alertdialog");
+        expect(writes(calls)).toEqual([]);
+        await user.click(
+          within(dialog).getByRole("button", { name: "Confirm" }),
+        );
+        await waitFor(() => expect(writes(calls)).toHaveLength(1));
+        expect(writes(calls)[0]?.path).toBe(
+          `/api/litellm/proxy-teams/ll-111/members/ll-zed/${action}`,
+        );
+      } finally {
+        mobile.on = false;
+      }
+    },
+  );
+
+  // Rule 60.30 (WCAG 2.4.3): focus returns to the control that opened a dialog.
+  it.each([["Reset spend"], ["Reset budget"]])(
+    "Escape closes the '%s' dialog and focus returns to its trigger (Rule 60.30)",
+    async (text) => {
+      stub();
+      const user = userEvent.setup();
+      panel(true);
+      await screen.findByRole("table", { name: "Members of Alpha" });
+      const name = `${text} for zed@example.test`;
+      await user.click(
+        within(rowOf("zed@example.test")).getByRole("button", { name }),
+      );
+      await screen.findByRole("alertdialog");
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(rowOf("zed@example.test")).getByRole("button", { name }),
+        ),
+      );
+    },
+  );
+
+  // Rule 60.30: the layout switched while the dialog was open.
+  it("after the table -> cards switch, Escape focuses the card's button with the same name (Rule 60.30)", async () => {
+    stub();
+    const user = userEvent.setup();
+    const view = renderWithProviders(
+      <LiteLLMTeamMembersPanel
+        litellmTeamId="ll-111"
+        teamName="Alpha"
+        canReset
+      />,
+    );
+    const name = "Reset spend for zed@example.test";
+    try {
+      await screen.findByRole("table", { name: "Members of Alpha" });
+      await user.click(
+        within(rowOf("zed@example.test")).getByRole("button", { name }),
+      );
+      await screen.findByRole("alertdialog");
+      mobile.on = true;
+      view.rerender(
+        <LiteLLMTeamMembersPanel
+          litellmTeamId="ll-111"
+          teamName="Alpha"
+          canReset
+        />,
+      );
+      const list = await screen.findByRole("list", {
+        name: "Members of Alpha",
+        hidden: true,
+      });
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(list).getByRole("button", { name }),
+        ),
+      );
+    } finally {
+      mobile.on = false;
+    }
+  });
+
   // R4 (review r1): the Settings dialog carries the D-RS9 text.
   it("the Reset spend confirm says usage history, cost data and the audit log do not change (D-RS9, R4)", async () => {
     const text = "Reset spend";

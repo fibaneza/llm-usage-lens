@@ -261,6 +261,33 @@ export async function measureRows(
   table: Locator,
   options: { actionColumn?: string; rowText?: string } = {},
 ): Promise<RowReport[]> {
+  // A measurement taken while fonts load or the layout shifts flakes (CI,
+  // D5 at 1024 and D6 at 768): wait for a body row and the fonts, then read
+  // until two consecutive reads agree.
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  await table.evaluate(() => document.fonts.ready.then(() => undefined));
+  let previous = "";
+  let settled: RowReport[] = [];
+  await expect
+    .poll(
+      async () => {
+        const rows = await measureRowsOnce(table, options);
+        const key = JSON.stringify(rows);
+        const same = key === previous && rows.length > 0;
+        previous = key;
+        settled = rows;
+        return same;
+      },
+      { message: "table layout did not settle", intervals: [100, 150, 250] },
+    )
+    .toBe(true);
+  return settled;
+}
+
+async function measureRowsOnce(
+  table: Locator,
+  options: { actionColumn?: string; rowText?: string },
+): Promise<RowReport[]> {
   return table.evaluate((el, opts) => {
     const round = (n: number) => Math.round(n * 10) / 10;
     const visible = (e: Element) => {

@@ -10,7 +10,9 @@ import { formatUsd } from "@/components/charts/chart-data";
 import { EmptyState } from "@/components/display/EmptyState";
 import {
   ActionGroup,
-  IconConfirmAction,
+  ConfirmDialog,
+  useFocusReturn,
+  IconButton,
 } from "@/components/litellm/team/icon-actions";
 import { PanelSkeleton } from "@/components/settings/litellm-panel/PanelSkeleton";
 import {
@@ -51,6 +53,12 @@ export function LiteLLMTeamMembersPanel({
   const isMobile = useIsMobile();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One dialog per panel, so switching table/cards keeps it open (RV-D7).
+  const focus = useFocusReturn();
+  const [openReset, setOpenReset] = useState<{
+    kind: "reset-spend" | "reset-budget";
+    userId: string;
+  } | null>(null);
 
   // The read's error reaches the section boundary (Rule 40.4, 60.17).
   const data = sectionData(query);
@@ -86,30 +94,38 @@ export function LiteLLMTeamMembersPanel({
     return (
       <ActionGroup>
         {ops.has("resetMemberSpend") ? (
-          <IconConfirmAction
+          <IconButton
             label={`Reset spend for ${label}`}
             text="Reset spend"
             icon={RotateCcw}
-            title={`Reset spend for ${label}?`}
-            description={`Sets ${label}'s spend to $0.00 in ${teamName}. Usage history, cost data and the audit log do not change. Recorded in the audit log.`}
             disabled={pending}
-            onConfirm={() => void reset(item.userId, "reset-spend")}
+            onClick={(event) => {
+              focus.remember(event.currentTarget);
+              setOpenReset({ kind: "reset-spend", userId: item.userId });
+            }}
           />
         ) : null}
         {ops.has("resetMemberBudget") ? (
-          <IconConfirmAction
+          <IconButton
             label={`Reset budget for ${label}`}
             text="Reset budget"
             icon={Wallet}
-            title={`Reset budget for ${label}?`}
-            description="The member's budget period restarts."
             disabled={pending}
-            onConfirm={() => void reset(item.userId, "reset-budget")}
+            onClick={(event) => {
+              focus.remember(event.currentTarget);
+              setOpenReset({ kind: "reset-budget", userId: item.userId });
+            }}
           />
         ) : null}
       </ActionGroup>
     );
   };
+  const resetItem = openReset
+    ? items.find((item) => item.userId === openReset.userId)
+    : undefined;
+  const resetLabel = resetItem
+    ? (resetItem.person?.name ?? resetItem.email)
+    : "";
   const spendText = (item: (typeof items)[number]) =>
     item.spend === undefined ? "-" : formatUsd(item.spend);
   const budgetText = (item: (typeof items)[number]) =>
@@ -130,6 +146,26 @@ export function LiteLLMTeamMembersPanel({
         <p className="text-muted-foreground text-sm">
           Only the first 200 members are listed.
         </p>
+      ) : null}
+      {openReset && resetItem ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setOpenReset(null);
+          }}
+          title={
+            openReset.kind === "reset-spend"
+              ? `Reset spend for ${resetLabel}?`
+              : `Reset budget for ${resetLabel}?`
+          }
+          description={
+            openReset.kind === "reset-spend"
+              ? `Sets ${resetLabel}'s spend to $0.00 in ${teamName}. Usage history, cost data and the audit log do not change. Recorded in the audit log.`
+              : "The member's budget period restarts."
+          }
+          onConfirm={() => void reset(openReset.userId, openReset.kind)}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
+        />
       ) : null}
       {isMobile ? (
         <ul

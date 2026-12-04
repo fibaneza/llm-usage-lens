@@ -14,7 +14,11 @@ import { useQueryStates } from "nuqs";
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ResetMemberSpendDialog } from "@/components/litellm/ResetMemberSpendDialog";
+import {
+  ResetMemberSpendButton,
+  ResetMemberSpendDialog,
+} from "@/components/litellm/ResetMemberSpendDialog";
+import { useFocusReturn } from "@/components/litellm/team/icon-actions";
 import { EmptyState } from "@/components/display/EmptyState";
 import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { Empty, Unavailable } from "@/components/litellm/LiteLLMSection";
@@ -178,26 +182,31 @@ function RowLink({
 
 // RS2 (D-RS7, supersedes RS1 D4): the resetUserSpend toggle is on, the caller
 // may write (mayLink) and the row has a LiteLLM user, linked to an app user or not.
+// The trigger only; the one dialog lives in RowsView (survives table/cards).
+function resetNameOf(row: UsersListRow): string {
+  return (
+    row.appUser?.displayName ??
+    row.appUser?.email ??
+    row.litellmUser?.email ??
+    ""
+  );
+}
+
 function RowReset({
   row,
   show,
-  enabledOperations,
+  onOpen,
 }: {
   row: UsersListRow;
   show: boolean;
-  enabledOperations: string[];
+  onOpen: (trigger: HTMLElement) => void;
 }) {
   if (!show || !row.litellmUser) return null;
-  const name =
-    row.appUser?.displayName ?? row.appUser?.email ?? row.litellmUser.email;
   return (
-    <ResetMemberSpendDialog
-      {...(row.appUser ? { oid: row.appUser.oid } : {})}
-      litellmUserId={row.litellmUser.userId}
-      name={name}
-      userReset
-      enabledOperations={enabledOperations}
+    <ResetMemberSpendButton
+      name={resetNameOf(row)}
       compact
+      onClick={(event) => onOpen(event.currentTarget)}
     />
   );
 }
@@ -235,6 +244,8 @@ function RowsView({
 }) {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
+  const [resetKey, setResetKey] = useState<string | null>(null);
+  const focus = useFocusReturn();
   const {
     rows,
     mayLink,
@@ -295,10 +306,15 @@ function RowsView({
       <RowReset
         row={row}
         show={canReset && !isOwn(row)}
-        enabledOperations={enabledOperations}
+        onOpen={(trigger) => {
+          focus.remember(trigger);
+          setResetKey(row.key);
+        }}
       />
     </div>
   );
+
+  const resetRow = rows.find((r) => r.key === resetKey);
 
   return (
     <div className="flex flex-col gap-3">
@@ -399,6 +415,20 @@ function RowsView({
           </TableBody>
         </Table>
       )}
+      {resetRow?.litellmUser ? (
+        <ResetMemberSpendDialog
+          {...(resetRow.appUser ? { oid: resetRow.appUser.oid } : {})}
+          litellmUserId={resetRow.litellmUser.userId}
+          name={resetNameOf(resetRow)}
+          userReset
+          enabledOperations={enabledOperations}
+          open
+          onOpenChange={(next) => {
+            if (!next) setResetKey(null);
+          }}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
+        />
+      ) : null}
       {pager ? (
         <div className="flex items-center gap-2">
           <Button

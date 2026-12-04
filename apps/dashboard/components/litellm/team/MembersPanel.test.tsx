@@ -306,6 +306,221 @@ describe("MembersPanel bulk reset (Bulk reset, agent decision B2)", () => {
     expect(api.writes()[0]?.search).toBe("");
   });
 
+  // Rule 60 / RV-D7 (CI failure, e2e/reset-spend-users.spec.ts): a resize that
+  // switches table <-> cards never closes an open row dialog.
+  it("an open Reset spend dialog survives the table -> cards switch and still confirms (RV-D7)", async () => {
+    const api = stub(ALL_OPS, {
+      [`POST ${resetUrl("ada")}`]: () => apiResponse({ data: { ok: true } }),
+    });
+    const u = user();
+    const view = renderPanel();
+    const original = window.innerWidth;
+    try {
+      await u.click(
+        await screen.findByRole("button", {
+          name: "Reset spend for Ada Lovelace",
+        }),
+      );
+      await screen.findByRole("alertdialog");
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 500,
+      });
+      view.rerender(
+        <MembersPanel teamId="t1" capabilities={{ canRaiseLimits: false }} />,
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("table", { hidden: true }),
+        ).not.toBeInTheDocument(),
+      );
+      const dialog = screen.getByRole("alertdialog");
+      expect(api.writes()).toHaveLength(0);
+      await u.click(within(dialog).getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(api.writes()).toHaveLength(1));
+      expect(api.writes()[0]?.path).toBe(resetUrl("ada"));
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
+
+  // Rule 60 / RV-D7: the same holds for the form and content row dialogs.
+  it("an open Edit limits dialog survives the table -> cards switch and still submits (RV-D7)", async () => {
+    const api = stub(ALL_OPS, {
+      "PATCH /api/litellm/teams/t1/members/ada/budget": () =>
+        apiResponse({ data: { ok: true } }),
+    });
+    const u = user();
+    const view = renderPanel();
+    const original = window.innerWidth;
+    try {
+      await u.click(
+        await screen.findByRole("button", {
+          name: "Edit limits for Ada Lovelace",
+        }),
+      );
+      await screen.findByRole("dialog", {
+        name: "Edit limits for Ada Lovelace",
+      });
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 500,
+      });
+      view.rerender(
+        <MembersPanel teamId="t1" capabilities={{ canRaiseLimits: false }} />,
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("table", { hidden: true }),
+        ).not.toBeInTheDocument(),
+      );
+      const dialog = screen.getByRole("dialog", {
+        name: "Edit limits for Ada Lovelace",
+      });
+      await u.type(within(dialog).getByLabelText("Member budget (USD)"), "200");
+      await u.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(api.writes()).toHaveLength(1));
+      expect(api.writes()[0]?.path).toBe(
+        "/api/litellm/teams/t1/members/ada/budget",
+      );
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
+
+  it("an open Daily spend dialog survives the table -> cards switch and still shows its content (RV-D7)", async () => {
+    stub([...ALL_OPS, "getUserDailySpend"], {
+      "GET /api/litellm/users/u-ada": () =>
+        apiResponse({
+          data: {
+            userId: "u-ada",
+            email: "ada@example.test",
+            spend: 77.1,
+            maxBudget: 150,
+            daily: [{ date: "2026-11-03", spend: 2.5 }],
+            enabledOperations: ["getUserDailySpend"],
+          },
+        }),
+    });
+    const u = user();
+    const view = renderPanel();
+    const original = window.innerWidth;
+    try {
+      await u.click(
+        await screen.findByRole("button", {
+          name: "Daily spend for Ada Lovelace",
+        }),
+      );
+      await screen.findByRole("dialog", {
+        name: "Daily spend for Ada Lovelace",
+      });
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 500,
+      });
+      view.rerender(
+        <MembersPanel teamId="t1" capabilities={{ canRaiseLimits: false }} />,
+      );
+      const dialog = screen.getByRole("dialog", {
+        name: "Daily spend for Ada Lovelace",
+      });
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByRole("table", { hidden: true })
+            .filter((t) => !dialog.contains(t)),
+        ).toHaveLength(0),
+      );
+      const days = await within(dialog).findByRole("table", {
+        name: "Daily spend by UTC day",
+      });
+      expect(within(days).getByText("2026-11-03")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
+
+  // Rule 60.30 (WCAG 2.4.3): focus returns to the control that opened a dialog.
+  it.each([
+    ["Reset spend for Ada Lovelace", "alertdialog"],
+    ["Reset budget for Ada Lovelace", "alertdialog"],
+    ["Edit limits for Ada Lovelace", "dialog"],
+    ["Daily spend for Ada Lovelace", "dialog"],
+  ] as const)(
+    "Escape closes the '%s' dialog and focus returns to its trigger (Rule 60.30)",
+    async (name, role) => {
+      stub([...ALL_OPS, "getUserDailySpend"]);
+      const u = user();
+      renderPanel();
+      await u.click(await screen.findByRole("button", { name }));
+      await screen.findByRole(role);
+      await u.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole(role)).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(rowOf("Ada Lovelace")).getByRole("button", { name }),
+        ),
+      );
+    },
+  );
+
+  // Rule 60.30: the layout switched while the dialog was open.
+  it("after the table -> cards switch, Escape focuses the card's button with the same name (Rule 60.30)", async () => {
+    stub(ALL_OPS);
+    const u = user();
+    const view = renderPanel();
+    const original = window.innerWidth;
+    const name = "Reset budget for Ada Lovelace";
+    try {
+      await u.click(await screen.findByRole("button", { name }));
+      await screen.findByRole("alertdialog");
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 500,
+      });
+      view.rerender(
+        <MembersPanel teamId="t1" capabilities={{ canRaiseLimits: false }} />,
+      );
+      const list = await screen.findByRole("list", {
+        name: "Team members",
+        hidden: true,
+      });
+      await u.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(list).getAllByRole("button", { name })[0],
+        ),
+      );
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
+
   it("Cancel closes the dialog and calls no route", async () => {
     const api = stub();
     const u = user();
