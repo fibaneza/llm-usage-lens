@@ -245,6 +245,48 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
 
 ---
 
+### AWS Emulator for local runs of the collector's live readers
+
+- **Status:** Deferred.
+- **What:** Run [AWS Emulator](https://github.com/aws/aws-emulator) (AWS's
+  local emulator of service APIs, in Docker on macOS) so that the
+  collector's live source readers, and the dashboard's audit delivery to
+  CloudWatch Logs (`apps/dashboard/lib/data/access/audit-delivery.ts`), can
+  be exercised against a real API surface without an AWS account.
+- **Why deferred:** Checked on 2026-12-05 against release `v1.0.1046`,
+  one operation at a time, 16 operations. Proven by a passing test of the
+  emulator's evaluation suite: DynamoDB `Query` on an index with paging,
+  `TransactWriteItems` with conditions, `BatchWriteItem`; CloudWatch Logs
+  `CreateLogStream`, `PutLogEvents`, `FilterLogEvents`; CloudWatch
+  `ListMetrics`, `GetMetricData`; CloudTrail `LookupEvents`; Bedrock
+  `ListTagsForResource`; STS `GetCallerIdentity`. **Not proven:** Cost
+  Explorer `GetCostAndUsage` and `GetDimensionValues` (the source of exact
+  cost, Rule 20.3), CloudTrail Lake `StartQuery` and `GetQueryResults`,
+  Bedrock `ListInferenceProfiles`. Beyond coverage:
+  - the dashboard already runs on DynamoDB Local, and the test set-up is
+    built on it; the emulator needs signed requests and a per-run
+    certificate, for no new coverage;
+  - the live readers exist only in `apps/collector/scripts/capture.ts`;
+    the pipeline runs on captured files, which carry real data shapes. An
+    emulator holds no Bedrock usage, and cost data cannot be seeded;
+  - one emulator does not keep Regions apart, and the collector reads
+    Sydney plus Cost Explorer in `us-east-1` (Rule 50.7);
+  - it never denies a request, so it cannot test the task role, KMS or
+    cross-account access;
+  - its state is in memory only, and its telemetry is on by default.
+  Not checked: the CDK and SAM deploys, the other DynamoDB call sites, the
+  simulator's calls.
+- **Adopt when:** the collector's live readers are built in
+  `apps/collector/src` (not only the capture script) **and** a new check
+  against the then-latest release proves the Cost Explorer calls; or
+  sooner, and only for the audit delivery test, if a defect in that path
+  reaches production. Start with a spec change (testing guide and System
+  Architecture), not a PR (Rule 00).
+- **References:** System Architecture — *Lambda collector flow*;
+  [`docs/guides/testing.md`](guides/testing.md); Rule 50.1 (DynamoDB Local
+  credentials), Rule 50.7 (Region); the cost posture in `CLAUDE.md` (the
+  emulator is free).
+
 ## Access control
 
 ### Pending and stale access lists
