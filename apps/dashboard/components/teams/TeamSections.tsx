@@ -61,7 +61,7 @@ const SERVICE_COLUMNS: ColumnDef<ServiceRow>[] = [
     enableHiding: false,
     accessorFn: (row) => serviceLabel(row.serviceName),
     cell: ({ getValue }) => (
-      <span className="[overflow-wrap:anywhere] whitespace-normal">
+      <span className="break-words md:whitespace-nowrap">
         {getValue<string>()}
       </span>
     ),
@@ -77,7 +77,7 @@ const USER_COLUMNS: ColumnDef<UserRow>[] = [
     cell: ({ row }) => (
       <span className="inline-flex items-center gap-2">
         <UserAvatar userId={row.original.userId} />
-        <span className="[overflow-wrap:anywhere] whitespace-normal">
+        <span className="break-words md:whitespace-nowrap">
           {row.original.userId}
         </span>
       </span>

@@ -14,6 +14,11 @@ import {
   PROBE_TEAM,
 } from "./support/responsive-tables";
 import { signInAsTestUser } from "./support/session";
+import {
+  expectScrollsInOwnWrapper,
+  expectWholeWords,
+  measureWords,
+} from "./support/word-breaks";
 import { stubUsageSourceReads } from "./support/usage-source-stubs";
 
 // Source: docs/specs/2026-11-10-litellm.md - "Combined usage and My usage
@@ -402,16 +407,74 @@ test.describe("mobile sidebar sheet - rail toggle name", () => {
   });
 });
 
-// Top bar: may wrap only below `md`; from 768px up it stays one row, and its
-// bottom border lines up with the sidebar header's (design-system — layout,
-// breakpoints; Rule 40.6).
+type Box = { x: number; y: number; width: number; height: number };
+
+// Design System - "Top bar responsiveness ... amended 2026-12-08, unit RV1
+// part 2b, D4": from md up the bar is one row while the title and controls
+// fit; when they do not, the controls move to a second row under the title.
+// The title is never cut, nothing overlaps or is hidden. Returns the mode and
+// asserts the shape of whichever mode the bar is in; `strictOneRow` (1280 and
+// 1440, where the controls fit) forbids the two-row mode. The border
+// alignment with the sidebar header applies to the one-row bar only.
+function expectBarShape(
+  hb: Box,
+  title: Box,
+  controls: Box[],
+  strictOneRow: boolean,
+  // Controls that sit beside the title in either mode (the sync badge:
+  // layout "h1 page title · sync").
+  titleRowControls: Box[] = [],
+): "one-row" | "two-row" {
+  const mid = (b: Box) => b.y + b.height / 2;
+  const inside = (b: Box) => {
+    expect(b.x).toBeGreaterThanOrEqual(hb.x - 1);
+    expect(b.x + b.width).toBeLessThanOrEqual(hb.x + hb.width + 1);
+    expect(b.y).toBeGreaterThanOrEqual(hb.y - 1);
+    expect(b.y + b.height).toBeLessThanOrEqual(hb.y + hb.height + 1);
+  };
+  for (const b of [title, ...titleRowControls, ...controls]) inside(b);
+  for (const t of titleRowControls) {
+    expect(
+      Math.abs(mid(title) - mid(t)),
+      "title-row control shares the title's row",
+    ).toBeLessThanOrEqual(Math.max(2, (t.height - title.height) / 2 + 2));
+    const overlapX =
+      Math.min(title.x + title.width, t.x + t.width) - Math.max(title.x, t.x);
+    expect(
+      overlapX,
+      "title-row control does not overlap the title",
+    ).toBeLessThanOrEqual(1);
+  }
+  if (hb.height <= 57) {
+    for (const c of controls) {
+      expect(Math.abs(mid(title) - mid(c))).toBeLessThanOrEqual(
+        Math.max(2, (c.height - title.height) / 2 + 2),
+      );
+    }
+    return "one-row";
+  }
+  expect(strictOneRow, "controls fit on one row at this width").toBe(false);
+  // Two rows: the title (and the sync badge) on the first, every other
+  // control on the second.
+  for (const c of controls) {
+    expect(c.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+  }
+  return "two-row";
+}
+
+// Top bar: below `md` it may wrap; from 768px up it is one row while the
+// title and controls fit, else two rows (title, then controls); in the one-row
+// case its bottom border lines up with the sidebar header's (design-system -
+// Top bar responsiveness, amended 2026-12-08 RV1 2b D4; Rule 40.6).
 test.describe("top bar layout", () => {
   test.beforeEach(async ({ context }) => {
     await signInAsTestUser(context);
   });
 
-  for (const width of [768, 900, 1023, 1024]) {
-    test(`header is a single row at ${width}px`, async ({ page }) => {
+  for (const width of [768, 900, 1023, 1024, 1280, 1440]) {
+    test(`header is one row, or title then controls on two rows, at ${width}px (RV1 2b D4)`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("/dashboard");
       const header = page
@@ -432,16 +495,13 @@ test.describe("top bar layout", () => {
       ]);
       if (!h || !title || !pickerBox || !sh) throw new Error("no layout box");
 
-      // Single row: the bar is no taller than the 3.5rem (56px) header height,
-      // and title and date filter are vertically centred on the same line.
-      expect(h.height).toBeLessThanOrEqual(57);
-      const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
-      expect(Math.abs(mid(title) - mid(pickerBox))).toBeLessThanOrEqual(2);
-
-      // Header and sidebar-header bottom borders align.
-      expect(Math.abs(h.y + h.height - (sh.y + sh.height))).toBeLessThanOrEqual(
-        1,
-      );
+      const mode = expectBarShape(h, title, [pickerBox], width >= 1280);
+      // Header and sidebar-header bottom borders align (one-row bar only).
+      if (mode === "one-row") {
+        expect(
+          Math.abs(h.y + h.height - (sh.y + sh.height)),
+        ).toBeLessThanOrEqual(1);
+      }
     });
   }
 
@@ -552,7 +612,7 @@ test.describe("top bar controls", () => {
   }
 
   for (const width of [768, 900, 1023, 1024, 1279, 1280, 1440]) {
-    test(`single row, no overflow, aligned border at ${width}px`, async ({
+    test(`one row or title-then-controls rows, no overflow, aligned border (one row) at ${width}px (RV1 2b D4)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 800 });
@@ -577,14 +637,13 @@ test.describe("top bar controls", () => {
         countdown.boundingBox(),
       ]);
       if (!hb || !sh || !bb || !cb) throw new Error("no layout box");
-      expect(hb.height).toBeLessThanOrEqual(57);
-      expect(
-        Math.abs(hb.y + hb.height - (sh.y + sh.height)),
-      ).toBeLessThanOrEqual(1);
-      // Status controls sit on the bar's row, not wrapped below it.
-      for (const b of [bb, cb]) {
-        expect(b.y).toBeGreaterThanOrEqual(hb.y);
-        expect(b.y + b.height).toBeLessThanOrEqual(hb.y + hb.height + 1);
+      const titleBox = await h.getByRole("heading", { level: 1 }).boundingBox();
+      if (!titleBox) throw new Error("no title box");
+      const mode = expectBarShape(hb, titleBox, [cb], width >= 1280, [bb]);
+      if (mode === "one-row") {
+        expect(
+          Math.abs(hb.y + hb.height - (sh.y + sh.height)),
+        ).toBeLessThanOrEqual(1);
       }
       await expectNoDocumentOverflow(page);
     });
@@ -941,5 +1000,196 @@ test.describe("table rows are one row (RV-D7, T-RV1, T-RV8)", () => {
       await expect(page.getByText("Ada Lovelace").first()).toBeVisible();
       await expectNoBlockingViolations(page);
     });
+  });
+});
+
+// Unit RV1 part 2b - Design System, "Layout defects on small and medium
+// screens (unit RV1)": RV-D2/RV-D3 (entity names stay whole words, rows at
+// most two lines, a wide table scrolls in its own wrapper), RV-D6 (D4 top bar,
+// D8 tab-row fade hint), RV-D7. Tests T-RV1, T-RV3, T-RV4, T-RV5, T-RV8.
+const P2B_OID = "e2e-rv1-2b-person";
+const P2B_NAME = "RV1 Person With A Rather Long Display Name";
+
+test.describe("RV1 2b: whole-word entity cells and the top bar", () => {
+  test.beforeAll(async () => {
+    await seedStoredIdentity({
+      oid: P2B_OID,
+      email: "rv1.person.with.a.long.address@example.test",
+      displayName: P2B_NAME,
+      lastSeenRoles: [],
+    });
+  });
+  test.afterAll(async () => {
+    await deleteStoredIdentity(P2B_OID);
+  });
+  test.beforeEach(async ({ context, page }) => {
+    await signInAsTestUser(context, { roles: ["internal-admin"] });
+    await mockTableApis(page);
+  });
+
+  for (const size of TABLE_WIDTHS) {
+    test.describe(`at ${size.width}px`, () => {
+      test.beforeEach(async ({ page }) => {
+        await page.setViewportSize(size);
+      });
+
+      test("D2 Cost by user: User cell at most 2 lines, whole words, table scrolls in its wrapper (RV-D2, RV-D3)", async ({
+        page,
+      }) => {
+        await page.goto("/dashboard/users");
+        await waitForHydration(page);
+        const table = page.getByRole("table", { name: "Users" }).first();
+        await expect(table).toBeVisible();
+        expectWholeWords(await measureWords(table));
+        await expectScrollsInOwnWrapper(table);
+      });
+
+      test("D3b team detail: service and user names are whole words, rows at most 2 lines (RV-D3)", async ({
+        page,
+      }) => {
+        await page.goto(`/dashboard/teams/${PROBE_TEAM}`);
+        await waitForHydration(page);
+        for (const name of [
+          "Services used by this team",
+          "Users in this team",
+        ]) {
+          const table = page.getByRole("table", { name });
+          await expect(table).toBeVisible();
+          expectWholeWords(await measureWords(table));
+        }
+      });
+
+      for (const route of [
+        `/dashboard/manage/team/${PROBE_TEAM}`,
+        "/dashboard/teams",
+        "/dashboard/users",
+      ]) {
+        test(`D4 top bar ${route}: sync badge visible, title not cut, nothing overlaps (RV-D6, T-RV5)`, async ({
+          page,
+        }) => {
+          await page.goto(route);
+          await waitForHydration(page);
+          const header = page
+            .locator("header")
+            .filter({ has: page.getByRole("heading", { level: 1 }) });
+          const title = header.getByRole("heading", { level: 1 });
+          const badge = header.getByLabel(/^Sync status/);
+          const picker = header.getByRole("button", { name: /last 30 days/i });
+          const search = header.getByRole("button", { name: /^Search/ });
+          const menu = header.getByRole("button", { name: /open user menu/i });
+          for (const c of [title, badge, picker, search, menu]) {
+            await expect(c).toBeVisible();
+          }
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          // Title is not cut by an ellipsis: its full text fits its box.
+          await expect
+            .poll(() =>
+              title.evaluate((el) => el.scrollWidth <= el.clientWidth),
+            )
+            .toBe(true);
+          const hb = await header.boundingBox();
+          const boxes = await Promise.all(
+            [title, badge, picker, search, menu].map((c) => c.boundingBox()),
+          );
+          if (!hb || boxes.some((b) => !b)) throw new Error("no layout box");
+          const named = ["title", "badge", "picker", "search", "menu"];
+          boxes.forEach((b, i) => {
+            if (!b) return;
+            expect(
+              b.x,
+              `${named[i]} left inside the bar`,
+            ).toBeGreaterThanOrEqual(hb.x - 1);
+            expect(
+              b.x + b.width,
+              `${named[i]} right inside the bar`,
+            ).toBeLessThanOrEqual(hb.x + hb.width + 1);
+          });
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i];
+              const b = boxes[j];
+              if (!a || !b) continue;
+              const overlapX =
+                Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+              const overlapY =
+                Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+              expect(
+                overlapX > 1 && overlapY > 1,
+                `${named[i]} overlaps ${named[j]}`,
+              ).toBe(false);
+            }
+          }
+        });
+      }
+    });
+  }
+
+  test("D3 Cost by team at 768px: team names are whole words on one line (RV-D3)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/dashboard/teams");
+    await waitForHydration(page);
+    const table = page.getByRole("table", { name: "Teams" }).first();
+    await expect(table).toBeVisible();
+    const rows = await measureWords(table);
+    expectWholeWords(rows, 2);
+    for (const row of rows) {
+      const name = row.cells[0];
+      expect.soft(name?.lines, `team "${name?.text}" lines`).toBe(1);
+    }
+    await expectScrollsInOwnWrapper(table);
+  });
+
+  test("D8 LiteLLM route tabs at 375px: fade hint while the row scrolls, all three tabs reachable (RV-D6, T-RV4)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/dashboard/manage/litellm/users");
+    await waitForHydration(page);
+    const list = page.getByRole("tablist", { name: /litellm/i }).first();
+    await expect(list).toBeVisible();
+    const viewport = page.viewportSize();
+    expect(viewport).not.toBeNull();
+    const viewportWidth = viewport?.width ?? 0;
+    const scrollable = await list.evaluate(
+      (el) => el.scrollWidth > el.clientWidth,
+    );
+    if (scrollable) {
+      // Contract: an aria-hidden element carrying data-scroll-fade, in the
+      // tabs' own container, present while the row can scroll further.
+      const hint = page.locator('[data-scroll-fade][aria-hidden="true"]');
+      await expect(hint.first()).toBeAttached();
+    }
+    for (const tab of await list.getByRole("tab").all()) {
+      await tab.scrollIntoViewIfNeeded();
+      // RV-D6, T-RV4: reachable horizontally. A ratio-1 viewport check is
+      // wrong here: each trigger has -mb-px so its underline overlaps the
+      // row's bottom border, and the overflow-x scroller clips that 1px
+      // vertically (ratio 37/38).
+      const box = await tab.boundingBox();
+      const bar = await list.boundingBox();
+      expect(box).not.toBeNull();
+      expect(bar).not.toBeNull();
+      if (box && bar) {
+        expect(box.x).toBeGreaterThanOrEqual(bar.x - 0.5);
+        expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
+        expect(box.x).toBeGreaterThanOrEqual(-0.5);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth + 0.5);
+      }
+    }
+    await expect(list.getByRole("tab")).toHaveCount(3);
+  });
+
+  test("D9 profile display name breaks only between words at 768px (RV-D3)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(`/dashboard/manage/users/${P2B_OID}`);
+    await waitForHydration(page);
+    const value = page.locator("dd").filter({ hasText: P2B_NAME }).first();
+    await expect(value).toBeVisible();
+    const [report] = await measureWords(value, "element");
+    expect(report?.cells[0]?.brokenTokens).toEqual([]);
   });
 });

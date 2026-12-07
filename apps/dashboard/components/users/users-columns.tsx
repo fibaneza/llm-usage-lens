@@ -23,7 +23,7 @@ export function usersColumns(
       cell: ({ row }) => (
         <span className="inline-flex items-center gap-2">
           <UserAvatar userId={row.original.userId} />
-          <span className="[overflow-wrap:anywhere] whitespace-normal">
+          <span className="break-words md:whitespace-nowrap">
             {row.original.userId}
           </span>
         </span>
@@ -34,7 +34,7 @@ export function usersColumns(
       header: "Team",
       cell: ({ row }) => (
         <Link
-          className="text-primary [overflow-wrap:anywhere] whitespace-normal underline-offset-4 hover:underline"
+          className="text-primary break-words underline-offset-4 hover:underline md:whitespace-nowrap"
           href={withDateRange(
             `/dashboard/teams/${encodeURIComponent(row.original.teamId)}`,
             { get: (key) => urlRange[key] ?? null },

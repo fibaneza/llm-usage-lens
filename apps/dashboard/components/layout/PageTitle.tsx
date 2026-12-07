@@ -27,9 +27,9 @@ export function PageTitle({ className }: { className?: string }) {
     <h1
       title={title}
       className={cn(
-        // Wraps below md; from md, min-w keeps the title from being squeezed to
-        // zero by top-bar controls and it truncates.
-        "text-foreground text-lg font-semibold tracking-tight md:min-w-[8ch] md:truncate",
+        // Wraps below md; from md it stays on one line and the top bar wraps
+        // its controls instead of cutting the title (RV-D6, D4).
+        "text-foreground text-lg font-semibold tracking-tight md:whitespace-nowrap",
         className,
       )}
     >

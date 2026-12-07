@@ -17,7 +17,7 @@ export function teamsColumns(
       enableHiding: false,
       cell: ({ row }) => (
         <Link
-          className="text-primary [overflow-wrap:anywhere] whitespace-normal underline-offset-4 hover:underline"
+          className="text-primary break-words underline-offset-4 hover:underline md:whitespace-nowrap"
           href={withDateRange(
             `/dashboard/teams/${encodeURIComponent(row.original.teamId)}`,
             { get: (key) => urlRange[key] ?? null },

@@ -34,7 +34,7 @@ function Row({ label, children }: { label: string; children: string }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="text-sm break-all">{children}</dd>
+      <dd className="text-sm break-words">{children}</dd>
     </div>
   );
 }

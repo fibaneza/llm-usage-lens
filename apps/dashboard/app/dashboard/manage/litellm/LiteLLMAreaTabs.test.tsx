@@ -1,5 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fakeScroller } from "@/test/support/scroll-metrics";
 
 import { LiteLLMAreaTabs } from "./LiteLLMAreaTabs";
 
@@ -53,5 +55,44 @@ describe("LiteLLMAreaTabs", () => {
     pathname.current = "/dashboard/manage/litellm";
     render(<LiteLLMAreaTabs />);
     for (const tab of tabs()) expect(tab).not.toHaveAttribute("aria-current");
+  });
+});
+
+// Design System - RV-D6, D8 (2b): the LiteLLM tab row keeps its scroller and
+// gains an aria-hidden edge fade (`data-scroll-fade`) while more tabs wait
+// off-screen; the browser run at 375px found none on this row.
+describe("LiteLLMAreaTabs scroll fade hint (RV-D6, D8)", () => {
+  const overflow = () =>
+    fakeScroller({
+      selector: '[role="tablist"]',
+      scrollWidth: 500,
+      clientWidth: 300,
+    });
+
+  it("shows an aria-hidden fade while the tab row can scroll further", () => {
+    overflow();
+    const { container } = render(<LiteLLMAreaTabs />);
+    const fade = container.querySelector("[data-scroll-fade]");
+    expect(fade).not.toBeNull();
+    expect(fade).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("shows no fade when the three tabs fit", () => {
+    fakeScroller({
+      selector: '[role="tablist"]',
+      scrollWidth: 300,
+      clientWidth: 300,
+    });
+    const { container } = render(<LiteLLMAreaTabs />);
+    expect(container.querySelector("[data-scroll-fade]")).toBeNull();
+  });
+
+  it("hides the fade when the row is scrolled to its end", () => {
+    overflow();
+    const { container } = render(<LiteLLMAreaTabs />);
+    const list = screen.getByRole("tablist", { name: "LiteLLM sections" });
+    list.scrollLeft = 200;
+    fireEvent.scroll(list);
+    expect(container.querySelector("[data-scroll-fade]")).toBeNull();
   });
 });

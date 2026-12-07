@@ -30,15 +30,18 @@ export async function AppHeader({ scope }: { scope?: NavScope } = {}) {
   }
 
   return (
-    <header className="bg-card border-border sticky top-0 z-30 flex min-h-(--header-height) shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 md:flex-nowrap md:gap-x-2 md:px-6 lg:gap-x-3">
+    <header className="bg-card border-border sticky top-0 z-30 flex min-h-(--header-height) shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 md:gap-x-2 md:px-6 lg:gap-x-3">
       {/* Desktop collapses via the sidebar's own footer control; on mobile the
           sidebar is an overlay, so the trigger is the only way in. */}
       <SidebarTrigger className="-ml-1 md:hidden" />
+      {/* From md the bar wraps only when the controls do not fit beside the
+          title: the right group drops to its own row rather than clipping the
+          title or hiding the badge (Design System - RV-D6, D4). */}
       {/* Title + sync badge read as one unit (design reference — the sync
           status sits next to the page heading, not across the bar). CommandMenu
           is a client component embedded in this server header — fine, the
           boundary stays as deep as possible (Rule 60.7). */}
-      <div className="flex min-w-0 items-center gap-3 md:flex-1 md:gap-2 lg:gap-3">
+      <div className="flex min-w-0 items-center gap-3 md:flex-auto md:gap-2 lg:gap-3">
         <PageTitle />
         {showSync ? <SyncStatusBadge /> : null}
       </div>

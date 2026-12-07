@@ -745,3 +745,45 @@ describe("TeamsContent -- price missing (PM-D2, PM-D6, T-PM4)", () => {
     expect(pay?.[head.indexOf("Models without a price")]).toBe("1");
   });
 });
+
+// Design System - RV-D3 / RV-D6 (RV1 2b): a team name never breaks mid-word,
+// but in the phone card list (below `md`) it must wrap or truncate inside the
+// card so the page never scrolls sideways (e2e/teams.spec.ts, 375px).
+describe("TeamsContent -- phone card list (RV-D3)", () => {
+  const originalWidth = window.innerWidth;
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: originalWidth,
+    });
+  });
+
+  it("does not force the team name onto one line inside a card", async () => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 375,
+    });
+    stubApi({
+      teams: teamsFor([
+        row({
+          teamId: "team-long",
+          teamName: "Platform Reliability Engineering Operations",
+        }),
+      ]),
+      departments,
+    });
+    renderWithProviders(<TeamsContent />, URL_PARAMS);
+    const link = await screen.findByRole("link", {
+      name: "Platform Reliability Engineering Operations",
+    });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const tokens = (
+      link.className +
+      " " +
+      (link.parentElement?.className ?? "")
+    ).split(/\s+/);
+    expect(tokens).not.toContain("whitespace-nowrap");
+  });
+});

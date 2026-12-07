@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { useScrollEdgeFade } from "@/hooks/use-scroll-edge-fade";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type PageTabsProps<T extends string> = {
@@ -28,6 +29,8 @@ export function PageTabs<T extends string>({
   hideList = false,
   children,
 }: PageTabsProps<T>) {
+  const { ref: listRef, moreOffscreen } = useScrollEdgeFade<HTMLDivElement>();
+
   return (
     <Tabs
       value={value}
@@ -38,22 +41,34 @@ export function PageTabs<T extends string>({
       className="gap-3"
     >
       {hideList ? null : (
-        <TabsList
-          aria-label={label}
-          className="h-9 [scrollbar-width:none] flex-nowrap gap-1 overflow-x-auto"
-        >
-          {items.map((item) => (
-            <TabsTrigger
-              key={item.value}
-              value={item.value}
-              {...(panelId ? { "aria-controls": panelId } : {})}
-              className="focus-visible:ring-focus-ring focus-visible:ring-offset-background rounded-control max-md:min-h-touch h-9 gap-1.5 py-0 focus-visible:ring-offset-2"
-            >
-              {item.label}
-              {item.badge}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="relative">
+          <TabsList
+            ref={listRef}
+            aria-label={label}
+            className="h-9 [scrollbar-width:none] flex-nowrap gap-1 overflow-x-auto"
+          >
+            {items.map((item) => (
+              <TabsTrigger
+                key={item.value}
+                value={item.value}
+                {...(panelId ? { "aria-controls": panelId } : {})}
+                className="focus-visible:ring-focus-ring focus-visible:ring-offset-background rounded-control max-md:min-h-touch h-9 gap-1.5 py-0 focus-visible:ring-offset-2"
+              >
+                {item.label}
+                {item.badge}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {moreOffscreen ? (
+            // Edge hint that more tabs wait off-screen (Design System - RV-D6,
+            // D8); the scroller stays, the fade never takes pointer events.
+            <span
+              aria-hidden="true"
+              data-scroll-fade
+              className="from-background pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l to-transparent"
+            />
+          ) : null}
+        </div>
       )}
       <TabsContent
         value={value}

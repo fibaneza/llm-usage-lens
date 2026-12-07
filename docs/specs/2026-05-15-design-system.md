@@ -418,7 +418,7 @@ From the compact refresh, avatars in tables are neutral (20px, `--color-muted` f
   the right. The date filter lives here — not in a content-area band — so it
   reads as a single global control across every page (the earlier "Page Header +
   Date Range Filter" content band was dropped in favour of the top-bar toggle).
-- Top bar responsiveness (decided 2026-10-29; amended 2026-11-16): below `md` (768) it wraps to exactly two rows — trigger, page title, sync icon, search icon and user menu, then the date range; from `md` up it is one row whose bottom border aligns with the sidebar header. The sync-status badge and sync countdown show icon-only below `lg` (1024) and icon + text from `lg`; the command-menu trigger is icon-only below 1440 and shows its "Search…" label and ⌘K hint from 1440 (agent decision, 2026-11-16: a third header row cost 15% of a phone viewport). Compact forms keep their full meaning in `aria-label` and
+- Top bar responsiveness (decided 2026-10-29; amended 2026-11-16): below `md` (768) it wraps to exactly two rows — trigger, page title, sync icon, search icon and user menu, then the date range; from `md` up it is one row whose bottom border aligns with the sidebar header *(amended 2026-12-08, unit RV1 part 2b, D4; supersedes "one row from `md`"; agent decision under RV-D3, "header actions wrap under the title" [reason: at 768 with the sidebar open the content is about 496px and the global controls alone need about 450px, so one row either cut the title or put the date picker over the sync badge]: from `md` up the bar is one row while the title and the controls fit; when they do not, the controls move to a second row under the title — the title is never cut and nothing overlaps or is hidden; the border alignment applies to the one-row bar)*. The sync-status badge and sync countdown show icon-only below `lg` (1024) and icon + text from `lg`; the command-menu trigger is icon-only below 1440 and shows its "Search…" label and ⌘K hint from 1440 (agent decision, 2026-11-16: a third header row cost 15% of a phone viewport). Compact forms keep their full meaning in `aria-label` and
   `title` (the search trigger also carries `aria-keyshortcuts`); nothing in the
   top bar is hidden from `md` up. Thresholds from `md` up use only the
   breakpoints below (Rule 40.6); below `md`, where the bar may wrap, the
@@ -1919,6 +1919,15 @@ or critical axe violation) is never lowered and no rule is disabled.
   buttons at 375), the action row stays one line and scrolls sideways
   inside the card. The row menu for more than three actions is
   revisited with part 2b.
+  *Agent decision, 2026-12-08 (unit RV1, part 2b; supersedes "with more
+  than three actions the rest go into one row menu" above)* [reason: the
+  2a layout meets the user's ask — every member row is one row at 768,
+  1024 and 1440, proven in the browser — and a menu would hide actions
+  behind a second click and turn tested buttons into menu items with no
+  gain in fit]: row actions stay inline icon buttons on one line, however
+  many there are, each with its accessible name and tooltip; a table too
+  wide for its panel scrolls in its own wrapper, and a card's action row
+  scrolls sideways inside the card.
 
 **Tests (RV1).**
 
@@ -1929,7 +1938,7 @@ or critical axe violation) is never lowered and no rule is disabled.
 | T-RV3 | On those pages no element is cut off by a hidden overflow outside a table scroller (class 2) |
 | T-RV4 | On those pages no two interactive elements overlap (class 3), with each dialog and sheet open |
 | T-RV5 | Tab rows and header actions: every item is inside its bar and visible at each width (class 5) |
-| T-RV6 | The responsive tests that existed before pass unedited |
+| T-RV6 | The responsive tests that existed before pass unedited, except the top-bar cases (`header is a single row at …`, `single row, no overflow, aligned border at …`), rewritten 2026-12-08 to the D4 amendment of *Top bar responsiveness* (reason: one row at 768 could only cut the title or cover the sync badge): one row while the title and controls fit, otherwise title (with the sync badge) then controls on two rows; strict one row kept at 1280 and 1440 |
 | T-RV7 | Without `E2E_SWEEP` the sweep spec reports as skipped |
 | T-RV8 | At 768 and 1024, in every table of the team, user and LiteLLM pages: each body row is at most two text lines high, the row's action buttons share one line, and each has an accessible name; at 375 each card's actions share one line (class 7, RV-D7). Seeded with a member who has a long name, a long address, no sign-in and every action available |
 | T-RV9 | (component) each icon action keeps the accessible name its text button had, so no existing test that finds a button by name is edited for a rename |
