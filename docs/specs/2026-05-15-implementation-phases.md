@@ -1328,7 +1328,7 @@ Tier 2, the LiteLLM units:
 
 Tier 3, the rest of Phase 5:
 - [ ] **P5C** `CommandMenu` with real data (`feature/phase-5-command-menu-data`)
-  Verify: T-P5C1–T-P5C6 (Design System — *CommandMenu with real data*)
+  Verify: T-P5C1–T-P5C6 (Design System — *CommandMenu with real data*). *Built 2026-12-08: T-P5C1–T-P5C5 pass; T-P5C6 (`e2e/command-menu.spec.ts`) is written and listed, and runs in CI after the push (no local e2e).*
 - [ ] **P5A** Accessibility audit (`feature/phase-5-accessibility-audit`)
   Verify: T-P5A1–T-P5A7 (Design System — *Accessibility audit*)
 - [ ] **P5R** Responsive checks and reduced motion (`feature/phase-5-responsive-checks`)

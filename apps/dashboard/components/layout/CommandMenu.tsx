@@ -12,8 +12,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Kbd } from "@/components/ui/kbd";
 import { withDateRange } from "@/lib/date-range-search-params";
+import {
+  useCommandMenuData,
+  type EntityGroup,
+} from "@/components/layout/use-command-menu-data";
 import { navGroupsFor, type NavScope } from "@/lib/nav";
 
 const NON_GLOBAL_SCOPE: NavScope = {
@@ -22,6 +27,9 @@ const NON_GLOBAL_SCOPE: NavScope = {
   teamScopes: new Set<string>(),
   departmentScopes: new Set<string>(),
 };
+
+const MAX_SHOWN = 8;
+const MIN_USER_CHARS = 2;
 
 // Cmd+K quick-jump menu. The trigger is styled as a search box; the dialog is
 // also toggled by a global ⌘K / Ctrl+K listener. v1 is a skeleton search over
@@ -35,7 +43,10 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   // No scope fails closed to the non-global destinations.
-  const groups = navGroupsFor(scope ?? NON_GLOBAL_SCOPE);
+  const effectiveScope = scope ?? NON_GLOBAL_SCOPE;
+  const groups = navGroupsFor(effectiveScope);
+  const entityGroups = useCommandMenuData(effectiveScope, open);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -70,7 +81,11 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
       </button>
 
       <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandInput placeholder="Search pages…" />
+        <CommandInput
+          placeholder="Search pages…"
+          value={search}
+          onValueChange={setSearch}
+        />
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
           {groups.map((group) => (
@@ -90,8 +105,74 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
               })}
             </CommandGroup>
           ))}
+          {entityGroups.map((entityGroup) => (
+            <EntityCommandGroup
+              key={entityGroup.heading}
+              group={entityGroup}
+              search={search}
+              onSelect={navigate}
+            />
+          ))}
         </CommandList>
       </CommandDialog>
     </>
+  );
+}
+
+function EntityCommandGroup({
+  group,
+  search,
+  onSelect,
+}: {
+  group: EntityGroup;
+  search: string;
+  onSelect: (href: string) => void;
+}) {
+  const needle = search.trim().toLowerCase();
+  // P5C-D4: users are searched from 2 typed characters on.
+  if (group.key === "users" && needle.length < MIN_USER_CHARS) return null;
+
+  const lower = group.heading.toLowerCase();
+  const matches = group.entries.filter((entry) =>
+    entry.name.toLowerCase().includes(needle),
+  );
+  const shown = matches.slice(0, MAX_SHOWN);
+  const hidden = matches.length - shown.length;
+  if (group.status === "ready" && matches.length === 0) return null;
+
+  return (
+    <CommandGroup heading={group.heading} forceMount={group.status !== "ready"}>
+      {group.status === "pending" ? (
+        <div
+          role="status"
+          aria-label={`Loading ${lower}`}
+          className="px-2 py-1"
+        >
+          <Skeleton className="h-6 w-full" />
+        </div>
+      ) : null}
+      {group.status === "error" ? (
+        <p className="text-muted-foreground px-2 py-1.5 text-sm">
+          {`Could not load ${lower}`}
+        </p>
+      ) : null}
+      {shown.map((entry) => (
+        <CommandItem
+          key={entry.key}
+          value={`${group.key}:${entry.key}:${entry.name}`}
+          onSelect={() => onSelect(entry.href)}
+        >
+          <span>{entry.name}</span>
+          <span className="text-muted-foreground ml-auto text-xs">
+            {entry.kind}
+          </span>
+        </CommandItem>
+      ))}
+      {hidden > 0 ? (
+        <p className="text-muted-foreground px-2 py-1.5 text-xs">
+          {`${hidden} more: keep typing`}
+        </p>
+      ) : null}
+    </CommandGroup>
   );
 }

@@ -1764,7 +1764,11 @@ show more than the pages do, Rule 10.3):*
   A group the caller may not see makes no request.
 - **P5C-D3 — An entry** shows the name and its kind, links to the detail
   page when one exists and otherwise to the list page filtered to the
-  name, and keeps the date range (as the page entries do).
+  name, and keeps the date range (as the page entries do). *Agent decision (2026-12-08, unit P5C; reason: P5C adds no page
+  change, and Services and Users have no detail page and no name filter
+  on their list pages):* a service or user entry opens its list page with
+  the date range; a department or team entry opens its detail page; for a
+  lead, a team entry opens Management → Team's team page.
 - **P5C-D4 — Size.** cmdk filters in the browser; each group shows at
   most 8 matches and "n more: keep typing". Users are searched from 2
   typed characters on.
