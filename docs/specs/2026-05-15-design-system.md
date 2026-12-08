@@ -1846,6 +1846,9 @@ Findings, each fixed below unless marked accepted:
 - **Close target (F2):** the Dialog and Sheet Close buttons are `size-6`
   (24 by 24 CSS px, WCAG 2.5.8) with the 16px icon centred and the offset
   moved from `top-4 right-4` to `top-3 right-3`, so the icon stays put.
+  *(Amended 2026-12-08, unit P5R, P5R-D2:)* from `md` up they stay 24px;
+  below `md` they reach `--spacing-touch` (44px), the touch-target rule of
+  *Layout*.
 - **Day buttons (F3):** `Calendar` sets `labelDayButton` to
   `d, EEEE, MMMM do, yyyy` plus `, today` and `, selected` (for example
   `29, Sunday, November 29th, 2026, selected`), so the accessible name begins
@@ -1883,6 +1886,42 @@ Findings, each fixed below unless marked accepted:
 | T-P5R3 | Sidebar: an overlay sheet below `md`, the icon rail and the full rail at the widths the spec names |
 | T-P5R4 | Touch targets: below `md` every interactive element is at least 44 by 44 CSS pixels, or has 44px of spacing (measured in the browser) |
 | T-P5R5 | `prefers-reduced-motion`: with the preference set, no animation or transition runs longer than the reduced-motion base rule allows, on every page |
+
+**As built (agent decisions, 2026-12-08, unit P5R; Rule 00.3).**
+
+- **P5R-D1 — the sidebar's form by width** (T-P5R3; the spec names no
+  icon-rail width, *Layout* only says "collapsible to a 48px icon rail,
+  persistent on desktop, overlay sheet on mobile"): below `md` (768) the
+  sidebar is an overlay sheet and the content starts at the left edge;
+  from `md` up it is the 224px rail, and the 48px icon rail is the
+  user's Collapse at any desktop width, never forced by width. The
+  top-bar sidebar toggle shows only below `md`, where it opens the sheet;
+  from `md` up the sidebar footer's Collapse / Expand button (and the rail
+  edge) toggles the rail, and the top bar has no toggle
+  (`components/layout/AppHeader.tsx`). As built:
+  `components/ui/sidebar.tsx` (`SIDEBAR_WIDTH` 14rem, `SIDEBAR_WIDTH_ICON`
+  3rem, `SIDEBAR_WIDTH_MOBILE` 18rem for the sheet). Reason: the spec
+  follows the code, which is not a defect; forcing an icon rail at a width
+  would be a new design.
+- **P5R-D2 — touch targets below `md`** (T-P5R4): the calendar's day
+  buttons reach `--spacing-touch` below `md` (they were 36px wide), and the
+  date-range popover still fits 375px; from `md` up they keep their compact
+  size. The dialog and sheet Close button: see *Accessibility audit*, F2
+  (amended). The page groups already met 44px or the spacing rule.
+- **P5R-D3 — one row per layout class** (T-P5R1, Rule 60.24a): the four
+  widths are the spec's four breakpoints and each is a layout class (sheet
+  below `md`, the rail from `md`, `lg`, and the `1440` compact top bar);
+  a page already measured by the nav loop at the same width is not
+  measured again.
+- **P5R-D4 — open and close motion is off** (T-P5R5). The `animate-in`,
+  `animate-out`, `fade-*`, `zoom-*` and `slide-in-from-*` classes on
+  Dialog, Sheet and popovers come from shadcn/ui and need `tw-animate-css`,
+  which is not in the stack, so no open or close motion runs. Accepted for
+  v1 with no new dependency (Rule 40 stack): the dashboard reads the same
+  without the motion, and the reduced-motion base rule stays pinned by
+  T-P5R5 for the motion that does run (transitions, spinners, charts).
+  Revisit: *Open and close motion for overlays* in
+  `docs/future-improvements.md`.
 
 ### Layout defects on small and medium screens (unit RV1, 2026-12-03)
 

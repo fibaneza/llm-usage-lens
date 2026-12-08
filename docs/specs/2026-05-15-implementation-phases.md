@@ -1333,6 +1333,7 @@ Tier 3, the rest of Phase 5:
   Verify: T-P5A1–T-P5A7 (Design System — *Accessibility audit*)
 - [ ] **P5R** Responsive checks and reduced motion (`feature/phase-5-responsive-checks`)
   Verify: T-P5R1–T-P5R5 (Design System — *Responsive checks*)
+  Built 2026-12-08 (local full e2e green from a clean worktree); the box stays open until CI on `main` is green.
 - [ ] **P5J** The Playwright journeys (`test/phase-5-journeys`)
   Verify: T-P5J1–T-P5J7 (Design System — *Journeys*)
 - [ ] **P5W** Compact workspace: close-out (`chore/phase-5-compact-workspace-close`; last; the user validates the UI in person)

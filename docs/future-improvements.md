@@ -674,3 +674,11 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
 - **Why deferred:** The routes are admin-only and the case is a same-instant race (unit DP1, Data Model — DP-D4).
 - **Adopt when:** a duplicate department name is seen, or department creation opens beyond the two organisation-wide admin roles.
 - **References:** [Data Model](specs/2026-05-15-data-model.md) — *Departments*, DP-D4; [Access Control](specs/2026-11-10-access-control.md) — *Name a new department*, DP-D5.
+
+### Open and close motion for overlays
+
+- **Status:** Deferred.
+- **What:** Add the keyframes behind shadcn/ui's `animate-in` / `animate-out` classes (the `tw-animate-css` package, or equivalent keyframes in `app/globals.css`) so dialogs, sheets and popovers fade and slide when they open and close.
+- **Why deferred:** Today those classes are inert and nothing animates; the dashboard reads the same without them, and adding a dependency changes the Rule 40 stack (unit P5R, Design System — P5R-D4, 2026-12-08).
+- **Adopt when:** a design request asks for open and close motion; the reduced-motion base rule and T-P5R5 must cover the new keyframes.
+- **References:** [Design System](specs/2026-05-15-design-system.md) — *Responsive checks*, P5R-D4.

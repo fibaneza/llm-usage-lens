@@ -528,6 +528,15 @@ test.describe("T-P5A5: live regions", () => {
     await visit(page, "/dashboard");
     const button = page.getByRole("button", { name: "Refresh data" });
     await expect(button).toBeVisible();
+    // T-P5A5 (Design System - Accessibility audit): settle the sync badge
+    // before the baseline, or its loading -> settled change reads as a second
+    // changed region.
+    await expect(
+      page.getByRole("status", { name: /^Sync status:/ }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("status", { name: "Sync status: loading" }),
+    ).toHaveCount(0);
 
     type LiveLog = Map<
       Element,

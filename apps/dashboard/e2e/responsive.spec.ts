@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { NAV_ITEMS } from "../lib/nav";
 import { expectNoBlockingViolations } from "./support/axe";
@@ -13,6 +13,13 @@ import {
   mockTableApis,
   PROBE_TEAM,
 } from "./support/responsive-tables";
+import {
+  DEPARTMENT_PAGE,
+  openSettled,
+  P5R_WIDTHS,
+  PAGE_GROUPS,
+  TEAM_PAGE,
+} from "./support/responsive-pages";
 import { signInAsTestUser } from "./support/session";
 import {
   expectScrollsInOwnWrapper,
@@ -1191,5 +1198,480 @@ test.describe("RV1 2b: whole-word entity cells and the top bar", () => {
     await expect(value).toBeVisible();
     const [report] = await measureWords(value, "element");
     expect(report?.cells[0]?.brokenTokens).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unit P5R - Design System, "Responsive checks (unit P5R, 2026-12-01)".
+// RV1 (T-RV2, responsive-sweep.spec.ts) measures the detail, edit and route-tab
+// pages and never fails on a finding; the checks below are the gates. They do
+// not repeat the nav loop above (auditor on the rail, five widths), the viewer
+// block (My usage, Account) or the RV1 table-row checks.
+// ---------------------------------------------------------------------------
+
+// T-P5R1, P5R-D3 (Rule 60.24a): one row per layout class and role group, the
+// class named in the title. The nav loop above already measures every nav page
+// as internal-auditor at 375, 768, 1024 and 1440, and the viewer block above
+// measures My usage and Account, so a page whose layout is the same for the
+// admin (read-only usage pages, the audit log) is not measured again. Kept per
+// role: the admin management, LiteLLM and Settings pages (write controls
+// change what renders), the auditor's detail pages (not rail items), the
+// org-admin pages (scoped) and the pages outside the shell.
+const COVERED_BY_NAV_LOOP = new Set(["/dashboard/manage/audit"]);
+const P5R1_CLASSES = [
+  "375 sheet",
+  "768 rail md",
+  "1024 lg",
+  "1440 compact top bar",
+] as const;
+const P5R1_GROUPS = PAGE_GROUPS.filter(
+  (group) => group.name !== "admin usage pages",
+).map((group) => ({
+  ...group,
+  pages: group.pages.filter((path) => !COVERED_BY_NAV_LOOP.has(path)),
+}));
+
+test.describe("T-P5R1: no horizontal scroll on every page per role", () => {
+  for (const group of P5R1_GROUPS) {
+    P5R_WIDTHS.forEach((size, index) => {
+      // Pages outside the shell have no sidebar or top bar: the class is the width.
+      const layoutClass =
+        group.shell !== false
+          ? P5R1_CLASSES[index]
+          : `outside shell ${size.width}`;
+      test(`${layoutClass}: ${group.name} (${group.roles.join(", ")}) at ${size.width}px`, async ({
+        context,
+        page,
+      }) => {
+        await signInAsTestUser(context, { roles: [...group.roles] });
+        await stubUsageSourceReads(context);
+        if (group.mockLiteLLM) await mockTableApis(page);
+        await page.setViewportSize(size);
+
+        const overflowing: string[] = [];
+        for (const path of group.pages) {
+          await openSettled(page, path, group.shell);
+          const overflow = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            clientWidth: document.documentElement.clientWidth,
+          }));
+          if (overflow.scrollWidth > overflow.clientWidth) {
+            overflowing.push(
+              `${path}: scrollWidth ${overflow.scrollWidth} > ${overflow.clientWidth}`,
+            );
+          }
+        }
+        expect(overflowing).toEqual([]);
+      });
+    });
+  }
+});
+
+// T-P5R2: a chart's drawn width equals its container's at every breakpoint,
+// and a viewport resize redraws it. One test per chart page: it loads at the
+// widest width and shrinks through each breakpoint, so every step after the
+// first is also the resize check. The state waited for is the drawn svg
+// reaching the container's width, never a fixed wait (Rule 60.24).
+// My usage is not listed: the e2e user has no usage of their own, so its two
+// charts render the empty state, not a drawn chart. The LiteLLM Organisation
+// chart is read from a fixture (Rule 60.24).
+const CHART_DAYS = Array.from(
+  { length: 30 },
+  (_, i) => `2026-10-${String(i + 1).padStart(2, "0")}`,
+);
+const chartDaily = (n: number) =>
+  CHART_DAYS.map((date, d) => ({
+    date,
+    spend: n * (1 + (d % 5)),
+    requests: n * 10 * (1 + (d % 5)),
+    tokens: n * 1000 * (1 + (d % 5)),
+  }));
+const CHART_TEAMS = [1, 2, 3].map((n) => ({
+  litellmTeamId: `ll-${n}`,
+  alias: `Team ${n}`,
+  daily: chartDaily(n),
+}));
+const CHART_ORG = {
+  dailyByModel: [1, 2, 3].map((n) => ({
+    name: `model-${n}`,
+    daily: chartDaily(n),
+  })),
+  otherModels: { count: 0, daily: [] },
+  dailyUnattributed: [],
+  configured: true,
+  totals: {
+    spend: 1000,
+    requests: 10_000,
+    tokens: 1_000_000,
+    successfulRequests: 9_990,
+    failedRequests: 10,
+  },
+  daily: chartDaily(6),
+  dailyByTeam: CHART_TEAMS,
+  enabledOperations: [],
+  litellmTeams: CHART_TEAMS.map((t) => ({
+    litellmTeamId: t.litellmTeamId,
+    alias: t.alias,
+    spend: 100,
+    requests: 1000,
+    tokens: 100_000,
+    maxBudget: null,
+    memberCount: 2,
+    linkedAppTeam: null,
+  })),
+  appTeams: [],
+};
+
+async function mockOrganisation(page: Page) {
+  await page.route(/\/api\/sync-status(\?|$)/, (route) =>
+    route.fulfill({ json: { data: { state: "never-synced" } } }),
+  );
+  await page.route(/\/api\/access\/org-units(\?|$)/, (route) =>
+    route.fulfill({ json: { data: { teams: [], departments: [] } } }),
+  );
+  await page.route(/\/api\/litellm\//, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/litellm/org") {
+      return route.fulfill({ json: { data: CHART_ORG } });
+    }
+    if (path === "/api/litellm/toggles") {
+      return route.fulfill({
+        json: {
+          data: {
+            version: 0,
+            edition: "oss",
+            ssoEnabled: false,
+            operations: {},
+          },
+        },
+      });
+    }
+    return route.fulfill({
+      status: 404,
+      json: { error: { code: "NOT_FOUND", message: "not found" } },
+    });
+  });
+}
+
+type DrawnChart = { label: string; drawn: number; container: number };
+
+// The chart's own svg is the direct child of .recharts-wrapper; the legend's
+// icons are also svg.recharts-surface and are not charts.
+async function drawnCharts(page: Page): Promise<DrawnChart[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".recharts-wrapper > svg.recharts-surface")]
+      .map((svg) => {
+        const container = svg.closest(".recharts-responsive-container");
+        const host = svg.closest('[role="img"], figure');
+        return {
+          label: host?.getAttribute("aria-label") ?? "unnamed chart",
+          drawn: Number(svg.getAttribute("width")),
+          rendered: svg.getBoundingClientRect().width,
+          container: container?.getBoundingClientRect().width ?? Number.NaN,
+        };
+      })
+      .map(({ label, drawn, rendered, container }) => ({
+        label,
+        // Both the width the chart was drawn at and the width it renders at.
+        drawn: Math.abs(drawn - rendered) <= 1 ? drawn : Number.NaN,
+        container,
+      })),
+  );
+}
+
+function chartProblems(charts: DrawnChart[], expected: number): string[] {
+  const problems =
+    charts.length === expected
+      ? []
+      : [`${charts.length} charts, expected ${expected}`];
+  for (const c of charts) {
+    if (!(Math.abs(c.drawn - c.container) <= 1)) {
+      problems.push(
+        `${c.label}: drawn ${c.drawn}px, container ${c.container}px`,
+      );
+    }
+  }
+  return problems;
+}
+
+const CHART_PAGES = [
+  {
+    name: "Overview",
+    path: "/dashboard",
+    roles: ["internal-auditor"],
+    charts: 3,
+  },
+  {
+    name: "Department",
+    path: DEPARTMENT_PAGE,
+    roles: ["internal-auditor"],
+    charts: 1,
+  },
+  { name: "Team", path: TEAM_PAGE, roles: ["internal-auditor"], charts: 1 },
+  {
+    name: "LiteLLM Organisation",
+    path: "/dashboard/manage/litellm/organisation?dateFrom=2026-10-01&dateTo=2026-10-30",
+    roles: ["internal-admin"],
+    charts: 1,
+    organisation: true,
+  },
+] as const;
+
+test.describe("T-P5R2: charts fill their container and redraw on resize", () => {
+  for (const chartPage of CHART_PAGES) {
+    test(`${chartPage.name}: drawn width equals the container's at 1440, 1024, 768 and 375px`, async ({
+      context,
+      page,
+    }) => {
+      await signInAsTestUser(context, { roles: [...chartPage.roles] });
+      await stubUsageSourceReads(context);
+      if ("organisation" in chartPage) await mockOrganisation(page);
+      await page.setViewportSize(P5R_WIDTHS[3]);
+      await openSettled(page, chartPage.path);
+
+      const sizes = [...P5R_WIDTHS].reverse();
+      let previous: DrawnChart[] | null = null;
+      for (const size of sizes) {
+        if (previous) await page.setViewportSize(size);
+        await expect
+          .poll(
+            async () =>
+              chartProblems(await drawnCharts(page), chartPage.charts),
+            {
+              message: `${chartPage.path} at ${size.width}px`,
+            },
+          )
+          .toEqual([]);
+        const now = await drawnCharts(page);
+        if (previous) {
+          // The resize really changed the container, so the equality above
+          // proves a redraw, not a stale draw at the previous width.
+          expect(
+            now.map((c) => c.container),
+            `${chartPage.path}: container resized to ${size.width}px`,
+          ).not.toEqual(previous.map((c) => c.container));
+        }
+        previous = now;
+      }
+    });
+  }
+});
+
+// T-P5R3: the sidebar's form per width. Design System - Layout: "224px
+// (14rem), collapsible to a 48px icon rail, persistent on desktop, overlay
+// sheet on mobile". The spec names no width at which the rail is an icon rail
+// by default: the icon rail is the user's Collapse toggle at every desktop
+// width, and the full rail is the default from md (768). Below md the rail is
+// an overlay sheet that does not move the content.
+const insetBox = async (page: Page) => {
+  const box = await page.locator('[data-slot="sidebar-inset"]').boundingBox();
+  if (!box) throw new Error("sidebar inset not rendered");
+  return box;
+};
+const gapWidth = (page: Page) =>
+  page
+    .locator('[data-slot="sidebar-gap"]')
+    .evaluate((el) => el.getBoundingClientRect().width);
+
+test.describe("T-P5R3: sidebar form per width", () => {
+  test.beforeEach(async ({ context }) => {
+    await signInAsTestUser(context);
+    await stubUsageSourceReads(context);
+  });
+
+  test("375px: an overlay sheet; the content keeps the full width", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/dashboard");
+    await waitForHydration(page);
+
+    const closed = await insetBox(page);
+    expect(closed.x).toBe(0);
+    expect(closed.width).toBe(375);
+
+    // P5R-D1: below md the top-bar toggle is visible and opens the sheet.
+    const topBar = page.locator('[data-slot="sidebar-inset"] > header');
+    await expect(topBar).toBeVisible();
+    await topBar.getByRole("button", { name: "Toggle Sidebar" }).click();
+    const sheet = page.getByRole("dialog", { name: "Sidebar" });
+    await expect(sheet).toBeVisible();
+    await expect.poll(async () => (await sheet.boundingBox())?.x).toBe(0);
+    const sheetBox = await sheet.boundingBox();
+    expect(sheetBox?.width ?? 0).toBeGreaterThan(0);
+    expect(sheetBox?.width ?? 0).toBeLessThan(375);
+    expect(await insetBox(page)).toMatchObject({ x: 0, width: 375 });
+  });
+
+  for (const width of [768, 1024, 1440]) {
+    test(`${width}px: no top-bar toggle; the full 224px rail, the 48px icon rail after the footer Collapse`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/dashboard");
+      await waitForHydration(page);
+
+      // P5R-D1: from md the top bar has no visible toggle (the rail's own
+      // "Toggle Sidebar" edge is outside the top bar); the footer Collapse /
+      // Expand button toggles the rail.
+      const topBar = page.locator('[data-slot="sidebar-inset"] > header');
+      await expect(topBar).toBeVisible();
+      await expect(
+        topBar.getByRole("button", { name: "Toggle Sidebar" }),
+      ).toBeHidden();
+      await expect.poll(() => gapWidth(page)).toBe(224);
+      expect((await insetBox(page)).x).toBe(224);
+
+      await page.getByRole("button", { name: "Collapse", exact: true }).click();
+      await expect(page.locator('[data-slot="sidebar"]')).toHaveAttribute(
+        "data-state",
+        "collapsed",
+      );
+      await expect.poll(() => gapWidth(page)).toBe(48);
+      await expect.poll(async () => (await insetBox(page)).x).toBe(48);
+
+      await page.getByRole("button", { name: "Expand", exact: true }).click();
+      await expect.poll(() => gapWidth(page)).toBe(224);
+    });
+  }
+});
+
+// T-P5R4: below md (375px; md is 768) every interactive element is at least
+// 44 by 44 CSS pixels, or sits where a 44px circle centred on it meets no
+// other target (WCAG 2.5.8 spacing exception, measured from the target's
+// centre). Design System - Layout: 44px touch targets below md
+// (--spacing-touch). Not counted: hidden, disabled and sr-only elements; a
+// link inside a sentence (WCAG 2.5.8 inline exception); a checkbox or radio
+// inside a label, whose target is the label (the same activation).
+async function undersizedTargets(
+  page: Page,
+  scope?: string,
+): Promise<string[]> {
+  return page.evaluate((scopeSelector) => {
+    const MIN = 44;
+    const root = scopeSelector
+      ? document.querySelector(scopeSelector)
+      : document.body;
+    if (!root) return [`scope ${scopeSelector} is not on the page`];
+    const SELECTOR =
+      'button, a[href], input:not([type="hidden"]), select, [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"]';
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return false;
+      const s = getComputedStyle(el);
+      if (s.visibility !== "visible" || s.display === "none") return false;
+      if ((el as HTMLButtonElement).disabled) return false;
+      return !el.closest('[aria-hidden="true"], [inert]');
+    };
+    const hitArea = (el: Element) => {
+      const isBox =
+        el instanceof HTMLInputElement &&
+        (el.type === "checkbox" || el.type === "radio");
+      return (isBox ? el.closest("label") : null) ?? el;
+    };
+    const rectOf = (el: Element) => hitArea(el).getBoundingClientRect();
+    const isInline = (el: Element) => {
+      if (el.tagName !== "A") return false;
+      if (getComputedStyle(el).display !== "inline") return false;
+      const parent = el.parentElement;
+      return (
+        !!parent &&
+        (parent.textContent ?? "").trim() !== (el.textContent ?? "").trim()
+      );
+    };
+    const targets = [...root.querySelectorAll(SELECTOR)].filter(visible);
+    const found = new Set<string>();
+    for (const el of targets) {
+      const r = rectOf(el);
+      if (r.width >= MIN - 0.5 && r.height >= MIN - 0.5) continue;
+      if (isInline(el)) continue;
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const crowded = targets.some((other) => {
+        if (other === el || other.contains(el) || el.contains(other)) {
+          return false;
+        }
+        if (hitArea(other) === hitArea(el)) return false;
+        const o = rectOf(other);
+        const dx = Math.max(o.left - cx, 0, cx - o.right);
+        const dy = Math.max(o.top - cy, 0, cy - o.bottom);
+        return dx * dx + dy * dy < (MIN / 2) * (MIN / 2);
+      });
+      if (!crowded) continue;
+      const name =
+        el.getAttribute("aria-label") ??
+        (el.textContent ?? "").trim().slice(0, 30);
+      found.add(
+        `${el.tagName.toLowerCase()}[${name}] ${Math.round(r.width)}x${Math.round(r.height)}`,
+      );
+    }
+    return [...found];
+  }, scope);
+}
+
+test.describe("T-P5R4: touch targets below md", () => {
+  for (const group of PAGE_GROUPS) {
+    test(`${group.name} (${group.roles.join(", ")}) at 375px`, async ({
+      context,
+      page,
+    }) => {
+      await signInAsTestUser(context, { roles: [...group.roles] });
+      await stubUsageSourceReads(context);
+      if (group.mockLiteLLM) await mockTableApis(page);
+      await page.setViewportSize(P5R_WIDTHS[0]);
+
+      const small: string[] = [];
+      for (const path of group.pages) {
+        await openSettled(page, path, group.shell);
+        small.push(
+          ...(await undersizedTargets(page)).map((item) => `${path}: ${item}`),
+        );
+      }
+      expect(small).toEqual([]);
+    });
+  }
+
+  test.describe("surfaces opened from the shell", () => {
+    test.beforeEach(async ({ context, page }) => {
+      await signInAsTestUser(context);
+      await stubUsageSourceReads(context);
+      await page.setViewportSize(P5R_WIDTHS[0]);
+      await openSettled(page, "/dashboard");
+    });
+
+    test("the sidebar sheet", async ({ page }) => {
+      await page.getByRole("button", { name: "Toggle Sidebar" }).click();
+      await expect(page.getByRole("dialog", { name: "Sidebar" })).toBeVisible();
+      expect(await undersizedTargets(page, '[role="dialog"]')).toEqual([]);
+    });
+
+    test("the command menu dialog, with its close button", async ({ page }) => {
+      await page.getByRole("button", { name: /^Search/ }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(await undersizedTargets(page, '[role="dialog"]')).toEqual([]);
+    });
+
+    test("the custom date range calendar", async ({ page }) => {
+      await page.getByRole("button", { name: /custom date range/i }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(await undersizedTargets(page, '[role="dialog"]')).toEqual([]);
+
+      // T-P5R1 + P5R-D2 (Design System - Responsive checks): the date-range
+      // popover still fits 375px; no page scroll, box inside the viewport.
+      const fit = await page.evaluate(() => {
+        const box = document
+          .querySelector('[role="dialog"]')
+          ?.getBoundingClientRect();
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+          x: box?.x ?? Number.NaN,
+          right: box?.right ?? Number.NaN,
+        };
+      });
+      expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth);
+      expect(fit.x).toBeGreaterThanOrEqual(0);
+      expect(fit.right).toBeLessThanOrEqual(375);
+    });
   });
 });

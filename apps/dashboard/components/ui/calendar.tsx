@@ -49,18 +49,18 @@ function Calendar({
         weekdays: cn(defaults.weekdays, "flex"),
         weekday: cn(
           defaults.weekday,
-          "text-muted-foreground w-9 rounded-md text-[0.8rem] font-normal"
+          "text-muted-foreground w-9 max-md:w-touch rounded-md text-[0.8rem] font-normal"
         ),
         week: cn(defaults.week, "mt-2 flex w-full"),
         // The range band is painted on the cell wrapper; the start/end caps get
         // rounded so the indigo selection reads as a continuous pill.
         day: cn(
           defaults.day,
-          "relative size-9 p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-range-start)]:rounded-l-md first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md"
+          "relative size-9 max-md:size-touch p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-range-start)]:rounded-l-md first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md"
         ),
         day_button: cn(
           buttonVariants({ variant: "ghost" }),
-          "size-9 rounded-md p-0 font-normal aria-selected:opacity-100"
+          "size-9 max-md:size-touch rounded-md p-0 font-normal aria-selected:opacity-100"
         ),
         range_start: cn(defaults.range_start, "day-range-start rounded-l-md"),
         range_end: cn(defaults.range_end, "day-range-end rounded-r-md"),
