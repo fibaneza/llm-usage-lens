@@ -1336,6 +1336,7 @@ Tier 3, the rest of Phase 5:
   Built 2026-12-08 (local full e2e green from a clean worktree); the box stays open until CI on `main` is green.
 - [ ] **P5J** The Playwright journeys (`test/phase-5-journeys`)
   Verify: T-P5J1–T-P5J7 (Design System — *Journeys*)
+  Built 2026-12-09: five `e2e/journey-*.spec.ts` files (T-P5J1, T-P5J3–T-P5J6), each passed alone locally in the lock; T-P5J2 is covered by `overview.spec.ts` (coverage table, T-P5J7). The box stays open until CI on `main` is green.
 - [ ] **P5W** Compact workspace: close-out (`chore/phase-5-compact-workspace-close`; last; the user validates the UI in person)
   Verify: the Slice A *Verify* line and every Slice B bullet matched to code or to a superseding spec line (Design System — *Compact workspace close-out*)
 

@@ -2071,6 +2071,25 @@ behaviour already proven by a lower layer is not asserted again (Rule
 | T-P5J6 | A date-range change updates every section of the page and survives navigation |
 | T-P5J7 | The unit's coverage table maps each journey to its spec file; no journey is a copy of an existing spec |
 
+Agent decisions (unit P5J, 2026-12-09; Rule 00.3):
+
+- **T-P5J2 has no journey file.** `overview.spec.ts` already loads the
+  seeded table through the real `/api/overview` and checks every section
+  filled; a journey would repeat it (Rule 60.24a).
+- **T-P5J3 "back restores"** means coming back to Ranking from another
+  page reopens the last tab with the range kept. Ranking's tab state
+  replaces the history entry, so Back does not step through tabs; that is
+  the shipped behaviour, not changed here.
+- **T-P5J4 path.** The department detail's teams table has no link to a
+  team, so the journey reaches team detail through *Cost by team* and
+  returns with the breadcrumb and Back, checking the range in each URL and
+  request.
+- **T-P5J5 uses a stateful in-test registry** (`page.route`), as
+  `settings.spec.ts` does: the journey proves what the page shows at each
+  step and focus return after each dialog; the account writes are proven
+  by their Route Handler integration tests, and nothing is written to a
+  table, so nothing needs restoring.
+
 ### Compact workspace close-out (unit P5W, 2026-12-01)
 
 Slice B (B1 and B2) is built. *(Updated 2026-12-08, unit P5W: every
