@@ -25,6 +25,7 @@ import { EmptyState } from "@/components/display/EmptyState";
 import { NotConnected, Unavailable } from "../LiteLLMSection";
 import { formatSydneyTime } from "@/lib/sydney-time";
 import type { TeamPanelProps } from "./panel-props";
+import { TeamKeyRequests } from "../key-requests/TeamKeyRequests";
 import { NativeSelect } from "./native-select";
 import { ShownOnceKeyDialog } from "./shown-once-key-dialog";
 import {
@@ -302,6 +303,7 @@ function KeysPanelContent({ teamId }: TeamPanelProps) {
           }}
         />
       ) : null}
+      <TeamKeyRequests teamId={teamId} ops={ops} />
       {items.length === 0 ? (
         <EmptyState size="sm" title="No keys for this team." />
       ) : isMobile ? (

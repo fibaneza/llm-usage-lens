@@ -1086,7 +1086,12 @@ const GenerateKeyInput = z.strictObject({
 type GenerateKey = z.output<typeof GenerateKeyInput>;
 
 // The key value comes back once, to the caller; it is never logged or stored.
-async function generateKey(i: GenerateKey, actor: LiteLLMActor) {
+async function generateKey(
+  i: GenerateKey,
+  actor: LiteLLMActor,
+  // Set by the L7 reveal only: marks the key's metadata (Key requests, flow 5).
+  source?: "key-request",
+) {
   return write("/key/generate", actor, KeyIssuedResponse, {
     body: {
       team_id: i.litellmTeamId,
@@ -1099,7 +1104,10 @@ async function generateKey(i: GenerateKey, actor: LiteLLMActor) {
       max_parallel_requests: i.maxParallelRequests,
       duration: i.duration,
       key_alias: i.keyAlias,
-      metadata: metadata(i.dashboardTeamId, { createdByOid: actor.oid }),
+      metadata: metadata(i.dashboardTeamId, {
+        createdByOid: actor.oid,
+        ...(source ? { source } : {}),
+      }),
     },
   });
 }
@@ -1112,6 +1120,20 @@ export async function generateMemberKey(
   const i = GenerateKeyInput.parse(input);
   const { actor } = Context.parse(ctx);
   return generateKey(i, actor);
+}
+
+// Key requests (L7 flow 5): the requester's reveal creates the key through
+// the generateMemberKey route, marked `metadata.source: "key-request"`. Both
+// operations must be on; the reveal route has already checked the request.
+export async function revealKeyRequest(
+  input: z.input<typeof GenerateKeyInput>,
+  ctx: OperationContext,
+) {
+  await gate("revealKeyRequest");
+  await gate("generateMemberKey");
+  const i = GenerateKeyInput.parse(input);
+  const { actor } = Context.parse(ctx);
+  return generateKey(i, actor, "key-request");
 }
 
 const UpdateMemberKeyInput = atLeastOne(

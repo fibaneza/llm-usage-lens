@@ -13,3 +13,17 @@ export const teamLinkClaimPk = (litellmTeamId: string): string =>
 export const LITELLM_GATEWAY_SK = "GATEWAY";
 export const LITELLM_USERSYNC_PK = "LITELLM#USERSYNC";
 export const LITELLM_USERSYNC_LOCK_SK = "LOCK";
+// Key requests (L7; spec - Data model additions): LITELLM#KEYREQ#{requestId}
+// / META, GSI1 LITELLM#KEYREQS#TEAM#{teamId} / {status}#{createdAt}.
+export const LITELLM_KEYREQ_META_SK = "META";
+export const keyReqPk = (requestId: string): string =>
+  `LITELLM#KEYREQ#${requestId}`;
+export const keyReqsGsi1pk = (teamId: string): string =>
+  `LITELLM#KEYREQS#TEAM#${teamId}`;
+export const keyReqGsi1sk = (status: string, createdAt: string): string =>
+  `${status}#${createdAt}`;
+// The per-person open-request counter (at most 3 open across teams), written
+// in the request's transaction.
+export const LITELLM_KEYREQ_OPEN_SK = "OPEN";
+export const keyReqOpenPk = (oid: string): string =>
+  `LITELLM#KEYREQOPEN#${oid}`;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CALLERS,
@@ -16,6 +16,15 @@ import {
   setupBudgetResetSuite,
   signInAs,
 } from "@/test/support/budget-reset-support";
+import {
+  L7_TOGGLES,
+  NEW_KEY_VALUE,
+  decide as decideKey,
+  installKeyRequestFake,
+  requestKey,
+  reveal,
+  setToggles,
+} from "@/test/support/key-request-support";
 
 // Sources: Data Model - "Budget reset entities (unit M4)" (Notification: ids
 // only, API id = SK `{createdAt}#{notificationId}`, 90-day expiry) and API
@@ -32,7 +41,7 @@ vi.mock("next/cache", async () => {
   return mod.passThroughNextCache;
 });
 
-setupBudgetResetSuite();
+const suite = setupBudgetResetSuite();
 
 const MARKER = "SECRET-REASON-5521";
 const REQUESTER_EMAIL = CALLERS.memberA.email;
@@ -268,5 +277,112 @@ describe("POST /api/notifications/read: own state only (BR5)", () => {
     expect(res.status).toBe(400);
     const [row] = await notifRowsOf(CALLERS.teamAdminA.oid);
     expect(row?.readAt ?? null).toBeNull();
+  });
+});
+
+// Sources: LiteLLM spec - "Key requests (L7)" flows 3, 4 and 9 (the requester
+// and the deciders are notified; a notification is a pointer, the request is
+// re-read), LT39 (no key value outside the one reveal response); Access
+// Control BR8 (a notification shows the request only while the caller may
+// still read it).
+describe("GET /api/notifications: key-request kinds (L7 flows 3, 4, 9; LT39; BR8)", () => {
+  beforeEach(async () => {
+    installKeyRequestFake(suite);
+    await setToggles(L7_TOGGLES);
+  });
+
+  type Item = {
+    kind: string;
+    canDecide: boolean;
+    request: unknown;
+    keyRequest: { id: string; requester: unknown } | null;
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const itemsOf = (body: Record<string, any>): Item[] => body.data.items;
+  const ask = async () => {
+    const made = await requestKey("memberA");
+    expect(made.status).toBe(201);
+    return made.id;
+  };
+
+  it("a lead in scope gets key-request.requested with keyRequest filled (flow 3)", async () => {
+    const id = await ask();
+    const { status, body } = await notificationsOf("teamAdminA");
+    expect(status).toBe(200);
+    const [item] = itemsOf(body);
+    expect(itemsOf(body)).toHaveLength(1);
+    expect(item).toMatchObject({
+      kind: "key-request.requested",
+      request: null,
+      keyRequest: { id, teamId: "team-a", status: "pending" },
+    });
+    expect(item?.keyRequest?.requester).toBeTruthy();
+  });
+
+  it.each([
+    ["approve", "approved"],
+    ["reject", "rejected"],
+  ] as const)(
+    "the requester's key-request.%s notification carries keyRequest (flow 4)",
+    async (verb, past) => {
+      const id = await ask();
+      expect((await decideKey("teamAdminA", id, verb)).status).toBe(200);
+      const { body } = await notificationsOf("memberA");
+      const done = itemsOf(body).find((i) => i.kind === `key-request.${past}`);
+      expect(done).toMatchObject({
+        request: null,
+        keyRequest: {
+          id,
+          status: past,
+        },
+      });
+    },
+  );
+
+  it("a lead who lost the team's scope after the notification gets keyRequest null and no requester name (BR8)", async () => {
+    await ask();
+    await grantLeadScope(CALLERS.teamAdminA.oid, "team", "team-c");
+    await revokeLeadScope(CALLERS.teamAdminA.oid, "team", "team-a");
+    const { status, body, text } = await notificationsOf("teamAdminA");
+    expect(status).toBe(200);
+    expect(itemsOf(body)).toHaveLength(1);
+    expect(itemsOf(body)[0]).toMatchObject({
+      kind: "key-request.requested",
+      keyRequest: null,
+      canDecide: false,
+    });
+    expect(text).not.toContain(REQUESTER_EMAIL);
+    expect(text).not.toContain(CALLERS.memberA.oid);
+    expect(text).not.toContain("memberA");
+  });
+
+  it("canDecide is false for every key kind, for every recipient (BR1; flows 3, 4)", async () => {
+    const first = await ask();
+    expect((await decideKey("teamAdminA", first, "approve")).status).toBe(200);
+    const second = await ask();
+    expect((await decideKey("deptAdminEng", second, "reject")).status).toBe(
+      200,
+    );
+    await ask();
+    let seen = 0;
+    for (const who of ["memberA", "teamAdminA", "deptAdminEng"] as const) {
+      for (const item of itemsOf((await notificationsOf(who)).body)) {
+        if (!item.kind.startsWith("key-request.")) continue;
+        seen += 1;
+        expect(item.canDecide, `${who} ${item.kind}`).toBe(false);
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(5);
+  });
+
+  it("never carries a key value or token secret, even after the reveal (LT39)", async () => {
+    const id = await ask();
+    expect((await decideKey("teamAdminA", id, "approve")).status).toBe(200);
+    expect((await reveal("memberA", id)).status).toBe(200);
+    for (const who of ["memberA", "teamAdminA", "deptAdminEng"] as const) {
+      const { text } = await notificationsOf(who);
+      expect(text, who).not.toContain(NEW_KEY_VALUE);
+      expect(text, who).not.toMatch(/"(key|value|token|secret)"\s*:/);
+    }
   });
 });

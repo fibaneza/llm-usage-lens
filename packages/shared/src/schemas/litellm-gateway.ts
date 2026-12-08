@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { LITELLM_EDITIONS } from "./litellm";
+import { KeyRequestMaxExpiryDaysSchema } from "./key-requests";
 import { Iso8601Schema } from "./primitives";
 
 // Source: docs/specs/2026-11-10-litellm.md — "Allowlist (the gateway)" (the
@@ -44,6 +45,10 @@ export const LITELLM_OPERATION_NAMES = [
   "rotateKey",
   "requestBudgetReset",
   "syncLiteLLMUsers",
+  "requestKey",
+  "approveKeyRequest",
+  "rejectKeyRequest",
+  "revealKeyRequest",
 ] as const;
 
 export const LiteLLMOperationNameSchema = z.enum(LITELLM_OPERATION_NAMES);
@@ -64,6 +69,9 @@ export type LiteLLMGatewayConfig = z.infer<typeof LiteLLMGatewayConfigSchema>;
 export const OperationTogglesSchema = z.strictObject({
   version: z.number().int().min(1),
   toggles: z.record(z.string(), z.boolean()),
+  // Key requests (L7): the Admin-set ceiling on a key's expiry, 1-365; absent
+  // means the default of 90 (KEY_REQUEST_DEFAULT_MAX_EXPIRY_DAYS).
+  keyRequestMaxExpiryDays: KeyRequestMaxExpiryDaysSchema.optional(),
   updatedAt: Iso8601Schema,
 });
 export type OperationToggles = z.infer<typeof OperationTogglesSchema>;
@@ -90,5 +98,6 @@ export const OperationTogglesViewSchema = z.object({
     }),
   ),
   ssoEnabled: z.boolean(),
+  keyRequestMaxExpiryDays: KeyRequestMaxExpiryDaysSchema.optional(),
 });
 export type OperationTogglesView = z.infer<typeof OperationTogglesViewSchema>;

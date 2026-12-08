@@ -617,7 +617,7 @@ reader treats an item with no `scope` as `member`. For `scope: "user"`, `amount`
 
 **Notification** (MG-D13) — `notificationId` (UUID), `recipientOid`,
 `kind` (`budget-reset.requested` \| `budget-reset.approved` \|
-`budget-reset.denied` \| `budget-reset.expired`), `requestId`, `teamId`,
+`budget-reset.denied` \| `budget-reset.expired` \| `key-request.requested` \| `key-request.approved` \| `key-request.rejected`, the last three added 2026-12-08 by LiteLLM unit L7), `requestId`, `teamId`,
 `createdAt`, `readAt` (absent until read). It holds no name, email, reason
 or amount: the list route joins the request and shows its details only to a
 caller who may still read it (Access Control BR8). The API id is the item's

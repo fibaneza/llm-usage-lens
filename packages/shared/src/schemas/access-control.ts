@@ -375,6 +375,10 @@ export const AUDIT_ACTIONS = [
   "budgetreset.request.approve",
   "budgetreset.request.deny",
   "finance.statement.download",
+  "litellm.keyrequest.create",
+  "litellm.keyrequest.approve",
+  "litellm.keyrequest.reject",
+  "litellm.keyrequest.reveal",
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -511,6 +515,7 @@ const SNAPSHOT_KEYS: ReadonlySet<string> = new Set([
   "spend",
   "budgetId",
   "tokenIds",
+  "keyRequestMaxExpiryDays",
   "keyAlias",
   "name",
   "departmentId",

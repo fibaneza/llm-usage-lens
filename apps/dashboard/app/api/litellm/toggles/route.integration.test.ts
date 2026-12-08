@@ -869,3 +869,88 @@ describe("reset keeps the saved values of file-set operations (A7, LD19)", () =>
     expect(o.getTeam?.source).toBe("spec");
   });
 });
+
+// Source: docs/specs/2026-11-10-litellm.md - "Key requests (L7)" flow 2 (the
+// ceiling `keyRequestMaxExpiryDays`, 1-365, default 90, stored with the
+// guardrail configuration and changed by the callers of the toggles, LD24),
+// "Data model additions"; test T-L7-8 (who may change it is the permit gate
+// tested above: an Auditor or a Viewer is 403 before parsing). The PUT body gains the optional field
+// `keyRequestMaxExpiryDays` beside `toggles`; GET reports it.
+describe("the key request expiry ceiling on /api/litellm/toggles (L7 flow 2; T-L7-8)", () => {
+  const storedCeiling = async () =>
+    ((await stored()) as Record<string, unknown> | undefined)
+      ?.keyRequestMaxExpiryDays;
+
+  it.each([
+    ["an Admin", ADMIN],
+    ["an internal-org-admin", ORG_ADMIN],
+  ])(
+    "%s saves the ceiling with the toggles; GET reports it and one update is audited",
+    async (_n, s) => {
+      authMock.mockResolvedValue(s);
+      const { GET, PUT } = await load();
+      const res = await PUT(
+        put({
+          version: null,
+          toggles: { requestKey: true },
+          keyRequestMaxExpiryDays: 30,
+        }),
+        ctx,
+      );
+      expect(res.status).toBe(200);
+      expect((await res.clone().json()).data.keyRequestMaxExpiryDays).toBe(30);
+      expect(await storedCeiling()).toBe(30);
+      const read = await GET(get(), ctx);
+      expect((await read.json()).data.keyRequestMaxExpiryDays).toBe(30);
+      expect(await auditActions()).toHaveLength(1);
+    },
+  );
+
+  it("with no ceiling stored, nothing is stored and the effective value is the default of 90", async () => {
+    const { GET } = await load();
+    const data = (await (await GET(get(), ctx)).json()).data;
+    expect([undefined, 90]).toContain(data.keyRequestMaxExpiryDays);
+    expect(await storedCeiling()).toBeUndefined();
+  });
+
+  it("a later toggles save that omits the ceiling keeps it", async () => {
+    const { PUT } = await load();
+    await PUT(
+      put({
+        version: null,
+        toggles: { requestKey: true },
+        keyRequestMaxExpiryDays: 45,
+      }),
+      ctx,
+    );
+    const res = await PUT(
+      put({ version: 1, toggles: { requestKey: false } }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(await storedCeiling()).toBe(45);
+  });
+
+  it.each([
+    ["0", 0],
+    ["366", 366],
+    ["a fraction", 1.5],
+    ["a string", "30"],
+    ["null", null],
+  ])("a ceiling of %s is 400 and nothing is stored", async (_n, value) => {
+    const { PUT } = await load();
+    await expectError(
+      await PUT(
+        put({
+          version: null,
+          toggles: { requestKey: true },
+          keyRequestMaxExpiryDays: value,
+        }),
+        ctx,
+      ),
+      400,
+      "BAD_REQUEST",
+    );
+    expect(await stored()).toBeUndefined();
+  });
+});

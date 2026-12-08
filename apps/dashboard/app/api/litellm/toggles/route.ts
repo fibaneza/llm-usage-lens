@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  KeyRequestMaxExpiryDaysSchema,
   LITELLM_OPERATION_NAMES,
   LiteLLMOperationNameSchema,
   liteLLMEdition,
@@ -53,6 +54,7 @@ const PutBodySchema = z.union([
     toggles: z
       .partialRecord(LiteLLMOperationNameSchema, z.boolean())
       .refine((t) => Object.keys(t).length > 0, "No toggles given"),
+    keyRequestMaxExpiryDays: KeyRequestMaxExpiryDaysSchema.optional(),
   }),
   z.strictObject({
     version: z.number().int().min(1),
@@ -92,6 +94,9 @@ function view(saved: OperationToggles | null): OperationTogglesView {
     edition,
     ssoEnabled: isSsoEnabled(),
     operations,
+    ...(saved?.keyRequestMaxExpiryDays !== undefined
+      ? { keyRequestMaxExpiryDays: saved.keyRequestMaxExpiryDays }
+      : {}),
   };
 }
 

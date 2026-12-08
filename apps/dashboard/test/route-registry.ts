@@ -320,6 +320,57 @@ async function seedOpenRequest(): Promise<void> {
   });
 }
 
+// ---- unit L7 seeds: keys and fields as the Data Model spec names them
+// (LiteLLM spec - Key requests (L7), Data model additions) ----
+const KEYREQ_ID = "00000000-0000-4000-8000-0000000000c7";
+const KEYREQ_TOGGLES = {
+  PK: "LITELLM#CONFIG",
+  SK: "TOGGLES",
+  version: 1,
+  toggles: {
+    requestKey: true,
+    approveKeyRequest: true,
+    rejectKeyRequest: true,
+    revealKeyRequest: true,
+    generateMemberKey: true,
+  },
+  updatedAt: "2026-01-02T03:04:05.000Z",
+};
+
+// The permitted caller of the request route is Admin, a member of the linked
+// team-a with the L7 toggles on (a member belongs to one team, so one permitted
+// caller: the body names the team).
+async function seedKeyRequesters(): Promise<void> {
+  await putRaw(KEYREQ_TOGGLES);
+  await linkTeam("team-a");
+  await seedMember(SESSIONS.admin.oid, "team-a");
+}
+
+// A pending request by Alice (a member of the linked team-a) for the decision
+// routes, and a reveal that is not the requester's.
+async function seedPendingKeyRequest(): Promise<void> {
+  await putRaw(KEYREQ_TOGGLES);
+  await linkTeam("team-a");
+  await seedMember(alice.oid, "team-a");
+  const createdAt = new Date().toISOString();
+  await putRaw({
+    PK: `LITELLM#KEYREQ#${KEYREQ_ID}`,
+    SK: "META",
+    gsi1pk: "LITELLM#KEYREQS#TEAM#team-a",
+    gsi1sk: `pending#${createdAt}`,
+    requestId: KEYREQ_ID,
+    teamId: "team-a",
+    requesterOid: alice.oid,
+    models: ["claude-sonnet"],
+    expiryDays: 30,
+    status: "pending",
+    createdAt,
+    requestExpiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    version: 1,
+    expiresAt: Math.floor(Date.now() / 1000) + 90 * 86_400,
+  });
+}
+
 const TEAM = { id: "team-a" };
 const DEPT = { id: "dept-eng" };
 const teamAccount = accounts[0];
@@ -1162,6 +1213,60 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     action: "identity.litellm-pending.remove",
     validBody: { email: "pending.person@company.com", version: 1 },
   }),
+  // ---- unit L7: key requests (LiteLLM spec - Key requests (L7) flow 8; Access
+  // Control - Permission matrix, key-requests rows; T-L7-1). The request is the
+  // caller's own member-team write; approve and reject are the `member` matrix
+  // write minus the requester; reveal is the requester's only (anyone else 404,
+  // so it is an own-write with no 403 gate). They reach LiteLLM only after the
+  // gates, so they register in the `litellm` family. ----
+  read("litellm/key-requests/route.ts", {
+    family: "litellm",
+    query: "teamId=team-a",
+    badQuery: "teamId=",
+  }),
+  {
+    ...matrixWrite("POST", "litellm/key-requests/route.ts", {
+      family: "litellm",
+      action: "litellm.keyrequest.create",
+      seed: seedKeyRequesters,
+      validBody: {
+        teamId: "team-a",
+        models: ["claude-sonnet"],
+        expiryDays: 30,
+      },
+    }),
+    permittedCallers: ["admin"] as CallerName[],
+  },
+  matrixWrite("POST", "litellm/key-requests/[id]/approve/route.ts", {
+    family: "litellm",
+    action: "litellm.keyrequest.approve",
+    validParams: { id: KEYREQ_ID },
+    seed: seedPendingKeyRequest,
+    validBody: {},
+    badInput: { params: { id: LONG } },
+  }),
+  matrixWrite("POST", "litellm/key-requests/[id]/reject/route.ts", {
+    family: "litellm",
+    action: "litellm.keyrequest.reject",
+    validParams: { id: KEYREQ_ID },
+    seed: seedPendingKeyRequest,
+    validBody: {},
+    badInput: { params: { id: LONG } },
+  }),
+  {
+    ...base({
+      method: "POST",
+      file: "litellm/key-requests/[id]/reveal/route.ts",
+      family: "litellm",
+      validParams: { id: KEYREQ_ID },
+    }),
+    kind: "own-write" as RouteKind,
+    seed: seedPendingKeyRequest,
+    validBody: {},
+    badInput: { params: { id: LONG } },
+    refusedCallers: [] as CallerName[],
+    permittedCallers: ["viewer", "admin"] as CallerName[],
+  },
 ];
 
 export const registryKeys = (): string[] => ROUTE_REGISTRY.map((e) => e.key);

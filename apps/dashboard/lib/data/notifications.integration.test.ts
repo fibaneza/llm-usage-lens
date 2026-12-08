@@ -177,6 +177,34 @@ describe("listNotifications (Access patterns: newest first, Limit 20, signed cur
   });
 });
 
+// LiteLLM spec - Key requests (L7) flow 3, 4 and "As built" (notifications use
+// their own kinds in the bell): the list and the unread count include them.
+describe("key-request kinds (L7)", () => {
+  it("lists key-request notifications with the budget-reset ones, newest first", async () => {
+    await createNotifications([entry(OID_A)], at(0));
+    await createNotifications([entry(OID_A, "key-request.requested")], at(5));
+    await createNotifications([entry(OID_A, "key-request.approved")], at(10));
+    await createNotifications([entry(OID_A, "key-request.rejected")], at(15));
+    const { items } = ok(await listNotifications(OID_A, opts));
+    expect(items.map((n) => n.kind)).toEqual([
+      "key-request.rejected",
+      "key-request.approved",
+      "key-request.requested",
+      "budget-reset.requested",
+    ]);
+  });
+
+  it("counts unread key-request notifications and marks them read", async () => {
+    await createNotifications(
+      [entry(OID_A, "key-request.requested"), entry(OID_A)],
+      at(0),
+    );
+    expect(await countUnread(OID_A)).toBe(2);
+    expect(await markNotificationsRead(OID_A, { all: true }, at(1))).toBe(2);
+    expect(await countUnread(OID_A)).toBe(0);
+  });
+});
+
 describe("countUnread (Access patterns: COUNT with a filter, paginated)", () => {
   it("counts only the unread items of that person", async () => {
     await createNotifications([entry(OID_A), entry(OID_B)], at(0));

@@ -379,13 +379,17 @@ describe("4R.4 slice 1 and 2 write routes are enumerated with their permission",
 // Unit M4 (Data Model - API Routes): two writes act on the caller's own state or
 // own member team, not on a role: notifications/read (any signed-in role, own
 // notifications) and the budget reset request (the caller's member team; a
-// caller with none gets 403 before parsing). The generic admin and matrix
+// caller with none gets 403 before parsing), and the L7 key request. The generic admin and matrix
 // sweeps cannot sign in as such a caller, so their cross-cutting contract (401,
 // 403 before parsing, Origin, 400, no-store, denied audit) is asserted by
 // route-contract.integration.test.ts (Rule 60.23), over registry seeds.
 const OWN_SCOPE_WRITE_ROUTES: string[] = ROUTE_REGISTRY.filter(
   (e) =>
-    e.kind === "own-write" || e.key === "POST budget-reset-requests/route.ts",
+    e.kind === "own-write" ||
+    e.key === "POST budget-reset-requests/route.ts" ||
+    // L7: the key request is the caller's own member-team write (no member
+    // team: 403 before parsing), like the budget reset request above.
+    e.key === "POST litellm/key-requests/route.ts",
 ).map((e) => e.key);
 
 const MATRIX_WRITE_ROUTES: string[] = ROUTE_REGISTRY.filter(

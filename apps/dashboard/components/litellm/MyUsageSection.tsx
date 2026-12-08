@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DailySpend } from "./DailySpend";
 import { KeysTable } from "./KeysTable";
 import { Unavailable } from "./LiteLLMSection";
+import { MyKeyRequests } from "./key-requests/MyKeyRequests";
 import { useIsClient } from "./use-is-client";
 import { useMeSuspenseQuery } from "./use-me-query";
 
@@ -35,6 +36,9 @@ function MyUsageContent() {
       />
     );
   }
+  const ops = new Set(me.enabledOperations);
+  const linkedTeams = me.teams.filter((t) => t.linked);
+  const canGenerate = ops.has("generateMemberKey");
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -53,6 +57,13 @@ function MyUsageContent() {
       {me.keys.length > 0 ? (
         <KeysTable keys={me.keys} caption="Your keys" />
       ) : null}
+      <MyKeyRequests
+        teams={linkedTeams}
+        canRequest={
+          ops.has("requestKey") && canGenerate && linkedTeams.length > 0
+        }
+        canReveal={ops.has("revealKeyRequest") && canGenerate}
+      />
     </div>
   );
 }

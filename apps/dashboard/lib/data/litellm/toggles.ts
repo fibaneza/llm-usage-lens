@@ -25,6 +25,7 @@ export async function getOperationToggles(): Promise<OperationToggles | null> {
   return OperationTogglesSchema.parse({
     version: item.version,
     toggles: item.toggles,
+    keyRequestMaxExpiryDays: item.keyRequestMaxExpiryDays,
     updatedAt: item.updatedAt,
   });
 }
@@ -36,15 +37,20 @@ function summary(toggles: Record<string, boolean>): string[] {
     .map(([name, enabled]) => `${name}=${enabled ? "on" : "off"}`);
 }
 
+const ceilingSnapshot = (days: number | undefined): Record<string, number> =>
+  days === undefined ? {} : { keyRequestMaxExpiryDays: days };
+
 async function commit(
   action: "litellm.toggles.update" | "litellm.toggles.reset",
   current: OperationToggles | null,
   toggles: Record<string, boolean>,
+  keyRequestMaxExpiryDays: number | undefined,
   ctx: AuditContext,
 ): Promise<AccessResult<OperationToggles>> {
   const value = OperationTogglesSchema.parse({
     version: (current?.version ?? 0) + 1,
     toggles,
+    keyRequestMaxExpiryDays,
     updatedAt: ctx.now.toISOString(),
   });
   const result = await commitAudited({
@@ -70,10 +76,15 @@ async function commit(
             before: {
               version: current.version,
               toggles: summary(current.toggles),
+              ...ceilingSnapshot(current.keyRequestMaxExpiryDays),
             },
           }
         : {}),
-      after: { version: value.version, toggles: summary(value.toggles) },
+      after: {
+        version: value.version,
+        toggles: summary(value.toggles),
+        ...ceilingSnapshot(value.keyRequestMaxExpiryDays),
+      },
     },
     ctx,
   });
@@ -86,6 +97,8 @@ export async function putOperationToggles(
   input: {
     version: number | null;
     toggles: Partial<Record<LiteLLMOperationName, boolean>>;
+    // Key requests (L7 flow 2): kept when a later save omits it.
+    keyRequestMaxExpiryDays?: number;
   },
   ctx: AuditContext,
 ): Promise<AccessResult<OperationToggles>> {
@@ -97,7 +110,13 @@ export async function putOperationToggles(
   for (const [name, enabled] of Object.entries(input.toggles)) {
     if (typeof enabled === "boolean") merged[name] = enabled;
   }
-  return commit("litellm.toggles.update", current, merged, ctx);
+  return commit(
+    "litellm.toggles.update",
+    current,
+    merged,
+    input.keyRequestMaxExpiryDays ?? current?.keyRequestMaxExpiryDays,
+    ctx,
+  );
 }
 
 export async function resetOperationToggles(
@@ -116,5 +135,13 @@ export async function resetOperationToggles(
       input.keep?.includes(name),
     ),
   );
-  return commit("litellm.toggles.reset", current, kept, ctx);
+  // The ceiling is a guardrail value, not a toggle: a reset keeps it (the
+  // callers of the toggles change it explicitly; L7 flow 2).
+  return commit(
+    "litellm.toggles.reset",
+    current,
+    kept,
+    current.keyRequestMaxExpiryDays,
+    ctx,
+  );
 }

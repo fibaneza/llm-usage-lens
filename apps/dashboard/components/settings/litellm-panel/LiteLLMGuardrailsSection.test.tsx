@@ -114,11 +114,20 @@ const WRITES = [
   // SYNC1 (LiteLLM spec LD40): the route-less syncLiteLLMUsers toggle,
   // default on, listed under Member writes next to requestBudgetReset.
   "syncLiteLLMUsers",
+  // L7 (LiteLLM spec - Writes; LD10): the four key-request operations, off by default.
+  "requestKey",
+  "approveKeyRequest",
+  "rejectKeyRequest",
+  "revealKeyRequest",
 ];
 const OFF_BY_DEFAULT = new Set([
   "resetMemberSpend",
   "resetUserSpend",
   "deleteKey",
+  "requestKey",
+  "approveKeyRequest",
+  "rejectKeyRequest",
+  "revealKeyRequest",
 ]);
 
 type Source = "ui" | "file" | "spec";

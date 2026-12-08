@@ -784,7 +784,7 @@ the `auth.signin.error` record; `withRoute` treats a session without
 
 ### L7 — Self-service key requests (`feature/phase-l7-litellm-key-requests`)
 
-- [ ] `KeyRequest` entity and routes; request (models ⊆ team, limits ≤ member, required expiry ≤ ceiling), approve and reject, requester-only "Create and reveal once"; 7-day expiry; ≤ 3 open per person; toggle off by default. Its one review includes a security-scope review (Rule 70.12)
+- [x] `KeyRequest` entity and routes; request (models ⊆ team, limits ≤ member, required expiry ≤ ceiling), approve and reject, requester-only "Create and reveal once"; 7-day expiry; ≤ 3 open per person; toggle off by default. Its one review includes a security-scope review (Rule 70.12)
 - [ ] Verify: T-L7-1–T-L7-10 (LiteLLM — *Key requests (L7)*): the approver never receives the value; rejected and expired requests cannot be revealed; LT18 at reveal (privileged requester → `409`); audit per step
 
 ### L8 — Monthly statement (`feature/phase-l8-finance-statement`)

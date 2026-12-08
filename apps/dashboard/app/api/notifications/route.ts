@@ -4,6 +4,8 @@ import {
 } from "@llm-usage-lens/shared";
 import type {
   BudgetResetRequest,
+  KeyRequest,
+  KeyRequestView,
   NotificationView,
 } from "@llm-usage-lens/shared";
 
@@ -11,6 +13,8 @@ import { accessErrorResponse, cursorSecret } from "@/lib/api/access-route";
 import { loadManager } from "@/lib/api/matrix-route";
 import { jsonData, parseSearchParams, withRoute } from "@/lib/api/respond";
 import { scopeFor } from "@/lib/api/scoped-rollups";
+import { findTeamEntry } from "@/lib/api/team-directory";
+import { decideWrite } from "@/lib/auth/write-policy";
 import { getAllAccounts } from "@/lib/data/account-meta";
 import {
   getBudgetResetRequest,
@@ -18,6 +22,10 @@ import {
   mayReadRequest,
   toRequestViews,
 } from "@/lib/data/budget-reset-requests";
+import {
+  getKeyRequest,
+  toKeyRequestViews,
+} from "@/lib/data/litellm/key-requests";
 import { countUnread, listNotifications } from "@/lib/data/notifications";
 import { notifSk } from "@/lib/data/notifications-keys";
 
@@ -40,8 +48,11 @@ export const GET = withRoute(async (request, _ctx, session) => {
   const unreadCount = await countUnread(oid);
   const notifications = page.value.items;
 
+  const isKey = (kind: string) => kind.startsWith("key-request.");
   const requests = new Map<string, BudgetResetRequest | null>();
-  for (const id of new Set(notifications.map((n) => n.requestId))) {
+  for (const id of new Set(
+    notifications.filter((n) => !isKey(n.kind)).map((n) => n.requestId),
+  )) {
     requests.set(id, await getBudgetResetRequest(id));
   }
   const found = [...requests.values()].filter(
@@ -66,7 +77,50 @@ export const GET = withRoute(async (request, _ctx, session) => {
     (await toRequestViews(readable)).map((v) => [v.id, v] as const),
   );
 
+  // A key request is shown to its requester, or to a caller who may still
+  // generate member keys on its team (L7 flows 3, 4; BR8 pattern).
+  const keyViews = new Map<string, KeyRequestView>();
+  const keyIds = [
+    ...new Set(
+      notifications.filter((n) => isKey(n.kind)).map((n) => n.requestId),
+    ),
+  ];
+  const readableKeys: KeyRequest[] = [];
+  for (const id of keyIds) {
+    const req = await getKeyRequest(id);
+    if (!req) continue;
+    if (req.requesterOid === oid) {
+      readableKeys.push(req);
+      continue;
+    }
+    if (!actor) continue;
+    const meta = await findTeamEntry(req.teamId);
+    const verdict = decideWrite(actor, {
+      operation: "member",
+      team: meta
+        ? { teamId: meta.teamId, departmentId: meta.departmentId }
+        : null,
+    });
+    if (verdict === "allow" && meta) readableKeys.push(req);
+  }
+  for (const view of await toKeyRequestViews(readableKeys)) {
+    keyViews.set(view.id, view);
+  }
+
   const items: NotificationView[] = notifications.map((n) => {
+    if (isKey(n.kind)) {
+      return {
+        id: notifSk(n.createdAt, n.notificationId),
+        kind: n.kind,
+        createdAt: n.createdAt,
+        read: n.readAt !== null,
+        teamId: n.teamId,
+        requestId: n.requestId,
+        request: null,
+        keyRequest: keyViews.get(n.requestId) ?? null,
+        canDecide: false,
+      };
+    }
     const req = requests.get(n.requestId) ?? null;
     const visible = req !== null && mayReadRequest(scope, req, oid);
     const canDecide =
@@ -83,6 +137,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
       teamId: n.teamId,
       requestId: n.requestId,
       request: visible ? (views.get(req.requestId) ?? null) : null,
+      keyRequest: null,
       canDecide,
     };
   });

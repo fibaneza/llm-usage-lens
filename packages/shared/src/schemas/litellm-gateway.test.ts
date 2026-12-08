@@ -64,6 +64,12 @@ describe("LITELLM_OPERATION_NAMES", () => {
         // SYNC1 (LiteLLM spec - syncLiteLLMUsers, LD40): the route-less
         // dashboard operation that switches the user sync on and off.
         "syncLiteLLMUsers",
+        // L7 (LiteLLM spec - Key requests, Allowlist -> Writes): the request,
+        // the decisions and the reveal, all default off (LD10).
+        "requestKey",
+        "approveKeyRequest",
+        "rejectKeyRequest",
+        "revealKeyRequest",
       ].sort(),
     );
   });

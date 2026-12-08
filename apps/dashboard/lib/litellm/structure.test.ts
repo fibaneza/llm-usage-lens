@@ -240,14 +240,20 @@ describe("the route-less operations requestBudgetReset and syncLiteLLMUsers (MG-
     const routeless = LITELLM_OPERATION_NAMES.filter(
       (n) => LITELLM_OPERATIONS[n].routes.length === 0,
     );
-    expect([...routeless].sort()).toEqual([
-      "requestBudgetReset",
-      "syncLiteLLMUsers",
-    ]);
+    // L7 (LiteLLM spec - Allowlist -> Writes, LD10): three more route-less
+    // operations, the request and its two decisions, default OFF.
+    const L7_DEFAULT_OFF = [
+      "requestKey",
+      "approveKeyRequest",
+      "rejectKeyRequest",
+    ];
+    expect([...routeless].sort()).toEqual(
+      ["requestBudgetReset", "syncLiteLLMUsers", ...L7_DEFAULT_OFF].sort(),
+    );
     for (const name of routeless) {
       expect(LITELLM_OPERATIONS[name], name).toMatchObject({
         kind: "write",
-        defaultEnabled: true,
+        defaultEnabled: !L7_DEFAULT_OFF.includes(name),
       });
       expect(read(join(litellmDir, "operations.ts")), name).not.toMatch(
         new RegExp(`\\b${name}\\b`),

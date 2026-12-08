@@ -109,6 +109,12 @@ export const LITELLM_OPERATIONS = {
   // sync reads through searchUsers, getTeam and getUser and writes nothing to
   // LiteLLM; on by default (LD10: it only adds to the dashboard).
   syncLiteLLMUsers: write(true),
+  // L7 (LD10: off by default). The first three are dashboard-only; the reveal
+  // issues the key through generateMemberKey's route.
+  requestKey: write(false),
+  approveKeyRequest: write(false),
+  rejectKeyRequest: write(false),
+  revealKeyRequest: write(false, post("/key/generate")),
 } as const satisfies Record<LiteLLMOperationName, OperationDefinition>;
 
 const ROUTE_INDEX: ReadonlyMap<string, AllowlistedRoute> = new Map(

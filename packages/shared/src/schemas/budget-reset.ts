@@ -1,10 +1,14 @@
 import { z } from "zod";
 
+import { BudgetResetReasonSchema } from "./free-text-reason";
+import { KeyRequestViewSchema } from "./key-requests";
 import { Iso8601Schema } from "./primitives";
 
 // Source: docs/specs/2026-05-15-data-model.md — "Budget reset entities (unit
 // M4)"; docs/specs/2026-11-10-litellm.md — "Budget reset requests", MG-D8 to
 // MG-D13; Access Control BR7 (the reason is plain text, length-capped).
+
+export { BudgetResetReasonSchema };
 
 export const BUDGET_RESET_REQUEST_STATUSES = [
   "open",
@@ -19,27 +23,6 @@ export const BudgetResetRequestStatusSchema = z.enum(
 export type BudgetResetRequestStatus = z.infer<
   typeof BudgetResetRequestStatusSchema
 >;
-
-// C0 controls except line feed, DEL, C1 controls and bidirectional
-// formatting characters are refused (BR7).
-const hasControlChar = (s: string): boolean =>
-  Array.from(s).some((ch) => {
-    const code = ch.codePointAt(0) ?? 0;
-    return (
-      code <= 0x09 ||
-      (code >= 0x0b && code <= 0x1f) ||
-      (code >= 0x7f && code <= 0x9f) ||
-      (code >= 0x200e && code <= 0x200f) ||
-      (code >= 0x202a && code <= 0x202e) ||
-      (code >= 0x2066 && code <= 0x2069)
-    );
-  });
-export const BudgetResetReasonSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(280)
-  .refine((s) => !hasControlChar(s), "control characters are not allowed");
 
 export const CreateBudgetResetRequestInputSchema = z.strictObject({
   reason: BudgetResetReasonSchema.optional(),
@@ -158,12 +141,15 @@ export const BudgetResetSchema = z.discriminatedUnion("scope", [
 ]);
 export type BudgetReset = z.infer<typeof BudgetResetSchema>;
 
-// Open for L7 to append its own kinds; nothing here is key-specific.
+// The key-request kinds are L7 flows 3 and 4 (LiteLLM spec — Key requests).
 export const NOTIFICATION_KINDS = [
   "budget-reset.requested",
   "budget-reset.approved",
   "budget-reset.denied",
   "budget-reset.expired",
+  "key-request.requested",
+  "key-request.approved",
+  "key-request.rejected",
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -195,6 +181,8 @@ export const NotificationViewSchema = z.object({
   requestId: z.uuid(),
   // Null when the caller may no longer read the request (BR8).
   request: BudgetResetRequestViewSchema.nullable(),
+  // Key-request kinds only; null otherwise and when unreadable (BR8 pattern).
+  keyRequest: KeyRequestViewSchema.nullable().default(null),
   canDecide: z.boolean(),
 });
 export type NotificationView = z.infer<typeof NotificationViewSchema>;

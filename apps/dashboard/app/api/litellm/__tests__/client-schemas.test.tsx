@@ -1,5 +1,9 @@
 import {
   BedrockGatewayViewSchema,
+  CreateKeyRequestInputSchema,
+  KeyRequestListQuerySchema,
+  KeyRequestListResponseSchema,
+  RejectKeyRequestInputSchema,
   CombinedMeResponseSchema,
   CombinedOrganisationResponseSchema,
   CombinedTeamResponseSchema,
@@ -33,6 +37,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { AuditSection } from "@/components/litellm/AuditSection";
+import {
+  KEY_REQUESTS_PATH,
+  requestActionPath,
+  useMyKeyRequests,
+  useTeamKeyRequests,
+} from "@/components/litellm/key-requests/use-key-requests";
 import { useCombinedOrganisation } from "@/components/litellm/combined/use-combined-query";
 import { OrganisationSection } from "@/components/litellm/OrganisationSection";
 import { ResetMemberSpendDialog } from "@/components/litellm/ResetMemberSpendDialog";
@@ -495,6 +505,12 @@ const ROUTES: RouteContract[] = [
       fixture: CONNECTION_FIXTURE,
     }),
   },
+  // L7 (LiteLLM spec - Key requests, API routes): the own list and ?teamId=.
+  {
+    pattern: /^\/api\/litellm\/key-requests$/,
+    query: () => [KeyRequestListQuerySchema],
+    answer: () => KeyRequestListResponseSchema,
+  },
   {
     pattern: /^\/api\/litellm\/team-links$/,
     query: () => [NoQuery],
@@ -654,6 +670,20 @@ const CALLERS: Caller[] = [
     file: "components/litellm/proxy-user/use-proxy-user.ts",
     ui: <Probe use={() => useProxyUser("ll-ada")} />,
     expects: [at(/users\/ll-ada$/, "dateFrom=2026-10-01")],
+  },
+  // L7 (LiteLLM spec - Key requests flow 9): the own list and a team's open list.
+  {
+    file: "components/litellm/key-requests/use-key-requests.ts",
+    ui: (
+      <>
+        <Probe use={useMyKeyRequests} />
+        <Probe use={() => useTeamKeyRequests("team-a")} />
+      </>
+    ),
+    expects: [
+      (url) => url.pathname === KEY_REQUESTS_PATH && url.search === "",
+      at(/\/key-requests$/, "teamId=team-a"),
+    ],
   },
   {
     file: "components/litellm/use-me-query.ts",
@@ -817,6 +847,59 @@ const WRITES_ONLY = [
   "components/settings/litellm-panel/TeamLinkRow.tsx",
 ];
 
+// L7 writes (LiteLLM spec - Key requests, API routes; threat LT41): the paths
+// the components POST to (requestActionPath, KEY_REQUESTS_PATH) match the
+// route files, and the bodies they build parse with the route's input schema.
+const KEY_REQUEST_WRITES: Array<{
+  name: string;
+  path: string;
+  routeFile: string;
+  body: unknown;
+  schema: z.ZodType;
+}> = [
+  {
+    name: "create",
+    path: KEY_REQUESTS_PATH,
+    routeFile: "app/api/litellm/key-requests/route.ts",
+    body: {
+      teamId: "team-a",
+      models: ["claude-sonnet"],
+      maxBudget: 10,
+      expiryDays: 30,
+      reason: "Needed for batch jobs",
+    },
+    schema: CreateKeyRequestInputSchema,
+  },
+  {
+    name: "approve (no body)",
+    path: requestActionPath("0b7c1c1e-0000-4000-8000-000000000001", "approve"),
+    routeFile: "app/api/litellm/key-requests/[id]/approve/route.ts",
+    body: undefined,
+    schema: z.undefined(),
+  },
+  {
+    name: "reject with a reason",
+    path: requestActionPath("0b7c1c1e-0000-4000-8000-000000000001", "reject"),
+    routeFile: "app/api/litellm/key-requests/[id]/reject/route.ts",
+    body: { reason: "Not needed" },
+    schema: RejectKeyRequestInputSchema,
+  },
+  {
+    name: "reject without a reason",
+    path: requestActionPath("0b7c1c1e-0000-4000-8000-000000000001", "reject"),
+    routeFile: "app/api/litellm/key-requests/[id]/reject/route.ts",
+    body: {},
+    schema: RejectKeyRequestInputSchema,
+  },
+  {
+    name: "reveal (no body)",
+    path: requestActionPath("0b7c1c1e-0000-4000-8000-000000000001", "reveal"),
+    routeFile: "app/api/litellm/key-requests/[id]/reveal/route.ts",
+    body: undefined,
+    schema: z.undefined(),
+  },
+];
+
 function sourcesRequestingLiteLLM(): string[] {
   const found: string[] = [];
   const walk = (dir: string) => {
@@ -847,6 +930,20 @@ describe("T-FX4: every LiteLLM client request matches its route (Design System -
       [],
     );
   });
+
+  it.each(KEY_REQUEST_WRITES.map((w) => [w.name, w] as const))(
+    "T-FX4: key request %s POSTs to a real route with a body its input schema accepts",
+    (_name, write) => {
+      const id = "0b7c1c1e-0000-4000-8000-000000000001";
+      expect(write.routeFile).toBe(
+        `app${write.path.replace(id, "[id]")}/route.ts`,
+      );
+      expect(readFileSync(join(DASHBOARD, write.routeFile), "utf8")).toContain(
+        "export const POST",
+      );
+      expect(write.schema.safeParse(write.body).success).toBe(true);
+    },
+  );
 
   it.each(CALLERS.map((c) => [c.file, c] as const))(
     "T-FX4: %s asks with the route's query and parses with the route's answer schema",

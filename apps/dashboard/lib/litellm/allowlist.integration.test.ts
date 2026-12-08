@@ -82,6 +82,12 @@ const EXPECTED: Record<string, [Kind, boolean, string[]]> = {
   // no LiteLLM route (the sync reads through searchUsers, getTeam and getUser),
   // on by default (LD10: it only adds to the dashboard).
   syncLiteLLMUsers: ["write", true, []],
+  // L7 (LiteLLM spec - Writes; LD10): off by default. The first three are
+  // dashboard-only; the reveal issues the key through POST /key/generate.
+  requestKey: ["write", false, []],
+  approveKeyRequest: ["write", false, []],
+  rejectKeyRequest: ["write", false, []],
+  revealKeyRequest: ["write", false, ["POST /key/generate"]],
 };
 
 const routeKey = (r: { method: string; template: string }) =>
@@ -116,12 +122,22 @@ describe("the gateway registry matches the allowlist table", () => {
     },
   );
 
-  it("LD10: only resetMemberSpend, resetUserSpend and deleteKey default off (L7 operations land in L7)", () => {
+  it("LD10: only resetMemberSpend, resetUserSpend, deleteKey and the four L7 key-request operations default off", () => {
     const off = Object.entries(LITELLM_OPERATIONS)
       .filter(([, op]) => !op.defaultEnabled)
       .map(([n]) => n)
       .sort();
-    expect(off).toEqual(["deleteKey", "resetMemberSpend", "resetUserSpend"]);
+    expect(off).toEqual(
+      [
+        "approveKeyRequest",
+        "deleteKey",
+        "rejectKeyRequest",
+        "requestKey",
+        "resetMemberSpend",
+        "resetUserSpend",
+        "revealKeyRequest",
+      ].sort(),
+    );
   });
 
   it("LT7/LT14: no bulk, model-write, config, organization, agent, delete-team or passthrough route", () => {

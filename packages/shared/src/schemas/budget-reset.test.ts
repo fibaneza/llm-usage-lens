@@ -9,7 +9,10 @@ import {
   CreateBudgetResetRequestInputSchema,
   MarkNotificationsReadInputSchema,
   NotificationIdSchema,
+  NOTIFICATION_KINDS,
   NotificationKindSchema,
+  NotificationSchema,
+  NotificationViewSchema,
 } from "../index";
 
 // Sources: docs/specs/2026-05-15-data-model.md -- "Budget reset entities (unit
@@ -132,6 +135,44 @@ describe("NotificationIdSchema and kinds", () => {
     expect(NotificationKindSchema.safeParse("key.requested").success).toBe(
       false,
     );
+  });
+
+  // LiteLLM spec - Key requests (L7) flow 3, 4, 9 and "As built" (the bell
+  // shows key requests under their own kinds, as M4's reset kinds).
+  it("L7: knows the three key-request kinds (requested for deciders, approved and rejected for the requester)", () => {
+    for (const kind of [
+      "key-request.requested",
+      "key-request.approved",
+      "key-request.rejected",
+    ]) {
+      expect(NOTIFICATION_KINDS).toContain(kind);
+      expect(NotificationKindSchema.safeParse(kind).success).toBe(true);
+    }
+  });
+
+  it("L7: a stored key-request notification parses (ids only) and its view carries the key request, not a budget-reset request", () => {
+    const stored = {
+      notificationId: UUID,
+      recipientOid: "oid-a",
+      kind: "key-request.approved",
+      requestId: UUID,
+      teamId: "team-a",
+      createdAt: "2026-11-14T09:00:00.000Z",
+      readAt: null,
+    };
+    expect(NotificationSchema.safeParse(stored).success).toBe(true);
+    const view = NotificationViewSchema.safeParse({
+      id: NID,
+      kind: "key-request.approved",
+      createdAt: "2026-11-14T09:00:00.000Z",
+      read: false,
+      teamId: "team-a",
+      requestId: UUID,
+      request: null,
+      keyRequest: null,
+      canDecide: false,
+    });
+    expect(view.success).toBe(true);
   });
 });
 

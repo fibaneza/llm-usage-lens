@@ -440,7 +440,7 @@ describe("audit schemas", () => {
     // L8 adds finance.statement.download (LiteLLM spec - Monthly statement (L8), Audit).
     // The count pins the list so an added action is a deliberate change; it follows every
     // AUDIT_ACTIONS append (unit L7 also appends one, so it changes again at merge).
-    expect(AUDIT_ACTIONS).toHaveLength(81);
+    expect(AUDIT_ACTIONS).toHaveLength(85);
     expect(AUDIT_ACTIONS).toContain("finance.statement.download");
     for (const action of [
       "litellm.user.sync",
