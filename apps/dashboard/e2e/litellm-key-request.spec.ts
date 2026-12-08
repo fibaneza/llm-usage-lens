@@ -171,37 +171,8 @@ async function mockMember(page: Page) {
 }
 
 async function mockLead(page: Page) {
-  await page.route(/\/api\/sync-status(\?|$)/, (r) =>
-    r.fulfill(fulfil({ state: "never-synced" })),
-  );
-  await page.route(/\/api\/notifications(\?|$)/, (r) =>
-    r.fulfill(fulfil({ items: [], unreadCount: 0 })),
-  );
-  await page.route(/\/api\/budget-resets(\?|$)/, (r) =>
-    r.fulfill(fulfil({ teams: [], own: { count: 0, amount: 0 } })),
-  );
-  await page.route(/\/api\/budget-reset-requests(\?|$)/, (r) =>
-    r.fulfill(fulfil({ items: [] })),
-  );
-  await page.route(/\/api\/access\/org-units(\?|$)/, (r) =>
-    r.fulfill(
-      fulfil({
-        teams: [{ id: TEAM, name: "Payments", departmentId: "d1" }],
-        departments: [{ id: "d1", name: "Engineering" }],
-      }),
-    ),
-  );
-  await page.route(
-    /\/api\/litellm\/key-requests\/[^/]+\/approve(\?|$)/,
-    (r) => {
-      state.approvals.push(new URL(r.request().url()).pathname);
-      state.status = "approved";
-      return r.fulfill(fulfil({ request: view() }));
-    },
-  );
-  await page.route(/\/api\/litellm\/key-requests(\?|$)/, (r) =>
-    r.fulfill(fulfil({ items: state.status === "pending" ? [view()] : [] })),
-  );
+  // Playwright runs matching routes in reverse registration order: register the
+  // catch-all first so the specific handlers below win (T-L7-10).
   await page.route(/\/api\/litellm\//, (route) => {
     const path = new URL(route.request().url()).pathname;
     const body: Record<string, unknown> = {
@@ -247,6 +218,37 @@ async function mockLead(page: Page) {
     };
     return path in body ? route.fulfill(fulfil(body[path])) : notFound(route);
   });
+  await page.route(/\/api\/sync-status(\?|$)/, (r) =>
+    r.fulfill(fulfil({ state: "never-synced" })),
+  );
+  await page.route(/\/api\/notifications(\?|$)/, (r) =>
+    r.fulfill(fulfil({ items: [], unreadCount: 0 })),
+  );
+  await page.route(/\/api\/budget-resets(\?|$)/, (r) =>
+    r.fulfill(fulfil({ teams: [], own: { count: 0, amount: 0 } })),
+  );
+  await page.route(/\/api\/budget-reset-requests(\?|$)/, (r) =>
+    r.fulfill(fulfil({ items: [] })),
+  );
+  await page.route(/\/api\/access\/org-units(\?|$)/, (r) =>
+    r.fulfill(
+      fulfil({
+        teams: [{ id: TEAM, name: "Payments", departmentId: "d1" }],
+        departments: [{ id: "d1", name: "Engineering" }],
+      }),
+    ),
+  );
+  await page.route(
+    /\/api\/litellm\/key-requests\/[^/]+\/approve(\?|$)/,
+    (r) => {
+      state.approvals.push(new URL(r.request().url()).pathname);
+      state.status = "approved";
+      return r.fulfill(fulfil({ request: view() }));
+    },
+  );
+  await page.route(/\/api\/litellm\/key-requests(\?|$)/, (r) =>
+    r.fulfill(fulfil({ items: state.status === "pending" ? [view()] : [] })),
+  );
 }
 
 async function open(page: Page, path: string) {
