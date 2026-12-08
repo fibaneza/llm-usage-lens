@@ -2073,8 +2073,10 @@ behaviour already proven by a lower layer is not asserted again (Rule
 
 ### Compact workspace close-out (unit P5W, 2026-12-01)
 
-Slice B (B1 and B2) is built; its bullets and the Slice A *Verify* line
-are not all ticked. P5W matches each bullet of *UI refresh — compact
+Slice B (B1 and B2) is built. *(Updated 2026-12-08, unit P5W: every
+bullet is matched to its code, test or superseding spec line and ticked;
+what stays open is CI green on `main`, the before/after screenshots and
+the user's in-person validation.)* P5W matches each bullet of *UI refresh — compact
 workspace* to the code or to the spec line that superseded it, fixes what
 is missing, and ticks the boxes. The user validates the UI in person
 before it lands (implementation-phases — Phase 5).
