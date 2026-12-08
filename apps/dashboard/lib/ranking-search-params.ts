@@ -5,10 +5,12 @@ import { parseAsStringLiteral } from "nuqs";
 // untrusted: an unknown `tab` falls back to Departments and an unknown `model`
 // to null, which the page treats as "all models" (parameter omitted). The tab
 // stays in the URL even when it is the default, so every tab click is visible
-// in the shareable link.
+// in the shareable link. A tab change pushes a history entry so Back steps
+// through the tabs; the model filter keeps the default replace (Design System —
+// Ranking Page, RTH1).
 export const rankingSearchParams = {
   tab: parseAsStringLiteral(RANKING_TABS)
     .withDefault("departments")
-    .withOptions({ clearOnDefault: false }),
+    .withOptions({ clearOnDefault: false, history: "push" }),
   model: parseAsStringLiteral(MODEL_KEYS),
 };

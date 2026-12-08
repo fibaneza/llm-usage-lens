@@ -511,6 +511,8 @@ Toolbar:         [Search by name] [Model: All models v]  ⟶  [Columns] [Export 
 ```
 Date stays in the top bar. Numeric columns are right-aligned in JetBrains Mono with tabular figures (agent decision, 2026-11-16: one toolbar row instead of three; numbers compare down a column).
 
+A tab change pushes a history entry (nuqs `history: "push"` on `tab`), so Back steps to the previous tab, as the Team page's view tabs do; the model filter keeps replacing its entry (user, 2026-12-09, unit RTH1).
+
 Sortable data table columns:
 - Rank (with medal icons for top 3)
 - Name
@@ -2076,10 +2078,10 @@ Agent decisions (unit P5J, 2026-12-09; Rule 00.3):
 - **T-P5J2 has no journey file.** `overview.spec.ts` already loads the
   seeded table through the real `/api/overview` and checks every section
   filled; a journey would repeat it (Rule 60.24a).
-- **T-P5J3 "back restores"** means coming back to Ranking from another
-  page reopens the last tab with the range kept. Ranking's tab state
-  replaces the history entry, so Back does not step through tabs; that is
-  the shipped behaviour, not changed here.
+- **T-P5J3 "back restores"** means Back steps to the previous tab, and
+  coming back to Ranking from another page reopens the last tab with the
+  range kept (tab changes push history since unit RTH1, user,
+  2026-12-09; P5J had found them replacing it).
 - **T-P5J4 path.** The journey goes Department → detail → team detail
   through the teams table's link (added by unit DTL1, 2026-12-09; P5J had
   found it missing and went through *Cost by team*), and returns with the
