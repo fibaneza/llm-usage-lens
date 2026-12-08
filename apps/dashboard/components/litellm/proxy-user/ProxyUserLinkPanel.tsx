@@ -92,7 +92,7 @@ function LinkBody({
         <div className="flex flex-col gap-0.5">
           <Link
             href={`/dashboard/manage/users/${encodeURIComponent(person.oid)}`}
-            className="focus-visible:ring-ring w-fit rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-focus-ring w-fit rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
             {person.name}
           </Link>

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { format } from "date-fns"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { DayPicker, getDefaultClassNames } from "react-day-picker"
 
@@ -82,6 +83,19 @@ function Calendar({
         disabled: cn(defaults.disabled, "text-muted-foreground opacity-50"),
         hidden: cn(defaults.hidden, "invisible"),
         ...classNames,
+      }}
+      labels={{
+        // WCAG 2.5.3 (Design System — Accessible names on the shell): the
+        // accessible name begins with the visible day number,
+        // then the full date react-day-picker used to announce.
+        labelDayButton: (date, modifiers) =>
+          [
+            format(date, "d, EEEE, MMMM do, yyyy"),
+            modifiers.today ? "today" : null,
+            modifiers.selected ? "selected" : null,
+          ]
+            .filter(Boolean)
+            .join(", "),
       }}
       components={{
         Chevron: ({

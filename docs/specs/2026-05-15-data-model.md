@@ -415,7 +415,7 @@ CloudWatch and CloudTrail Lake return raw Bedrock model IDs (e.g. `anthropic.cla
 |---|---|---|---|
 | `anthropic.claude-opus-4-*` | `claude-opus` | Claude Opus | `#7C3AED` |
 | `anthropic.claude-sonnet-4-*`, `anthropic.claude-3-5-sonnet-*` | `claude-sonnet` | Claude Sonnet | `#3B82F6` |
-| `anthropic.claude-3-5-haiku-*`, `anthropic.claude-haiku-*` | `claude-haiku` | Claude Haiku | `#14B8A6` |
+| `anthropic.claude-3-5-haiku-*`, `anthropic.claude-haiku-*` | `claude-haiku` | Claude Haiku | `#0D9488` (was `#14B8A6`; changed 2026-12-08, unit P5A, Design System — *Accessibility audit*) |
 | Any other model ID | `other` | Other models | `#D97706` |
 
 Chart colors in this table are reference values for `packages/shared/src/models.ts`. The dashboard maps each canonical key to a **semantic CSS variable** (e.g. `--chart-claude-sonnet`); components never use raw hex.

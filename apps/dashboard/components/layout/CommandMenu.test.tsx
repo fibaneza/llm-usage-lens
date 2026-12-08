@@ -146,6 +146,53 @@ describe("CommandMenu", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
+  // Design System - Accessibility audit, T-P5A2: each dialog returns focus
+  // to its opener.
+  describe("returns focus to its opener (T-P5A2)", () => {
+    it("Escape after opening from the Search trigger focuses the trigger again", async () => {
+      const user = userEvent.setup();
+      render(<CommandMenu scope={GLOBAL} />);
+      const trigger = screen.getByRole("button", { name: /^search/i });
+
+      await user.click(trigger);
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+
+    it.each([
+      ["Ctrl+K", "{Control>}k{/Control}"],
+      ["Cmd+K", "{Meta>}k{/Meta}"],
+    ])(
+      "Escape after %s returns focus to the previously focused element",
+      async (_name, keys) => {
+        const user = userEvent.setup();
+        render(
+          <>
+            <button type="button">Elsewhere</button>
+            <CommandMenu scope={GLOBAL} />
+          </>,
+        );
+        const other = screen.getByRole("button", { name: "Elsewhere" });
+        other.focus();
+        expect(other).toHaveFocus();
+
+        await user.keyboard(keys);
+        await screen.findByRole("dialog");
+        await user.keyboard("{Escape}");
+
+        await waitFor(() =>
+          expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+        );
+        await waitFor(() => expect(other).toHaveFocus());
+      },
+    );
+  });
+
   it("navigates to Overview and closes when that item is selected", async () => {
     const user = userEvent.setup();
     render(<CommandMenu scope={GLOBAL} />);

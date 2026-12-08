@@ -24,7 +24,7 @@ type LinkState =
 
 const INVALID_LINK = "This setup link is invalid or has expired.";
 const FIELD_CLASS =
-  "border-border bg-background text-foreground ring-ring rounded-md border px-3 py-2 outline-none focus-visible:ring-2";
+  "border-border bg-background text-foreground ring-focus-ring rounded-md border px-3 py-2 outline-none focus-visible:ring-2";
 const ALERT_CLASS = "text-destructive text-sm";
 
 const POLICY_MESSAGES = {
@@ -151,7 +151,7 @@ export function PasswordSetupForm({
       <button
         type="submit"
         disabled={pending}
-        className="bg-primary text-primary-foreground ring-ring rounded-md px-5 py-2.5 font-medium outline-none focus-visible:ring-2 disabled:opacity-60"
+        className="bg-primary text-primary-foreground ring-focus-ring rounded-md px-5 py-2.5 font-medium outline-none focus-visible:ring-2 disabled:opacity-60"
       >
         {pending ? "Setting password..." : "Set password"}
       </button>

@@ -6,10 +6,20 @@ import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 
+// Non-modal: a modal menu aria-hides every sibling of its portal, including
+// the sidebar wrapper with its focusable links (axe aria-hidden-focus, WCAG
+// 4.1.2). Escape, outside click and focus return stay with Radix (T-P5A2).
 function DropdownMenu({
+  modal = false,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  return (
+    <DropdownMenuPrimitive.Root
+      data-slot="dropdown-menu"
+      modal={modal}
+      {...props}
+    />
+  )
 }
 
 function DropdownMenuPortal({

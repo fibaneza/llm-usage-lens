@@ -261,7 +261,7 @@ Each Bedrock model gets a consistent color across all charts:
 |-------|-------|-----|
 | Claude Opus | Deep purple | `#7C3AED` |
 | Claude Sonnet | Blue | `#3B82F6` |
-| Claude Haiku | Teal | `#14B8A6` |
+| Claude Haiku | Teal | `#0D9488` (was `#14B8A6`; changed 2026-12-08, unit P5A, for 3:1 on the card) |
 | Other models | Amber | `#D97706` |
 
 **Non-model cost.** Bedrock charges that are not model token usage (Data Model spec — *Non-Model Charges*) use one dedicated semantic token, `--color-cost-non-model`, never a model token and never the `other` amber. Its value is `--color-cost-non-model: var(--color-foreground)` (slate `#0F172A`), chosen in Phase 3.1a: about 17.9:1 against the white card, so it passes WCAG 1.4.11's 3:1 non-text contrast minimum for chart series, and its neutral hue stays distinct from the purple, blue, teal and amber model series. It introduces no new raw hex; components reference the token only (Rule 40.2). Phase 5 may swap in a lighter neutral alias only if that alias still passes 3:1 against the card.
@@ -1790,6 +1790,9 @@ show more than the pages do, Rule 10.3):*
 The audit is a written inventory first (every page and dialog, by role),
 then tests, then fixes. The floor (`e2e/accessibility.spec.ts`: no serious
 or critical axe violation) is never lowered and no rule is disabled.
+*(Superseded 2026-12-08, unit P5A: the floor is now no violation of any
+impact under the WCAG 2.0, 2.1 and 2.2 A and AA tags, per role, on every
+page and on each listed dialog state; T-P5A6.)*
 
 | Test | Proves |
 |---|---|
@@ -1800,6 +1803,76 @@ or critical axe violation) is never lowered and no rule is disabled.
 | T-P5A5 | Live regions: a dynamic update is announced once (`aria-live`), and `SyncCountdown` stays a silent timer |
 | T-P5A6 | axe with WCAG 2.0, 2.1 and 2.2 A and AA tags, no violation of any impact, on every page per role and on every dialog state the inventory lists |
 | T-P5A7 | The inventory has no open row: each finding is fixed, or recorded in the spec as accepted with its reason |
+
+**Inventory and findings (2026-12-08, unit P5A; T-P5A7).** The inventory
+covered 37 pages by role (`lib/nav.ts`, `e2e/role-landing.spec.ts`), about
+35 dialogs, sheets, menus and popovers, 6 charts and about 45 live regions.
+Findings, each fixed below unless marked accepted:
+
+| # | Finding | Result |
+|---|---|---|
+| A1 | `--color-ring` was translucent (1.76:1 on the card) and about 17 components used it, or `focus:` instead of `focus-visible:`, for their focus ring | Fixed: one opaque ring token and the focus ring rule below |
+| A2 | No focus indicator in forced-colors mode (rings are box shadows) | Fixed: the forced-colors rule below |
+| A3 | `--color-warning-foreground` and `--color-success-foreground` on their fills under 4.5:1 | Fixed: tokens below |
+| A4 | `--color-model-haiku` 2.49:1 on the card | Fixed: token below |
+| F1 | `aria-hidden-focus` on the sidebar wrapper while a menu is open | Fixed: non-modal `DropdownMenu` |
+| F2 | Dialog and sheet Close button under the 24px target size | Fixed: `size-6` |
+| F3 | Calendar day buttons' names did not begin with the visible number | Fixed: day label below |
+| F4 | Dialogs and sheets opened by state (no `DialogTrigger`) dropped focus to the page on close | Fixed once in the shared dialog, sheet and alert-dialog content |
+| F5 | Command menu did not return focus to its opener | Fixed: below |
+| R1 | No axe row runs as a real team Lead | Accepted: the e2e harness cannot forge Lead scope (it lives in DynamoDB); `internal-org-admin` stands in, as before |
+
+**As built (agent decisions, 2026-12-08, unit P5A; Rule 00.3).**
+
+- **Tokens** (`app/globals.css`, the one source; ratios on `--color-card`
+  `#FFFFFF` unless noted): `--color-warning-foreground` `#FFFFFF` ->
+  `#0F172A` (3.19 -> 5.60:1 on `--color-warning`);
+  `--color-success-foreground` `#FFFFFF` -> `#0F172A` (3.77 -> 4.74:1 on
+  `--color-success`); no component paints text with these two tokens today,
+  so fills, icons and arrows stay as they were. `--color-ring`
+  `rgba(79,70,229,0.35)` -> `#4F46E5` (opaque, the `--color-focus-ring`
+  value: 1.76 -> 6.29:1 on the card, 1.73 -> 6.01:1 on the background).
+  `--color-model-haiku` `#14B8A6` -> `#0D9488` (2.49 -> 3.74:1); still teal,
+  distinct from every other model, team and LiteLLM series hex; the
+  per-model table above and the Data Model's model table carry the new value.
+- **Focus ring rule:** every `outline-none` in `components/**` and `app/**`
+  sits with `focus-visible:ring-2` (or `ring-[3px]`) and `ring-focus-ring`
+  (`ring-sidebar-ring` in the sidebar). `ring-ring` and `ring-ring/NN` are
+  gone from components; `focus:` ring variants became `focus-visible:`
+  (Dialog and Sheet Close, command menu trigger).
+- **Forced colors:** `app/globals.css` ends with `@media (forced-colors:
+  active) { :focus-visible { outline: 2px solid Highlight; outline-offset:
+  2px } }`, unlayered so it beats the `outline-none` utility.
+- **Close target (F2):** the Dialog and Sheet Close buttons are `size-6`
+  (24 by 24 CSS px, WCAG 2.5.8) with the 16px icon centred and the offset
+  moved from `top-4 right-4` to `top-3 right-3`, so the icon stays put.
+- **Day buttons (F3):** `Calendar` sets `labelDayButton` to
+  `d, EEEE, MMMM do, yyyy` plus `, today` and `, selected` (for example
+  `29, Sunday, November 29th, 2026, selected`), so the accessible name begins
+  with the visible day number (WCAG 2.5.3, *Accessible names on the shell*)
+  and still holds the full date that the DateRangePicker tests find.
+- **F4 (focus return):** dialogs and sheets mounted by state have no
+  `DialogTrigger`, so Radix had nothing to return focus to. The shared
+  `DialogContent`, `SheetContent` and `AlertDialogContent` remember the element
+  focused at open and restore it on close while it is still in the page; a
+  caller's own `onCloseAutoFocus` that calls `preventDefault` keeps control
+  (the mobile sidebar sheet, the command menu).
+- **F1 (aria-hidden-focus):** the shared `DropdownMenu` is `modal={false}` by
+  default. A modal Radix menu aria-hides every sibling of its portal, and the
+  sidebar wrapper holds focusable links; a non-modal menu hides nothing.
+  Escape, outside click and focus return stay with Radix; the cost is that
+  the page behind a menu stays scrollable and an outside click also reaches
+  its target. Only `UserMenu` and `ColumnToggle` use it; neither has an item
+  an outside click can trigger, and no page relies on the menu's scroll lock.
+- **Command menu focus return (found by the full e2e):** the menu is opened
+  by state (the Search button or ⌘K/Ctrl+K), so Radix had no trigger to
+  return to. It remembers the element focused at open and restores it on
+  close (`onCloseAutoFocus`), falling back to the Search button; the
+  shared `CommandDialog` passes `onCloseAutoFocus` through.
+- **T-P5A5 measures announced text:** a live region counts as announcing
+  when its text changes, not when its DOM is re-rendered with the same
+  text. One refresh changes exactly one region's text (the refresh
+  button's announcer); the sync badge keeps its text (20 of 20 runs).
 
 ### Responsive checks (unit P5R, 2026-12-01)
 

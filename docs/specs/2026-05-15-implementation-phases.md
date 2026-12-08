@@ -1539,11 +1539,14 @@ up building inside a unit; it never merges or skips the review.
       - **Decided 2026-11-17 (coordinator, under the user's delegation):** a lead has no "AWS-billed cost" tile (least privilege; AWS billing is account-level) and loses the Bedrock/AWS cost view of its teams (Access Control — *Navigation and landing by role*); the tile is not built
       - Tests (Rule 60.24a): one per-role navigation suite (each item absent and its route `404` for a role that may not see it); one e2e journey per role (admin, lead, user); axe clean and no horizontal scroll at 375 / 768 / 1024 / 1440
 - [ ] Add `ErrorBoundary` per section on every page (one chart failing doesn't crash the page) (workflow pilot candidate, one agent per page — *Workflow pilots*). *Units P5S1 and P5S2 (Round 5).*
-- [ ] Accessibility audit *Unit P5A (Round 6).*
+- [x] Accessibility audit *Unit P5A (Round 6).*
   > Smoke-level a11y is enforced continuously before Phase 5:
   > `apps/dashboard/e2e/accessibility.spec.ts` fails the suite on any
   > serious/critical axe (WCAG 2.0/2.1 A+AA) violation on every nav page.
   > This phase performs the full audit below on top of that floor.
+  > *(Superseded 2026-12-08, unit P5A:)* the floor is now any violation of any
+  > impact under the WCAG 2.0, 2.1 and 2.2 A and AA tags, per role, on every
+  > page and on the dialog states of Design System — *Accessibility audit*.
   - Contrast: 4.5:1 minimum (WCAG AA), target 7:1 (AAA) for key text
   - Keyboard navigation: all interactive elements reachable via Tab
   - aria-labels: icon-only buttons, charts, status indicators

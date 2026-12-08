@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 
@@ -47,18 +47,28 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
   const groups = navGroupsFor(effectiveScope);
   const entityGroups = useCommandMenuData(effectiveScope, open);
   const [search, setSearch] = useState("");
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  // WCAG 2.4.3 / T-P5A2: remember what had focus at open, restore it on close.
+  function rememberOpener() {
+    const active = document.activeElement;
+    openerRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+  }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
-        setOpen((previous) => !previous);
+        if (!open) rememberOpener();
+        setOpen(!open);
       }
     }
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [open]);
 
   function navigate(href: string) {
     setOpen(false);
@@ -68,19 +78,32 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          rememberOpener();
+          setOpen(true);
+        }}
         aria-label="Search… ⌘K — search pages"
         aria-keyshortcuts="Meta+K Control+K"
         title="Search (⌘K)"
-        className="text-muted-foreground border-border bg-background hover:bg-accent focus:ring-ring inline-flex h-9 w-full max-w-56 items-center gap-2 rounded-md border px-3 text-sm transition-colors focus:ring-2 focus:outline-hidden md:max-[1440px]:w-9 md:max-[1440px]:justify-center md:max-[1440px]:px-0"
+        className="text-muted-foreground border-border bg-background hover:bg-accent focus-visible:ring-focus-ring inline-flex h-9 w-full max-w-56 items-center gap-2 rounded-md border px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden md:max-[1440px]:w-9 md:max-[1440px]:justify-center md:max-[1440px]:px-0"
       >
         <SearchIcon className="size-4 shrink-0" />
         <span className="flex-1 text-left md:max-[1440px]:hidden">Search…</span>
         <Kbd className="md:max-[1440px]:hidden">⌘K</Kbd>
       </button>
 
-      <CommandDialog open={open} onOpenChange={setOpen}>
+      <CommandDialog
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const opener = openerRef.current;
+          const target = opener?.isConnected ? opener : triggerRef.current;
+          target?.focus();
+        }}
+      >
         <CommandInput
           placeholder="Search pages…"
           value={search}

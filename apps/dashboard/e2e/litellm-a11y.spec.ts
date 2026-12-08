@@ -333,20 +333,20 @@ async function open(page: Page, path: string) {
   await waitForHydration(page);
 }
 
-// Project standard (accessibility.spec.ts): WCAG 2 A/AA, serious or critical.
+// T-P5A6 (Design System - Accessibility audit): WCAG 2.0/2.1/2.2 A and AA, any
+// impact. This replaces the serious/critical floor for every scan in the file
+// (same page, role and state; one pass, Rule 60.24a).
 async function expectNoBlockingViolations(page: Page) {
   await waitForAnimations(page);
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(
-    results.violations
-      .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => ({
-        id: v.id,
-        impact: v.impact,
-        nodes: v.nodes.map((n) => n.target.join(" ")),
-      })),
+    results.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      nodes: v.nodes.map((n) => n.target.join(" ")),
+    })),
   ).toEqual([]);
 }
 
@@ -467,6 +467,43 @@ test.describe("axe per role and dialog state (L5 Accessibility floor)", () => {
     ).toBeVisible();
     await expectNoBlockingViolations(page);
   });
+
+  // T-P5A6: the LiteLLM Management pages per role, with data (moved from the
+  // unmocked matrix in accessibility.spec.ts; one pass per page and role).
+  for (const [role, pages] of [
+    [
+      "internal-admin",
+      [
+        "/dashboard/manage/litellm/organisation",
+        "/dashboard/manage/litellm/teams",
+        "/dashboard/manage/litellm/users",
+      ],
+    ],
+    [
+      "internal-auditor",
+      [
+        "/dashboard/manage/litellm/organisation",
+        "/dashboard/manage/litellm/teams",
+        "/dashboard/manage/litellm/users",
+      ],
+    ],
+    ["internal-org-admin", ["/dashboard/manage/litellm/teams"]],
+  ] as const) {
+    test(`${role}: the LiteLLM Organisation, teams and users pages with data are axe-clean (T-P5A6)`, async ({
+      page,
+      context,
+    }) => {
+      await signInAsTestUser(context, { roles: [role] });
+      await mockApi(page);
+      for (const path of pages) {
+        await open(page, path);
+        await expect(
+          page.getByRole("heading", { level: 1 }).first(),
+        ).toBeVisible();
+        await expectNoBlockingViolations(page);
+      }
+    });
+  }
 
   test("viewer: the standard 404 page is axe-clean (Access Control: Hidden means absent)", async ({
     page,

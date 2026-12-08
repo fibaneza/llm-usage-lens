@@ -24,7 +24,7 @@ function TeamsBody({ litellmUserId }: { litellmUserId: string }) {
         <li key={team.litellmTeamId}>
           <Link
             href={`/dashboard/manage/litellm/teams/${encodeURIComponent(team.litellmTeamId)}`}
-            className="focus-visible:ring-ring rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-focus-ring rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
             {team.alias ?? team.litellmTeamId}
           </Link>

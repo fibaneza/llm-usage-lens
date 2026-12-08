@@ -78,7 +78,7 @@ export function NativeTextarea({
       data-slot="native-textarea"
       className={cn(
         "border-input bg-background min-h-20 w-full rounded-md border px-3 py-2 text-sm shadow-xs outline-none",
-        "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+        "focus-visible:border-ring focus-visible:ring-focus-ring focus-visible:ring-[3px]",
         "aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}

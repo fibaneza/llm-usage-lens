@@ -70,7 +70,7 @@ export function SortableHeader({
     >
       <button
         type="button"
-        className="focus-visible:ring-ring inline-flex items-center gap-1 rounded-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
+        className="focus-visible:ring-focus-ring inline-flex items-center gap-1 rounded-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
         onClick={() =>
           void setParams({
             sort: sortKey,

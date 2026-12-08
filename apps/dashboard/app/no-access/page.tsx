@@ -11,7 +11,7 @@ export default async function NoAccessPage() {
         action={
           <a
             href={withBasePath("/sign-in")}
-            className="text-primary ring-ring rounded-md text-sm font-medium underline outline-none focus-visible:ring-2"
+            className="text-primary ring-focus-ring rounded-md text-sm font-medium underline outline-none focus-visible:ring-2"
           >
             Sign in again
           </a>

@@ -40,7 +40,7 @@ export function AccountIdBadge({ accountId }: { accountId: string }) {
         type="button"
         onClick={() => void copy()}
         aria-label={`Copy account ID ${formatted}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-focus-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none"
       >
         {status === "copied" ? (
           <Check className="size-3.5" aria-hidden />

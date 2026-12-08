@@ -320,7 +320,7 @@ function PasswordSignInSwitch({
             toggle.mutate({ enabled: !state.enabled, version: state.version });
           }}
           className={cn(
-            "focus-visible:ring-ring/50 relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent transition-colors outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50",
+            "focus-visible:ring-focus-ring relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent transition-colors outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50",
             state.enabled ? "bg-primary" : "bg-input",
           )}
         >

@@ -32,9 +32,9 @@ const GENERIC_FAILURE =
   "Those details are not right. Check them and try again.";
 
 const BUTTON_CLASS =
-  "bg-primary text-primary-foreground ring-ring rounded-md px-5 py-2.5 font-medium outline-none focus-visible:ring-2";
+  "bg-primary text-primary-foreground ring-focus-ring rounded-md px-5 py-2.5 font-medium outline-none focus-visible:ring-2";
 const FIELD_CLASS =
-  "border-border bg-background text-foreground ring-ring min-h-(--spacing-touch) rounded-md border px-3 py-2 outline-none focus-visible:ring-2 md:min-h-(--spacing-control)";
+  "border-border bg-background text-foreground ring-focus-ring min-h-(--spacing-touch) rounded-md border px-3 py-2 outline-none focus-visible:ring-2 md:min-h-(--spacing-control)";
 const GROUP_CLASS =
   "border-border bg-card flex w-full max-w-sm flex-col gap-3 rounded-md border p-4 text-left";
 
@@ -129,7 +129,7 @@ function PasswordGroup({ action }: { action: FormAction }) {
               aria-label={shown ? "Hide password" : "Show password"}
               aria-pressed={shown}
               onClick={() => setShown((value) => !value)}
-              className="text-muted-foreground ring-ring absolute inset-y-0 right-0 flex min-w-(--spacing-touch) items-center justify-center rounded-md outline-none focus-visible:ring-2 md:min-w-(--spacing-control)"
+              className="text-muted-foreground ring-focus-ring absolute inset-y-0 right-0 flex min-w-(--spacing-touch) items-center justify-center rounded-md outline-none focus-visible:ring-2 md:min-w-(--spacing-control)"
             >
               {shown ? (
                 <EyeOff aria-hidden="true" className="size-4" />
@@ -160,7 +160,7 @@ function MasterGroup({ action }: { action: FormAction }) {
         aria-expanded={open}
         aria-controls={`${base}-form`}
         onClick={() => setOpen((value) => !value)}
-        className="text-foreground ring-ring border-border rounded-md border px-5 py-2.5 font-medium outline-none focus-visible:ring-2"
+        className="text-foreground ring-focus-ring border-border rounded-md border px-5 py-2.5 font-medium outline-none focus-visible:ring-2"
       >
         Sign in as master user
       </button>

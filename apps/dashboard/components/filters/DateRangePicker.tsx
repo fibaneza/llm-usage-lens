@@ -45,7 +45,7 @@ function formatRangeLabel(range: DateRange): string {
 // primary). aria-pressed exposes the toggle state to assistive tech.
 function pillClassName(active: boolean): string {
   return cn(
-    "h-7 rounded-md px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    "h-7 rounded-md px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring",
     active
       ? "bg-primary text-primary-foreground"
       : "text-muted-foreground hover:text-foreground",

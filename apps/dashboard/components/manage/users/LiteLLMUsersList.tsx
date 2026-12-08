@@ -226,7 +226,7 @@ function RowName({ row }: { row: ViewRow }) {
   return row.litellmUser ? (
     <Link
       href={`/dashboard/manage/litellm/users/${encodeURIComponent(row.litellmUser.userId)}`}
-      className="focus-visible:ring-ring rounded-sm text-left font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+      className="focus-visible:ring-focus-ring rounded-sm text-left font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
     >
       {text}
     </Link>

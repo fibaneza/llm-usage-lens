@@ -90,4 +90,23 @@ test.describe("command menu with real data (T-P5C6)", () => {
 
     await expectNoBlockingViolations(page);
   });
+
+  // T-P5A2, WCAG 2.4.3 (Design System - Accessibility audit, command menu
+  // focus return): the menu is opened by state, so it restores the element
+  // focused before the shortcut.
+  test("Ctrl+K then Escape returns focus to the element focused before", async ({
+    page,
+  }) => {
+    const before = page.getByRole("button", { name: "Refresh data" });
+    await before.focus();
+    await expect(before).toBeFocused();
+
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await expect(before).toBeFocused();
+  });
 });

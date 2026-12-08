@@ -9,7 +9,7 @@ export default function HomePage() {
       </p>
       <Link
         href="/sign-in"
-        className="bg-primary text-primary-foreground ring-ring rounded-md px-4 py-2 font-medium outline-none focus-visible:ring-2"
+        className="bg-primary text-primary-foreground ring-focus-ring rounded-md px-4 py-2 font-medium outline-none focus-visible:ring-2"
       >
         Sign in
       </Link>

@@ -280,6 +280,106 @@ describe("compact-refresh token contrast", () => {
   });
 });
 
+// Design System spec - Accessibility audit (unit P5A), T-P5A1: the pairs below
+// extend the cases above (same pair and threshold is not repeated). A failing
+// row is an audit finding: darken the token, or record the pair as accepted
+// with its reason in the spec (T-P5A7) - never lower the floor.
+// `--color-ring` is translucent, so a foreground token is composited over its
+// opaque surface before the ratio is taken (what the user sees).
+function resolved(name: string, surfaceHex: string): string {
+  const match = css.match(new RegExp(`--color-${name}:\\s*([^;]+);`));
+  if (!match?.[1]) throw new Error(`token --color-${name} is not declared`);
+  const value = match[1].trim();
+  const hex = value.match(/^#([0-9a-fA-F]{6})$/);
+  if (hex) return value;
+  const rgba = value.match(
+    /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/,
+  );
+  if (!rgba?.[1] || !rgba[2] || !rgba[3])
+    throw new Error(`unsupported colour value: ${value}`);
+  const alpha = rgba[4] === undefined ? 1 : Number(rgba[4]);
+  const fg = [rgba[1], rgba[2], rgba[3]].map(Number);
+  const out = fg.map((f, i) => {
+    const b = parseInt(surfaceHex.slice(1 + i * 2, 3 + i * 2), 16);
+    return Math.round(f * alpha + b * (1 - alpha))
+      .toString(16)
+      .padStart(2, "0");
+  });
+  return `#${out.join("")}`;
+}
+
+function ratio(fgName: string, bgName: string): number {
+  const bg = token(bgName);
+  return contrast(resolved(fgName, bg), bg);
+}
+
+describe("audit text pairs reach 4.5:1 (T-P5A1, WCAG 1.4.3)", () => {
+  it.each([
+    ["foreground", "muted"],
+    ["card-foreground", "card"],
+    ["popover-foreground", "popover"],
+    ["accent-foreground", "accent"],
+    // A status fill that carries text must carry readable text (Badge, button).
+    ["warning-foreground", "warning"],
+    ["success-foreground", "success"],
+    ["sidebar-foreground", "sidebar"],
+    ["sidebar-primary-foreground", "sidebar-primary"],
+    ["sidebar-accent-foreground", "sidebar-accent"],
+    ["link", "primary-subtle"],
+    ["primary", "card"],
+    ["primary", "background"],
+    ["primary", "primary-subtle"],
+    ["destructive", "card"],
+  ])("%s on %s", (fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("audit controls, focus and graphics reach 3:1 (T-P5A1, WCAG 1.4.11, 2.4.11)", () => {
+  it.each(["background", "popover"])(
+    "control border (--color-input) on %s",
+    (surface) => {
+      expect(ratio("input", surface)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it("focus indicator (--color-focus-ring) on primary-subtle", () => {
+    expect(ratio("focus-ring", "primary-subtle")).toBeGreaterThanOrEqual(3);
+  });
+
+  // The sidebar's own indicator, over the sidebar and its hover surface.
+  it.each(["sidebar", "sidebar-accent"])(
+    "sidebar focus indicator (--color-sidebar-ring) on %s",
+    (surface) => {
+      expect(ratio("sidebar-ring", surface)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  // `--color-ring` is what shadcn primitives and ~18 components paint as the
+  // focus ring today: translucent, so it is measured composited over the
+  // surface. Either every use moves to `--color-focus-ring` and the token is
+  // made opaque and 3:1, or this stays red (inventory finding 1).
+  it.each(["card", "background"])(
+    "--color-ring composited over %s (the visible ring)",
+    (surface) => {
+      expect(ratio("ring", surface)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it("warning icon or fill on card", () => {
+    expect(ratio("warning", "card")).toBeGreaterThanOrEqual(3);
+  });
+
+  // Chart series are graphics (Design System - Chart Colors). Inventory
+  // finding 4: model-haiku is 2.49.
+  it.each(["model-opus", "model-sonnet", "model-haiku", "model-other"])(
+    "chart series --color-%s on card",
+    (name) => {
+      expect(ratio(name, "card")).toBeGreaterThanOrEqual(3);
+    },
+  );
+});
+
 // Design System -- Typography / Layout / Elevation (compact refresh): density
 // tokens live in globals.css and primitives consume only these names.
 describe("density tokens", () => {
