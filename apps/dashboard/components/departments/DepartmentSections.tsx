@@ -2,6 +2,8 @@
 
 import type { DepartmentDetailResponse } from "@llm-usage-lens/shared";
 import type { ColumnDef } from "@tanstack/react-table";
+import Link from "next/link";
+import { useMemo } from "react";
 
 import { LazyCostTrendChart } from "@/components/charts/LazyCharts";
 import { toTeamTrendSeries } from "@/components/charts/chart-data";
@@ -13,18 +15,27 @@ import { CostFigure, CountFigure, UsdFigure } from "@/components/table/figures";
 import { RankCell } from "@/components/table/RankingList";
 import { UsageTable } from "@/components/table/UsageTable";
 import type { DateRange } from "@/lib/date-range";
+import { withDateRange } from "@/lib/date-range-search-params";
 
 type Team = DepartmentDetailResponse["teams"][number];
 
-const TEAM_COLUMNS: ColumnDef<Team>[] = [
+const teamColumns = (
+  urlRange: Record<string, string | null>,
+): ColumnDef<Team>[] => [
   {
     accessorKey: "teamName",
     header: "Team",
     enableHiding: false,
     cell: ({ row }) => (
-      <span className="[overflow-wrap:anywhere] whitespace-normal">
+      <Link
+        className="text-primary break-words underline-offset-4 hover:underline md:whitespace-nowrap"
+        href={withDateRange(
+          `/dashboard/teams/${encodeURIComponent(row.original.teamId)}`,
+          { get: (key) => urlRange[key] ?? null },
+        )}
+      >
         {row.original.teamName}
-      </span>
+      </Link>
     ),
   },
   numericColumn<Team>({
@@ -57,6 +68,7 @@ const TEAM_COLUMNS: ColumnDef<Team>[] = [
 type DepartmentSectionsProps = {
   department: DepartmentDetailResponse;
   range: DateRange;
+  urlRange: Record<string, string | null>;
 };
 
 // The three data sections under the header (implementation-phases Phase 4.4),
@@ -66,7 +78,13 @@ type DepartmentSectionsProps = {
 export function DepartmentSections({
   department,
   range,
+  urlRange,
 }: DepartmentSectionsProps) {
+  const { dateFrom, dateTo } = urlRange;
+  const columns = useMemo(
+    () => teamColumns({ dateFrom: dateFrom ?? null, dateTo: dateTo ?? null }),
+    [dateFrom, dateTo],
+  );
   const resetKey = `${range.dateFrom}:${range.dateTo}`;
   const between = `between ${range.dateFrom} and ${range.dateTo}`;
   const teamNames = Object.fromEntries(
@@ -85,7 +103,7 @@ export function DepartmentSections({
         ) : (
           <UsageTable<Team>
             data={department.teams}
-            columns={TEAM_COLUMNS}
+            columns={columns}
             getRowId={(row) => row.teamId}
             initialSort={{ id: "cost", desc: true }}
             caption="Teams in this department"

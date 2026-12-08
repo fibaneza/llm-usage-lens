@@ -524,7 +524,7 @@ Sortable data table columns:
 ### Department Detail Page
 
 - `PageHeader`: breadcrumb, department name (`h2`), the "Bedrock service charges only" scope note; KPI row with total cost, tokens and invocations, and the previous-period comparison as a compact strip in the same row (agent decision, 2026-11-16: the separate comparison block repeated the KPIs)
-- Teams breakdown table (sortable)
+- Teams breakdown table (sortable). Each team name links to that team's detail page (`/dashboard/teams/<id>`) and keeps the current date range in the URL, as on Cost by team (agent decision, unit DTL1, 2026-12-09: P5J found no way to drill from a department to its teams). Every row links: Department Detail and Team Detail share one guard (a global reader, `requireGlobalReader`), so a caller who sees the department may open each of its teams.
 - Cost over time: stacked area by team
 - Top users in this department: ranked list
 
@@ -2080,10 +2080,10 @@ Agent decisions (unit P5J, 2026-12-09; Rule 00.3):
   page reopens the last tab with the range kept. Ranking's tab state
   replaces the history entry, so Back does not step through tabs; that is
   the shipped behaviour, not changed here.
-- **T-P5J4 path.** The department detail's teams table has no link to a
-  team, so the journey reaches team detail through *Cost by team* and
-  returns with the breadcrumb and Back, checking the range in each URL and
-  request.
+- **T-P5J4 path.** The journey goes Department → detail → team detail
+  through the teams table's link (added by unit DTL1, 2026-12-09; P5J had
+  found it missing and went through *Cost by team*), and returns with the
+  breadcrumb and Back, checking the range in each URL and request.
 - **T-P5J5 uses a stateful in-test registry** (`page.route`), as
   `settings.spec.ts` does: the journey proves what the page shows at each
   step and focus return after each dialog; the account writes are proven

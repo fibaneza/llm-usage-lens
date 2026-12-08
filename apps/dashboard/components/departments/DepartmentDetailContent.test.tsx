@@ -705,3 +705,78 @@ describe("DepartmentDetailContent -- team trend with a flagged day (W7, PM-D3)",
     ).toBeNull();
   });
 });
+
+// Design System -- Department Detail Page (DTL1): each team name in the teams
+// breakdown links to /dashboard/teams/<encoded id> and carries the URL date
+// range, as Cost by team does (withDateRange).
+describe("DepartmentDetailContent -- Design System -- Department Detail Page (DTL1) team links", () => {
+  const ODD_ID = "team/x & y";
+  const withOddTeam = departmentDetailFixture({
+    teamCount: 2,
+    teams: [
+      ...CURRENT.teams.slice(0, 1),
+      { ...CURRENT.teams[1]!, teamId: ODD_ID, teamName: "Odd Team" },
+    ],
+  });
+
+  function hrefOf(name: string): URL {
+    const link = within(section("Teams breakdown")).getByRole("link", {
+      name,
+    });
+    return new URL(link.getAttribute("href") ?? "", "http://localhost");
+  }
+
+  it("links each team name to its detail page with the URL range kept", async () => {
+    stubApi({ departmentDetail: detailFor() });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    for (const [name, id] of [
+      ["Platform", "team-a"],
+      ["Research", "team-b"],
+    ] as const) {
+      const href = hrefOf(name);
+      expect(href.pathname).toBe(`/dashboard/teams/${id}`);
+      expect(href.searchParams.get("dateFrom")).toBe(RANGE.dateFrom);
+      expect(href.searchParams.get("dateTo")).toBe(RANGE.dateTo);
+    }
+  });
+
+  it("URL-encodes a team id that needs it", async () => {
+    stubApi({ departmentDetail: detailFor(withOddTeam) });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, URL_PARAMS);
+    await loaded();
+
+    const link = within(section("Teams breakdown")).getByRole("link", {
+      name: "Odd Team",
+    });
+    expect(link.getAttribute("href")).toMatch(
+      new RegExp(`^/dashboard/teams/${encodeURIComponent(ODD_ID)}\\?`),
+    );
+  });
+
+  it("carries a different custom from/to range unchanged", async () => {
+    const custom = { dateFrom: "2026-02-01", dateTo: "2026-02-14" };
+    stubApi({ departmentDetail: detailFor() });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />, {
+      searchParams: custom,
+    });
+    await loaded();
+
+    const href = hrefOf("Platform");
+    expect(href.searchParams.get("dateFrom")).toBe(custom.dateFrom);
+    expect(href.searchParams.get("dateTo")).toBe(custom.dateTo);
+  });
+
+  it("adds no range params when the URL has none (default preset)", async () => {
+    stubApi({ departmentDetail: detailFor() });
+    renderWithProviders(<DepartmentDetailContent id="dept-eng" />);
+    await loaded();
+
+    expect(
+      within(section("Teams breakdown"))
+        .getByRole("link", { name: "Platform" })
+        .getAttribute("href"),
+    ).toBe("/dashboard/teams/team-a");
+  });
+});

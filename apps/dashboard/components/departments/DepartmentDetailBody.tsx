@@ -176,7 +176,11 @@ export function DepartmentDetailBody({
               ]}
             />
           </div>
-          <DepartmentSections department={department} range={range} />
+          <DepartmentSections
+            department={department}
+            range={range}
+            urlRange={urlRange}
+          />
         </>
       ) : (
         <EmptyState

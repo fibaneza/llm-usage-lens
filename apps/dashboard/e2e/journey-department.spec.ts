@@ -5,10 +5,12 @@ import { signInAsTestUser } from "./support/session";
 import { stubUsageSourceReads } from "./support/usage-source-stubs";
 
 // T-P5J4 (Design System - Journeys): Department -> detail -> team detail and
-// back, with the date range kept. Single-page link and breadcrumb hrefs are
-// asserted by departments, department-detail, teams and team-detail specs; this
-// journey follows them in one browser session. Every /api read is fulfilled
-// from fixtures (Rule 60.24).
+// back, with the date range kept. The drill-down uses the team link in the
+// department detail's teams table (Design System - Department Detail Page,
+// DTL1), not the sidebar. Single-page link and breadcrumb hrefs are asserted
+// by departments, department-detail, teams and team-detail specs; this journey
+// follows them in one browser session. Every /api read the pages make is
+// fulfilled from fixtures (Rule 60.24).
 const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
 const START = `/dashboard/departments?dateFrom=${RANGE.dateFrom}&dateTo=${RANGE.dateTo}`;
 
@@ -61,7 +63,7 @@ const TEAM_DETAIL = {
   users: [],
 };
 
-// Every API read the four pages make, with the range of each recorded so the
+// Every API read the three pages make, with the range of each recorded so the
 // journey can prove no page fell back to its default range.
 async function mockApi(page: Page): Promise<URL[]> {
   const seen: URL[] = [];
@@ -114,24 +116,15 @@ test.describe("T-P5J4 journey: department -> detail -> team detail and back, ran
 
     await expect(page).toHaveURL(/\/dashboard\/departments\/dept-eng\?/);
     expectRange(page.url());
-    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(
       page.getByRole("heading", { name: "Engineering" }).first(),
     ).toBeVisible();
 
-    await breadcrumb.getByRole("link", { name: "Departments" }).click();
-    await expect(page).toHaveURL(/\/dashboard\/departments\?/);
-    expectRange(page.url());
-    await expect(page.getByRole("link", { name: "Engineering" })).toBeVisible();
-
+    // Drill down through the teams table link, not the sidebar.
     await page
-      .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { name: "Cost by team", exact: true })
+      .getByRole("region", { name: "Teams breakdown" })
+      .getByRole("link", { name: "Platform" })
       .click();
-    await expect(page).toHaveURL(/\/dashboard\/teams\?/);
-    expectRange(page.url());
-
-    await page.getByRole("link", { name: "Platform" }).click();
     await expect(page).toHaveURL(/\/dashboard\/teams\/team-a\?/);
     expectRange(page.url());
     await expect(
