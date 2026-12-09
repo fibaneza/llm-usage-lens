@@ -1619,7 +1619,7 @@ Phase 4 (all sub-phases complete).
 - [ ] Deploy `CostExplorerReadRole` to the management account (single plain-CloudFormation stack, separate from the collector SAM stack)
   - **Open (user, 2026-11-14; ask before Phase 6):** confirm company policy allows a role in the management account with `ce:GetCostAndUsage`. If it does not, Cost Explorer is unavailable and every day's cost becomes a list-price estimate from the price table (`costFinalized` never `true`); that is a System Architecture amendment before the collector is built *Answered 2026-12-01 (user, Q-56-2): allowed.*
   - `ce:GetCostAndUsage`
-  - Trust: `BedrockCollectorLambdaRole` in the observability account
+  - Trust: `BedrockCollectorLambdaRole` in the observability account *(renamed `llm-usage-lens-<env>-collector` by unit CL5, 2026-12-09; System Architecture — *IAM Architecture*)*
 - [ ] Evaluate Bedrock **model invocation logs** as an attribution source (user sample 2026-11-14, `schemaType: ModelInvocationLog`): each record carries `identity.arn`, `modelId` (inference-profile ARN, e.g. `au.` profiles), input, output and cache token counts and `inferenceRegion` — compare with CloudTrail Lake for per-user attribution and cache-token pricing; adopting it is a System Architecture amendment
 - [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector SAM stack) and deploy permissions in the management account (`CostExplorerReadRole` stack); used by the CD `deploy` job, no static AWS keys in CI
 
@@ -1679,7 +1679,7 @@ Phase 4 (all sub-phases complete).
   - `BedrockCollectorLambdaRole` execution policy: `cloudwatch:GetMetricData`/`ListMetrics`, `cloudtrail:StartQuery`/`GetQueryResults`, `sts:AssumeRole` on `CostExplorerReadRole`, `dynamodb:PutItem`/`BatchWriteItem`/`GetItem`/`Query`/`Scan` on the `bedrock-usage` table, CloudWatch Logs
   - `AWS::DynamoDB::Table` `bedrock-usage` (PK/SK + GSI1, TTL on `DailyRollup`) — production table owned by this stack; `scripts/create-table.ts` stays DynamoDB-Local-only
   - `AWS::CloudWatch::Alarm` on EventBridge/Lambda invocation failures
-- [ ] Configure SAM `BuildMethod: esbuild` to bundle the `@llm-usage-lens/shared` workspace dependency into the artifact; verify the built bundle contains the shared code
+- [ ] Configure SAM `BuildMethod: esbuild` to bundle the `@llm-usage-lens/shared` workspace dependency into the artifact; verify the built bundle contains the shared code *(superseded 2026-12-09 by unit CL5: the CDK `NodejsFunction` bundles with esbuild at synth, T-CL30)*
 - [ ] Error handling: partial failures (some accounts fail, others succeed → SyncStatus = "partial")
 - [ ] Tests: unit tests for model normalization, usage-type classification (against captured real usage types), the `cost` invariant, data merging, cost estimation formula
 - [ ] Deploy to the observability account via `sam build && sam deploy` (CD `deploy` job, OIDC-assumed role)

@@ -189,7 +189,7 @@ AWS Organization
 │     ├── CloudWatch cross-account observability — MONITORING account
 │     ├── DynamoDB table: bedrock-usage
 │     ├── EventBridge Rule (cron: every 1 hour)
-│     └── Lambda: bedrock-cost-collector (BedrockCollectorLambdaRole)
+│     └── Lambda: llm-usage-lens-<env>-collector (role llm-usage-lens-<env>-collector)
 │           │
 │           ├── Cost Explorer (assume CostExplorerReadRole in management account)
 │           │     └── GetCostAndUsage
@@ -285,15 +285,21 @@ userCost = (userTokensForModel / cloudWatchModelTokens) × accountModelCost
 
 ### Lambda Execution Role (Observability Account)
 
-**Role name:** `BedrockCollectorLambdaRole`
+**Role name:** `llm-usage-lens-<env>-collector` *(amended 2026-12-09, unit CL5;
+previously `BedrockCollectorLambdaRole`. Agent decision: a fixed per-environment
+name like the dashboard's task role, so `dev` and `prod` can share an account and
+the FoundationStack's table resource policy and key policy can match it by ARN
+before the CollectorStack exists — Platform spec, *Data isolation*.)*
 
-Permissions:
-- `cloudwatch:GetMetricData`, `cloudwatch:ListMetrics` — cross-account observability queries (the observability account is the monitoring account)
-- `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries
-- `bedrock:ListTagsForResource` (and/or `tag:GetResources` if using Resource Groups Tagging API) — resolve `service=<name>` on inference profile ARNs when tags are not present on CloudTrail events; validate required APIs against a sample event in Phase 6
+Permissions (exactly these; asserted by `infra/test/collector-stack.test.ts`,
+T-CL28):
+- `cloudwatch:GetMetricData`, `cloudwatch:ListMetrics` — cross-account observability queries (the observability account is the monitoring account); neither supports a resource-level permission
+- `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries, on the one event data store (`eventDataStoreId`)
+- `bedrock:GetInferenceProfile`, `bedrock:ListTagsForResource` on `ap-southeast-2` inference-profile and application-inference-profile ARNs of any account, and `bedrock:GetProvisionedModelThroughput` on `ap-southeast-2` provisioned-model ARNs — profile ARN to model (*Proposed collector amendments*, item 1) and the service tag (*Inference profile tag resolution*); validate the cross-account calls against a sample event in Phase 6
 - `sts:AssumeRole` on `arn:aws:iam::{managementAccountId}:role/CostExplorerReadRole`
-- `dynamodb:PutItem`, `dynamodb:BatchWriteItem`, `dynamodb:GetItem`, `dynamodb:Query`, `dynamodb:Scan` on the `bedrock-usage` table
-- `logs:CreateLogGroup`, `logs:CreateLogStream`, `logs:PutLogEvents` — CloudWatch Logs
+- `dynamodb:PutItem`, `dynamodb:BatchWriteItem` on the `bedrock-usage` table, `dynamodb:LeadingKeys` ∈ `ACCT#*`, `SYSTEM`; `dynamodb:GetItem`, `dynamodb:Query` on the table, `dynamodb:LeadingKeys` ∈ `ACCT#*`; `dynamodb:Scan` on the table only until unit CL6 moves the registry read to a `Query` on the registry index (T-CL33)
+- `kms:Decrypt`, `kms:GenerateDataKey` on the CMK that encrypts the table
+- `logs:CreateLogStream`, `logs:PutLogEvents` on its own log group `/llm-usage-lens/<env>/collector` — no `logs:CreateLogGroup`, because the stack creates the group (agent decision, CL5)
 
 ### Cost Explorer Role (Management Account)
 
@@ -303,7 +309,7 @@ Permissions:
 - `ce:GetCostAndUsage`
 
 Trust policy:
-- Allows `arn:aws:iam::{observabilityAccountId}:role/BedrockCollectorLambdaRole`
+- Allows the observability account root, narrowed by `aws:PrincipalArn` = `arn:aws:iam::{observabilityAccountId}:role/llm-usage-lens-<env>-collector` (amended 2026-12-09, CL5: a principal condition, so the role can be created before or after the collector role; template in `docs/guides/aws-infrastructure.md` §5a)
 
 This is the **only** cross-account role assumption in the design — a single hop, independent of the number of member accounts.
 
@@ -339,7 +345,7 @@ When a new team account joins the organization, it auto-links for CloudWatch obs
 | **AWS STS** | Single cross-account hop for Cost Explorer | Observability → Management | Runtime |
 | **AWS IAM** | Collector role + Cost Explorer role | Observability + Management | Setup |
 | **AWS CloudFormation** | `CostExplorerReadRole` stack (plain CFN) | Management | Setup (one-time) |
-| **AWS SAM** | `bedrock-cost-collector` stack — Lambda, EventBridge rule, IAM role, alarm, DynamoDB table | Observability | CD (see Infrastructure as Code) |
+| **AWS CDK** | `LlmUsageLens-<env>-Collector` stack — Lambda, EventBridge rule, IAM role, log group, alarms (the table is the FoundationStack's) | Observability | User deploy (see Infrastructure as Code; SAM until 2026-12-09) |
 
 ## Future / Optional Services
 
@@ -353,31 +359,36 @@ Not used: **Amazon Security Lake** — a security-operations data lake in OCSF f
 
 ## Lambda Configuration
 
-- **Runtime:** Node.js 22.x *(the collector Lambda; the dashboard moved to Node.js 24 on 2026-11-18 at the user's direction — align the collector runtime when Phase 6 builds it, if Lambda supports 24 then)*
+- **Runtime:** Node.js 24.x on arm64 *(aligned with the dashboard by unit CL5, 2026-12-09: Lambda supports Node.js 24; arm64 is the cheaper architecture and the bundle has no native module)*
 - **Timeout:** 5 minutes (CloudTrail Lake SQL polling plus CloudWatch and Cost Explorer queries can take 2-3 minutes for large orgs)
 - **Memory:** 512 MB (sufficient for in-memory merge of all account data)
-- **Concurrency:** Reserved concurrency 1 (single instance, no parallel invocations needed — hourly cron)
+- **Concurrency:** Reserved concurrency 1 (single instance, no parallel invocations needed — hourly cron; also the stale-run guard, implementation-phases — CL5)
+- **Retries:** none for a failed asynchronous invocation *(agent decision, CL5, 2026-12-09: the next hourly run re-collects yesterday and today, so a retry adds only Cost Explorer and CloudTrail Lake charges)*
+- **Schedule:** an EventBridge rule, `cron(0 * * * ? *)` — every UTC hour, matching `nextScheduledAt` (T-CL16)
+- **Alarms:** Lambda `Errors` ≥ 1 in an hour, and the rule's `FailedInvocations` ≥ 1 in an hour, to the dashboard's existing SNS topic (Known Limitation 7). A `partial` run is not an error to Lambda; it shows in `SyncStatus`
 
 ## Infrastructure as Code
 
-**Dashboard hosting (decided 2026-11-09):** AWS ECS Fargate behind an imported or internal ALB, defined in a CDK app (`infra/`: FoundationStack, DashboardServiceStack; CollectorStack in Phase 6) — see the [Platform spec](2026-11-10-platform.md). The `bedrock-usage` table moves to the CDK FoundationStack when RP lands; the SAM stack below then stops defining it, and moving the collector itself to CDK is a Phase 6 amendment.
+**Dashboard hosting (decided 2026-11-09):** AWS ECS Fargate behind an imported or internal ALB, defined in a CDK app (`infra/`: FoundationStack, DashboardServiceStack; CollectorStack in Phase 6) — see the [Platform spec](2026-11-10-platform.md). The `bedrock-usage` table moves to the CDK FoundationStack when RP lands; the SAM stack below then stops defining it, and moving the collector itself to CDK is a Phase 6 amendment *(done 2026-12-09, unit CL5: the CollectorStack below)*.
 
-Two IaC artifacts, both deployed through the CloudFormation control plane to different accounts: *(Superseded 2026-12-01 for the collector: implementation-phases — Round 5 moves it to a CDK CollectorStack, synth only; unit CL5 rewrites this section.)*
+Two IaC artifacts, both deployed through the CloudFormation control plane to different accounts *(rewritten 2026-12-09 by unit CL5; implementation-phases — Round 5, D-C-1: the collector moved from SAM to a CDK `CollectorStack`, synthesised only — deploying is the user's action)*:
 
 | Stack | Tool | Account | Resources |
 |-------|------|---------|-----------|
-| `cost-explorer-read-role` | Plain CloudFormation (YAML) | Management | `CostExplorerReadRole` only — trust policy to `BedrockCollectorLambdaRole` |
-| `bedrock-cost-collector` | AWS SAM (`apps/collector/template.yaml`) | Observability | Lambda function, execution role, log group, EventBridge hourly rule, CloudWatch failure alarm, `bedrock-usage` DynamoDB table |
+| `cost-explorer-read-role` | Plain CloudFormation (YAML) | Management | `CostExplorerReadRole` only — trust policy to the collector role |
+| `LlmUsageLens-<env>-Collector` | AWS CDK (`infra/lib/collector-stack.ts`) | Observability (the dashboard's account, Q-56-1) | Lambda function, execution role, log group, EventBridge hourly rule, two failure alarms |
 
-**Why SAM for the collector.** The collector is a pure serverless workload — `AWS::Serverless::Function` collapses the function, its IAM role, log group, and the EventBridge schedule into one resource with an inline `Events:` block. `sam build` bundles the TypeScript; `sam local invoke` exercises the handler against DynamoDB Local before deploy. A SAM template *is* a CloudFormation template (the `Serverless` transform), so it deploys through the same control plane as the plain-CFN role stack — one paradigm, no second IaC tool.
+**Why CDK for the collector (D-C-1).** The table, its resource policy, the CMK and the SSM parameters are already CDK in `infra/`, so one IaC tool and one test project (`pnpm test:infra`) cover every stack of the observability account. The stack is built only when the collector inputs `costExplorerRoleArn` and `eventDataStoreId` are set (Platform spec — *Inputs*).
 
-**Why plain CFN for `CostExplorerReadRole`.** A single IAM role in a different account, deployed once. The SAM transform adds nothing — keep it a minimal standalone template.
+**Why plain CFN for `CostExplorerReadRole`.** A single IAM role in a different account, deployed once. Keep it a minimal standalone template; the runbook holds it, because it carries real account ids as parameters (Rule 50.9).
 
-**DynamoDB table ownership.** The production `bedrock-usage` table is defined in the SAM template (`AWS::DynamoDB::Table`) and owned by the collector stack — PK/SK + GSI1, TTL on `DailyRollup`. `scripts/create-table.ts` is **DynamoDB-Local-only** and never touches AWS. The SAM template is the source of truth for the production schema; the two must be kept in sync by hand.
+**DynamoDB table ownership.** The production `bedrock-usage` table belongs to the CDK FoundationStack (Platform spec — *Created resources*). The CollectorStack reads its name, ARN and CMK ARN from the FoundationStack's SSM parameters, never from exports, and undeploying the collector leaves the table. `scripts/create-table.ts` is **DynamoDB-Local-only** and never touches AWS.
 
-**Monorepo bundling.** The collector imports `@llm-usage-lens/shared` as a `workspace:*` dependency, which cannot be resolved at Lambda runtime. SAM's `BuildMethod: esbuild` must inline the shared package into the artifact — configure `esbuild` with the shared package source on its resolve path, or run `pnpm --filter collector deploy` to produce a flattened `node_modules` before `sam build`. Verify the built bundle contains the shared code in Phase 6.
+**Monorepo bundling.** The collector imports `@llm-usage-lens/shared` as a `workspace:*` dependency, which cannot be resolved at Lambda runtime. The CDK `NodejsFunction` bundles `apps/collector/src/lambda.ts` with esbuild at synth (repo-root `esbuild` devDependency), inlining the shared package and the AWS SDK (`externalModules: []`, so the bundle pins the SDK the tests ran against); asserted by `infra/test/collector-bundle.test.ts` (T-CL30).
 
-**Credentials.** Both stacks deploy from GitHub Actions using an OIDC-assumed IAM role — no static AWS keys in CI, consistent with the AWS SDK default credential chain rule. The deploy role itself is created once during one-time setup.
+**Lambda entry.** `apps/collector/src/lambda.ts` calls `loadConfig` (the T-CL19 region guard) before it builds any client, and builds clients through the default credential chain only — no credentials, keys or endpoint. The source adapters are unit CL4; until it lands the entry refuses to run (`src/sources/create-sources.ts`), and the deploy waits for it.
+
+**Credentials.** Deploys use the person's SSO session (`AWS_PROFILE`), or later a GitHub Actions OIDC-assumed role scoped to the CollectorStack — no static AWS keys, consistent with the AWS SDK default credential chain rule.
 
 ## Known Limitations
 
@@ -597,7 +608,7 @@ CloudTrail user/service token sums may not equal CloudWatch model totals (sampli
 > stays `other` with the ARN kept until a captured example exists
 > (T-CL24). The two read actions join the collector role with unit CL5.
 
-1. **Resolve ARN-form model IDs before normalization.** CloudTrail and CloudWatch can report an application inference profile ARN (the v1 `byService` mechanism) or a provisioned-model ARN instead of a foundation-model ID. Today these normalize to `other`. Proposed: the collector resolves profile ARNs with `bedrock:GetInferenceProfile` and provisioned-model ARNs with `bedrock:GetProvisionedModelThroughput` to the underlying foundation model, then calls `normalizeModelId`. Results are cached per run, and the two read actions are added to `BedrockCollectorLambdaRole`. An unresolvable ARN stays `other` with the ARN in `rawModelIds` (Data Model spec — *Model ID Normalization*). Cross-account resolution needs the same validation as *Inference profile tag resolution* step 2.
+1. **Resolve ARN-form model IDs before normalization.** CloudTrail and CloudWatch can report an application inference profile ARN (the v1 `byService` mechanism) or a provisioned-model ARN instead of a foundation-model ID. Today these normalize to `other`. Proposed: the collector resolves profile ARNs with `bedrock:GetInferenceProfile` and provisioned-model ARNs with `bedrock:GetProvisionedModelThroughput` to the underlying foundation model, then calls `normalizeModelId`. Results are cached per run, and the two read actions are added to the collector role (`llm-usage-lens-<env>-collector` since CL5). An unresolvable ARN stays `other` with the ARN in `rawModelIds` (Data Model spec — *Model ID Normalization*). Cross-account resolution needs the same validation as *Inference profile tag resolution* step 2.
 2. **Widen the CloudTrail event filter to the Converse API.** Step 3 and the sample query match only `InvokeModel`/`InvokeModelWithResponseStream`. Calls made through `Converse`/`ConverseStream` would then be missing from `byUser`/`byService`. Proposed: `eventName IN ('InvokeModel', 'InvokeModelWithResponseStream', 'Converse', 'ConverseStream')`; confirm the event names on real events in Phase 6. **Batch inference** jobs have no per-call CloudTrail invocation events, so batch tokens have no user or service attribution (Data Model spec — *Token-based charges that stay model cost*).
 3. **Zero-denominator rule for the proportional split.** When a model has cost on an account-day but zero CloudWatch tokens (for example batch-only usage, or a metric gap), `entity tokens ÷ CloudWatch model tokens` is undefined. Proposed: never divide by zero. Attribute the whole model cost to a reserved `_unattributed` key in both `byUser` and `byService` (`costEstimated: true`, zero tokens and invocations). Also put the residual there when CloudTrail attribution sums to less than the model cost, so the per-model attribution maps sum to the model cost. `_unattributed` is distinct from `_untagged`, which means a call with no service tag.
 4. **Ground-truth the Cost Explorer `SERVICE` filter (unverified, high impact).** Third-party models, possibly including Anthropic Claude, may bill through AWS Marketplace under per-model `SERVICE` names rather than the Bedrock service. If so, `Service = AmazonBedrock` would miss Claude cost entirely. Phase 6 ground-truth check: run read-only `aws ce get-dimension-values --dimension SERVICE` over a recent window in the bedrock-simulator sandbox. Record every `SERVICE` value that carries Bedrock usage, and set the collector filter to that explicit list (see *Cost Explorer `USAGE_TYPE` classification* — Third-party model billing).

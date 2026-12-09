@@ -275,3 +275,55 @@ describe.each(["dev", "prod"] as const)(
     });
   },
 );
+
+// Platform spec - "Data isolation" (Who may read or write the table: the
+// collector role from Phase 6; Encryption key) - unit CL5, T-CL28. The
+// collector role is named only when the collector inputs are set.
+describe.each(["dev", "prod"] as const)(
+  "FoundationStack with the collector (%s)",
+  (env) => {
+    const collectorRole = `llm-usage-lens-${env}-collector`;
+    const withCollector = () => {
+      const app = new App();
+      const stack = new FoundationStack(app, "Infra", {
+        appEnv: env,
+        collector: true,
+        env: { account: ACCOUNT, region: REGION },
+      });
+      return Template.fromStack(stack);
+    };
+
+    it("lets the collector role past the table resource policy", () => {
+      const deny = tablePolicyStatements(withCollector()).find(
+        (st) =>
+          st.Effect === "Deny" &&
+          st.Condition?.ArnNotEquals?.["aws:PrincipalArn"] !== undefined,
+      ) as Json;
+      expect(principalArns(deny)).toContain(collectorRole);
+      expect(principalArns(deny)).toContain(`llm-usage-lens-${env}-task`);
+    });
+
+    it("lets the collector role use the CMK by aws:PrincipalArn only", () => {
+      const [key] = Object.values(
+        withCollector().findResources("AWS::KMS::Key"),
+      );
+      const statements = (key?.Properties as Json).KeyPolicy
+        .Statement as Json[];
+      const grant = statements.find((st) =>
+        JSON.stringify(st.Condition ?? {}).includes(collectorRole),
+      ) as Json;
+      expect(grant).toBeDefined();
+      expect(actionsOf(grant).sort()).toEqual([
+        "kms:Decrypt",
+        "kms:GenerateDataKey",
+      ]);
+      expect(JSON.stringify(grant.Principal)).toContain(":root");
+      expect(JSON.stringify(grant.Condition)).not.toContain("kms:ViaService");
+    });
+
+    it("names no collector role without the collector inputs", () => {
+      const { template } = build(env);
+      expect(JSON.stringify(template.toJSON())).not.toContain(collectorRole);
+    });
+  },
+);

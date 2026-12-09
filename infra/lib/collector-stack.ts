@@ -1,0 +1,256 @@
+import { fileURLToPath } from "node:url";
+
+import { ArnFormat, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
+import type { StackProps } from "aws-cdk-lib";
+import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as cwActions from "aws-cdk-lib/aws-cloudwatch-actions";
+import * as events from "aws-cdk-lib/aws-events";
+import * as targets from "aws-cdk-lib/aws-events-targets";
+import * as iam from "aws-cdk-lib/aws-iam";
+import * as kms from "aws-cdk-lib/aws-kms";
+import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
+import * as logs from "aws-cdk-lib/aws-logs";
+import * as sns from "aws-cdk-lib/aws-sns";
+import * as ssm from "aws-cdk-lib/aws-ssm";
+import type { Construct } from "constructs";
+import { SYSTEM_PK } from "@llm-usage-lens/shared";
+
+import { ssmPrefix } from "./inputs";
+import type { AppEnv, CollectorInputs } from "./inputs";
+
+// Source: docs/specs/2026-11-10-platform.md - "Created resources"
+// (CollectorStack) and "Data isolation" (Collector row);
+// docs/specs/2026-05-15-system-architecture.md - "IAM Architecture",
+// "Lambda Configuration", "Infrastructure as Code"; implementation-phases -
+// Round 5, unit CL5 (synth only: runs never deploy). Like the
+// DashboardServiceStack, it reads FoundationStack values through SSM
+// parameter names, never CloudFormation exports.
+
+export type CollectorStackProps = StackProps &
+  CollectorInputs & {
+    appEnv: AppEnv;
+    alarmTopicArn: string;
+  };
+
+/**
+ * The collector role's fixed name. The FoundationStack's table resource
+ * policy and key policy match it by ARN before this stack exists.
+ */
+export function collectorRoleName(env: AppEnv): string {
+  return `llm-usage-lens-${env}-collector`;
+}
+
+const repoPath = (relative: string) =>
+  fileURLToPath(new URL(`../../${relative}`, import.meta.url));
+
+// Partition keys the collector writes (Rule 20; Platform - Data isolation):
+// the DailyRollup items under ACCT#* and the SyncStatus item under SYSTEM.
+const WRITE_LEADING_KEYS = ["ACCT#*", SYSTEM_PK];
+const READ_LEADING_KEYS = ["ACCT#*"];
+
+export class CollectorStack extends Stack {
+  constructor(scope: Construct, id: string, props: CollectorStackProps) {
+    super(scope, id, props);
+    const prefix = ssmPrefix(props.appEnv);
+    const functionName = collectorRoleName(props.appEnv);
+
+    const infraParam = (name: string) =>
+      ssm.StringParameter.valueForStringParameter(
+        this,
+        `${prefix}/infra/${name}`,
+      );
+    const tableName = infraParam("table-name");
+    const tableArn = infraParam("table-arn");
+    const key = kms.Key.fromKeyArn(this, "Cmk", infraParam("kms-key-arn"));
+
+    // The FoundationStack's key policy lets CloudWatch Logs use the CMK for
+    // /llm-usage-lens/* groups. The stack owns the group, so the role needs
+    // no logs:CreateLogGroup. Operational logs only (no audit record), so the
+    // group goes with the stack: a retained group with this fixed name would
+    // block the next deploy.
+    const logGroup = new logs.LogGroup(this, "CollectorLogs", {
+      logGroupName: `${prefix}/collector`,
+      retention: logs.RetentionDays.THREE_MONTHS,
+      encryptionKey: key,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    const role = new iam.Role(this, "CollectorRole", {
+      roleName: collectorRoleName(props.appEnv),
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "LLM Usage Lens hourly Bedrock cost collector",
+    });
+    for (const statement of this.roleStatements(props, {
+      tableArn,
+      keyArn: key.keyArn,
+      logGroupArn: logGroup.logGroupArn,
+    })) {
+      role.addToPrincipalPolicy(statement);
+    }
+
+    const fn = new nodejs.NodejsFunction(this, "Collector", {
+      functionName,
+      entry: repoPath("apps/collector/src/lambda.ts"),
+      handler: "handler",
+      projectRoot: repoPath(""),
+      depsLockFilePath: repoPath("pnpm-lock.yaml"),
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.minutes(5),
+      // The stale-run guard (implementation-phases - CL5 Verify): two hourly
+      // runs never overlap.
+      reservedConcurrentExecutions: 1,
+      // The next hourly run re-collects yesterday and today, so a retry adds
+      // only Cost Explorer and CloudTrail Lake charges.
+      retryAttempts: 0,
+      role,
+      logGroup,
+      loggingFormat: lambda.LoggingFormat.JSON,
+      // AWS_REGION is set by Lambda itself; loadConfig refuses any region
+      // but COLLECTOR_REGION (T-CL19).
+      environment: {
+        DYNAMODB_TABLE_NAME: tableName,
+        COST_EXPLORER_ROLE_ARN: props.costExplorerRoleArn,
+        EVENT_DATA_STORE_ID: props.eventDataStoreId,
+      },
+      bundling: {
+        format: nodejs.OutputFormat.CJS,
+        target: "node24",
+        minify: true,
+        // The workspace package and the SDK are inlined: workspace:* cannot be
+        // resolved at runtime (System Architecture - Monorepo bundling), and
+        // the bundle pins the SDK version the tests ran against.
+        externalModules: [],
+      },
+    });
+
+    const schedule = new events.Rule(this, "HourlySchedule", {
+      description: "Runs the Bedrock cost collector on every UTC hour",
+      schedule: events.Schedule.cron({ minute: "0" }),
+      targets: [new targets.LambdaFunction(fn)],
+    });
+
+    const alarmAction = new cwActions.SnsAction(
+      sns.Topic.fromTopicArn(this, "AlarmTopic", props.alarmTopicArn),
+    );
+    const hourly = { period: Duration.hours(1), statistic: "Sum" };
+    const alarms: [string, cloudwatch.IMetric, string][] = [
+      [
+        "CollectorErrorsAlarm",
+        fn.metricErrors(hourly),
+        "The Bedrock cost collector run failed (Lambda Errors).",
+      ],
+      [
+        "CollectorScheduleFailedAlarm",
+        new cloudwatch.Metric({
+          namespace: "AWS/Events",
+          metricName: "FailedInvocations",
+          dimensionsMap: { RuleName: schedule.ruleName },
+          ...hourly,
+        }),
+        "EventBridge could not invoke the Bedrock cost collector.",
+      ],
+    ];
+    for (const [alarmId, metric, description] of alarms) {
+      new cloudwatch.Alarm(this, alarmId, {
+        metric,
+        alarmDescription: description,
+        threshold: 1,
+        evaluationPeriods: 1,
+        comparisonOperator:
+          cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }).addAlarmAction(alarmAction);
+    }
+  }
+
+  // System Architecture - IAM Architecture (Lambda execution role), as
+  // amended by CL5: exactly these statements and nothing else (T-CL28).
+  private roleStatements(
+    props: CollectorStackProps,
+    arns: { tableArn: string; keyArn: string; logGroupArn: string },
+  ): iam.PolicyStatement[] {
+    const bedrockArn = (resource: string) =>
+      this.formatArn({
+        service: "bedrock",
+        account: "*",
+        resource,
+        resourceName: "*",
+        arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+      });
+    return [
+      // GetMetricData and ListMetrics support no resource-level permission.
+      new iam.PolicyStatement({
+        actions: ["cloudwatch:GetMetricData", "cloudwatch:ListMetrics"],
+        resources: ["*"],
+      }),
+      new iam.PolicyStatement({
+        actions: ["cloudtrail:StartQuery", "cloudtrail:GetQueryResults"],
+        resources: [
+          this.formatArn({
+            service: "cloudtrail",
+            resource: "eventdatastore",
+            resourceName: props.eventDataStoreId,
+            arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+          }),
+        ],
+      }),
+      // Profile ARN to model (audit A2, item 1) and the service tag
+      // (Inference profile tag resolution). Member accounts own the
+      // profiles, so the account is a wildcard; the region is not (Rule 50.7).
+      new iam.PolicyStatement({
+        actions: ["bedrock:GetInferenceProfile", "bedrock:ListTagsForResource"],
+        resources: [
+          bedrockArn("application-inference-profile"),
+          bedrockArn("inference-profile"),
+        ],
+      }),
+      new iam.PolicyStatement({
+        actions: ["bedrock:GetProvisionedModelThroughput"],
+        resources: [bedrockArn("provisioned-model")],
+      }),
+      new iam.PolicyStatement({
+        actions: ["sts:AssumeRole"],
+        resources: [props.costExplorerRoleArn],
+      }),
+      new iam.PolicyStatement({
+        actions: ["dynamodb:PutItem", "dynamodb:BatchWriteItem"],
+        resources: [arns.tableArn],
+        conditions: {
+          "ForAllValues:StringLike": {
+            "dynamodb:LeadingKeys": WRITE_LEADING_KEYS,
+          },
+        },
+      }),
+      new iam.PolicyStatement({
+        actions: ["dynamodb:GetItem", "dynamodb:Query"],
+        resources: [arns.tableArn],
+        conditions: {
+          "ForAllValues:StringLike": {
+            "dynamodb:LeadingKeys": READ_LEADING_KEYS,
+          },
+        },
+      }),
+      // The CL3 registry reader's filtered Scan, which no condition can limit
+      // to ACCT#*. Platform - Data isolation: local and v1 testing only; unit
+      // CL6 moves the reader to a Query on the registry index and removes
+      // this statement (T-CL33) before the first deploy.
+      new iam.PolicyStatement({
+        actions: ["dynamodb:Scan"],
+        resources: [arns.tableArn],
+      }),
+      // The table is encrypted with the CMK (Platform - Data isolation,
+      // Encryption key); DynamoDB uses the key on the role's behalf.
+      new iam.PolicyStatement({
+        actions: ["kms:Decrypt", "kms:GenerateDataKey"],
+        resources: [arns.keyArn],
+      }),
+      new iam.PolicyStatement({
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [arns.logGroupArn],
+      }),
+    ];
+  }
+}

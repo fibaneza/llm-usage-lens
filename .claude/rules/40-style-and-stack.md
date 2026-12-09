@@ -12,8 +12,9 @@ Source: `docs/specs/2026-05-15-design-system.md`.
 - `yaml` (server-only parser for `config/config.yaml`, validated by Zod;
   System Architecture — *Configuration file*, 2026-11-17)
 - OpenTelemetry (`@vercel/otel`)
-- AWS CDK (TypeScript) for the dashboard platform in `infra/` (Platform spec);
-  AWS SAM stays for the collector until its Phase 6 amendment
+- AWS CDK (TypeScript) for the dashboard platform in `infra/` (Platform spec)
+  and, since unit CL5 (2026-12-09), the collector's `CollectorStack`; AWS SAM
+  is no longer used (System Architecture — *Infrastructure as Code*)
 - ESLint v9 flat config (`eslint.config.ts`), Prettier, Husky + lint-staged,
   gitleaks, commitlint
 - Tests: **Vitest** (not Jest) + React Testing Library; Playwright for E2E

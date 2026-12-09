@@ -13,6 +13,7 @@ import {
   HOST,
   LISTENER_ARN,
   TOPIC_ARN,
+  contextFor,
   createContext,
   importContext,
 } from "./support";
@@ -262,6 +263,53 @@ describe("parseAppInputs litellmUserSyncSchedule", () => {
         ...importContext,
         litellmUserSyncSchedule: "every day at six",
       }),
+    ).toThrow();
+  });
+});
+
+// Platform spec - "Inputs" (unit CL5): the collector inputs are an optional
+// pair; both absent builds no CollectorStack. Placeholder ids (Rule 50.9).
+describe("parseAppInputs collector inputs", () => {
+  const CE = "arn:aws:iam::111122223333:role/CostExplorerReadRole";
+  const EDS = "00000000-0000-0000-0000-000000000000";
+
+  it("leaves the collector unset when both are absent or empty", () => {
+    expect(parseAppInputs(contextFor("import")).collector).toBeUndefined();
+    expect(
+      parseAppInputs({
+        ...contextFor("import"),
+        costExplorerRoleArn: "",
+        eventDataStoreId: "",
+      }).collector,
+    ).toBeUndefined();
+  });
+
+  it("parses the pair", () => {
+    expect(
+      parseAppInputs({
+        ...contextFor("import"),
+        costExplorerRoleArn: CE,
+        eventDataStoreId: EDS,
+      }).collector,
+    ).toEqual({ costExplorerRoleArn: CE, eventDataStoreId: EDS });
+  });
+
+  it.each([
+    ["one of the pair alone", { costExplorerRoleArn: CE }],
+    [
+      "a role ARN that is not an IAM role",
+      {
+        costExplorerRoleArn: "arn:aws:iam::111122223333:user/x",
+        eventDataStoreId: EDS,
+      },
+    ],
+    [
+      "an event data store id that could break the Lake query",
+      { costExplorerRoleArn: CE, eventDataStoreId: "x' OR 1=1" },
+    ],
+  ])("rejects %s", (_name, extra) => {
+    expect(() =>
+      parseAppInputs({ ...contextFor("import"), ...extra }),
     ).toThrow();
   });
 });

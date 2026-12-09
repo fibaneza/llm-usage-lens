@@ -23,6 +23,7 @@ import type {
 } from "../src/ports";
 import { createAccountRegistry } from "../src/sinks/account-registry";
 import { createRollupWriter } from "../src/sinks/rollup-writer";
+import { stdoutLogger } from "../src/stdout-logger";
 
 // System Architecture - Collector code layout: scripts/run-local.ts is a local
 // run into DynamoDB Local with in-memory sources and a small built-in data
@@ -200,17 +201,6 @@ export type RunLocalDeps = {
     region: string;
   }): DynamoDBDocumentClient;
   logger?: Logger;
-};
-
-const stdoutLogger: Logger = {
-  info: (event, fields) =>
-    process.stdout.write(
-      `${JSON.stringify({ level: "info", event, ...fields })}\n`,
-    ),
-  warn: (event, fields) =>
-    process.stdout.write(
-      `${JSON.stringify({ level: "warn", event, ...fields })}\n`,
-    ),
 };
 
 export async function runLocal(

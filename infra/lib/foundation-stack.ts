@@ -9,6 +9,7 @@ import * as ssm from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
 import { GSI1_NAME, TABLE_NAME_DEFAULT } from "@llm-usage-lens/shared";
 
+import { collectorRoleName } from "./collector-stack";
 import { executionRoleName, taskRoleName } from "./dashboard-service/task";
 import { ssmPrefix } from "./inputs";
 import type { AppEnv } from "./inputs";
@@ -20,6 +21,11 @@ export type FoundationStackProps = StackProps & {
   appEnv: AppEnv;
   opsRoleArn?: string;
   dynamodbVpcEndpointId?: string;
+  /**
+   * The collector inputs are set (unit CL5): the collector role joins the
+   * table resource policy and the CMK's key-use grant.
+   */
+  collector?: boolean;
 };
 
 const TABLE_DATA_ACTIONS = [
@@ -75,6 +81,10 @@ export class FoundationStack extends Stack {
     const taskRoleArn = roleArn(taskRoleName(props.appEnv));
     const executionRoleArn = roleArn(executionRoleName(props.appEnv));
     const { opsRoleArn, dynamodbVpcEndpointId } = props;
+    const collectorRoleArns =
+      props.collector === true
+        ? [roleArn(collectorRoleName(props.appEnv))]
+        : [];
 
     if (props.appEnv === "prod" && opsRoleArn === undefined) {
       Annotations.of(this).addWarning(
@@ -96,7 +106,14 @@ export class FoundationStack extends Stack {
             principals: [new iam.AccountRootPrincipal()],
             actions: ["kms:Decrypt", "kms:GenerateDataKey"],
             resources: ["*"],
-            conditions: { ArnEquals: { "aws:PrincipalArn": taskRoleArn } },
+            conditions: {
+              ArnEquals: {
+                "aws:PrincipalArn":
+                  collectorRoleArns.length > 0
+                    ? [taskRoleArn, ...collectorRoleArns]
+                    : taskRoleArn,
+              },
+            },
           }),
           new iam.PolicyStatement({
             principals: [new iam.AccountRootPrincipal()],
@@ -160,6 +177,7 @@ export class FoundationStack extends Stack {
               ArnNotEquals: {
                 "aws:PrincipalArn": [
                   taskRoleArn,
+                  ...collectorRoleArns,
                   ...(opsRoleArn !== undefined ? [opsRoleArn] : []),
                 ],
               },

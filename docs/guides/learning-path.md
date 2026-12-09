@@ -696,7 +696,8 @@ attribution, Cost Explorer is authoritative for cost — with documented
 precedence when they disagree. You learn the **two-day refresh** (yesterday
 finalized, today estimated) and **proportional cost estimation**
 (`userCost = userTokens / cloudWatchModelTokens × modelCost`). Infrastructure
-is **SAM** for the collector and **plain CloudFormation** for the management
+is **CDK** for the collector (the `CollectorStack` in `infra/`, since unit CL5
+on 2026-12-09; SAM before that) and **plain CloudFormation** for the management
 role. The collector imports the same `packages/shared` the dashboard uses, so
 model normalization never drifts.
 
