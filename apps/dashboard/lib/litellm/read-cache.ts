@@ -122,7 +122,7 @@ function store<T>(
 export async function readThrough<T>(
   op: CachedOperation,
   key: string,
-  fetch: () => Promise<T>,
+  load: () => Promise<T>,
   options: {
     bypass?: boolean;
     cacheable?: (body: T) => boolean;
@@ -156,7 +156,7 @@ export async function readThrough<T>(
   const started = version;
   inFlightFetches += 1;
   try {
-    const body = await fetch();
+    const body = await load();
     if (!options.cacheable || options.cacheable(body)) {
       store(k, CACHED_OPERATIONS[op], body, options, started);
     }
