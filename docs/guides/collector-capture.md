@@ -1,0 +1,149 @@
+# Collector capture runbook (unblocks CL4)
+
+Unit CL4 writes the collector's source adapters against **real answers**
+from the bedrock-simulator sandbox account (System Architecture —
+*Captured data*, *Ground-truth checks*). This guide is the user-run part:
+generate traffic, wait for Cost Explorer, run the read-only capture tool,
+check the sanitised copy, hand it over. Everything here is a **user action**
+with the user's own SSO session; no Claude session holds AWS credentials.
+
+## Why a thread cannot do this instead
+
+CL4's Verify checklist (implementation-phases — *Round 5*) needs facts only a
+real account can give, and that no documented sample answers:
+
+| Needed for CL4 | Why sample payloads from the AWS docs are not enough |
+|---|---|
+| G1, G2: are `InvokeModel` / `Converse` in CloudTrail, with token counts? | Depends on the org trail's data-event selectors; docs show shapes, not this account's set-up. If G2 is "no", CL4 stops and the spec changes |
+| G4, G8: where the inference-profile ARN sits, what `ModelId` CloudWatch reports for a `us.*` profile call | Not documented to the field level |
+| G5, G6: the exact Cost Explorer `SERVICE` and `USAGE_TYPE` strings (Marketplace billing of Claude) | Only a bill shows them; a wrong filter silently drops Claude cost |
+| The Cost Explorer lag | Measured, not assumed (*Two-Day Refresh Strategy*) |
+
+Writing adapters against invented fixtures would pass tests and fail on the
+first live run, so this stays the user's step.
+
+## The flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as You (SSO profile)
+    participant GH as GitHub Actions
+    participant SB as Sandbox account (us-east-1)
+    participant T as temp/capture-YYYYMMDD
+    participant C as Claude thread (CL4)
+
+    U->>SB: 0. Pre-flight: data events on, models enabled, log group known
+    U->>GH: 1. Day D: bedrock-simulator-run.yml (twice, hours apart)
+    GH->>SB: InvokeModel / Converse traffic
+    U->>GH: 2. Day D+1: run again (second UTC day)
+    Note over SB: Cost Explorer needs ~24 h
+    U->>SB: 3. Day D+2: pnpm capture (read-only calls)
+    SB-->>T: raw/*.json + sanitised/*.json + manifest.json
+    U->>SB: 4. Day D+3: second capture (measures the CE lag)
+    U->>T: 5. Review sanitised/ (grep checks below)
+    U->>C: 6. Hand over sanitised/ only
+    C->>C: CL4 test-first, G1-G9 table filled in
+```
+
+## 0. Pre-flight (once)
+
+Run each in the **sandbox** account unless the line says otherwise.
+
+- [ ] SSO session: `aws sso login --profile <sandbox-profile>`; check with
+      `aws sts get-caller-identity --profile <sandbox-profile>`.
+- [ ] The simulator is deployed and its smoke test passes
+      ([bedrock-simulator.md](bedrock-simulator.md) — *Post-deploy verification*).
+- [ ] **Bedrock data events in the org trail** (management account) —
+      [bedrock-simulator.md](bedrock-simulator.md) §6. Without them G1 reads
+      "absent" for the wrong reason. Note the trail's **event data store id**
+      if CloudTrail Lake is set up (the id only, not the ARN).
+- [ ] **Model invocation logging** on, to CloudWatch Logs: note the log group
+      name (`aws bedrock get-model-invocation-logging-configuration
+      --region us-east-1 --profile <sandbox-profile>`).
+- [ ] Repo up to date and installed: `git pull && pnpm install`.
+
+## 1-2. Generate traffic on two UTC days
+
+The capture window is the last `--days` **full UTC days**, ending at the start
+of today. Run on two UTC days so the `costFinalized` and two-day refresh paths
+both have data. Sydney is UTC+11 in December, so "UTC day D" starts at 11:00
+AEDT.
+
+```bash
+# Day D (UTC), twice, a few hours apart
+gh workflow run bedrock-simulator-run.yml -f totalCalls=10 -f guardrailRatio=0.2
+# Day D+1 (UTC), once more
+gh workflow run bedrock-simulator-run.yml -f totalCalls=10 -f guardrailRatio=0.2
+```
+
+Keep each run's artifact (`summary`, per-call tokens): it is the ground truth
+the adapters are checked against. Cost: a few cents per run at the defaults
+([bedrock-simulator spec](../specs/2026-05-24-bedrock-simulator.md) —
+*Cost expectations*).
+
+## 3. Capture (Day D+2 or later, UTC)
+
+```bash
+pnpm --filter @llm-usage-lens/collector capture \
+  --profile <sandbox-profile> \
+  --region us-east-1 \
+  --days 2 \
+  --out "$PWD/temp/capture-$(date -u +%Y%m%d)" \
+  --log-group <invocation-log-group> \
+  --event-data-store <eds-id>          # omit if there is no Lake store (Q-56-3)
+```
+
+- `--out` must be under the repo's `temp/` (gitignored) or an absolute path
+  outside the repo; the tool refuses anything else.
+- The terminal prints only the file count; on a failure only the error name
+  (an AWS message can carry an ARN). An `AccessDenied` names the call: give
+  your permission set the read action listed in System Architecture —
+  *Captured data* and re-run.
+- Output: `raw/` (**never** leaves `temp/`), `sanitised/`, `manifest.json`.
+
+## 4. Second capture one day later (Cost Explorer lag)
+
+Repeat step 3 on Day D+3 into a new folder (`--days 3`). Comparing the two
+`ce-*` files shows when Day D+1's cost appeared and when it stopped changing,
+which is the lag CL4 must record.
+
+## 5. Check the sanitised copy before it leaves your machine
+
+The sanitiser fails closed, but you are capturing a real account, so check:
+
+```bash
+cd temp/capture-<date>/sanitised
+# 12-digit ids other than the documentation placeholders: expect no output
+grep -rEo '(^|[^0-9])[0-9]{12}([^0-9]|$)' . | grep -vE '123456789012|111122223333|000000000000'
+# real emails: expect only userN@example.com
+grep -rEo '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}' . | grep -v '@example.com'
+# key material: expect no output
+grep -rE 'AKIA|ASIA|Bearer ' .
+# prompt text: spot-check that bodies read [removed]
+grep -rc '\[removed\]' . | head
+```
+
+Any hit: do **not** hand it over; tell the thread which file and pattern (not
+the value) so the sanitiser gets a test and a fix first.
+
+## 6. Hand over
+
+Either works; only `sanitised/` and `manifest.json` move:
+
+- **Preferred:** tell the CL4 thread the folder path on your computer; it
+  copies `sanitised/` and `manifest.json` into
+  `apps/collector/test/fixtures/captured/` and nothing else.
+- **Or:** copy them there yourself and commit
+  (`test(collector): cl4 - sanitised simulator capture`).
+
+Also paste the simulator run summaries (step 1-2) into the thread.
+
+## What CL4 then does
+
+Test-first against the fixtures: T-CL21–T-CL27, the G1–G9 answers written
+into System Architecture — *Ground-truth checks* (each replaces an
+"unverified" line), the measured Cost Explorer lag, and the *finalised day
+with no Cost Explorer row* proposal built or amended. If **G2 is "no"**
+(CloudTrail has no token counts), CL4 stops after the report: the attribution
+source becomes a spec change and a user decision.

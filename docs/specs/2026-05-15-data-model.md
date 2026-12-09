@@ -207,6 +207,12 @@ grow with the table, not with the number of accounts. Two steps:
      A task from before PERF-1b still writes the old keys, so an account it
      creates after the marker would be missing from the `Query`; the Scan
      fallback stays in use until the backfill runs.
+     *(2026-12-09:)* the options with their trade-offs, a recommendation
+     (the FoundationStack writes the marker when it creates the table) and the
+     first-deploy runbook are in
+     `docs/plans/20261209_pb-d6-backfill-and-deploy.md`; still the user's
+     decision. Since CL6 the collector has no Scan fallback (CL6-D4), so the
+     decision blocks the collector's first deploy.
 
 *Round 6 (2026-12-01):* the dashboard side is unit PERF-1b; the collector's
 registry read is unit CL6. PERF-0 has not run, so this unit counts its

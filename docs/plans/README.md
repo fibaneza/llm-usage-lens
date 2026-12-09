@@ -46,6 +46,7 @@ Run plans, named `<YYYYMMDD>_<slug>.md` by the date each was first written (user
 | `20261202_simpler_department_and_account_form.md` | Fixes (user, 2026-12-02): a new team may name a new department (DP1; internal-admin and internal-org-admin, Q-DP-1), a simpler Add account form (AF1); FD0 spec | Queued |
 | `20261202_e2e_own_table_audit_seconds.md` | Fixes (user, 2026-12-02): e2e on its own table bedrock-usage-e2e, stale test tables swept (ET1); audit records show seconds (AT1); FT0 spec | Queued |
 | `20261203_responsive_small_medium_fix.md` | Fixes (user, 2026-12-03): pages render badly at small and medium widths (member table rows wrap); RV1 Playwright sweep (stage A: team, user, LiteLLM pages) then fixes; FR0 spec | Queued |
+| `20261209_pb-d6-backfill-and-deploy.md` | Proposal, no `/goal`: PB-D6 options (recommended: marker at table creation) and the first-deploy runbook with the CL6-D2 IAM probe; waits for the user's decision |
 
 Removed on 2026-11-18, all units on `main`: the POC plan (`poc/` is built),
 the app config file plan (unit CFG, `5484f12`), the base path plan (unit BP,
