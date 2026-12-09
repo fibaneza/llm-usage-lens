@@ -1,3 +1,7 @@
+import {
+  MIGRATION_ACCOUNT_REGISTRY_SK,
+  SYSTEM_PK,
+} from "@llm-usage-lens/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { getDailyRollups } from "@/lib/data/daily-rollups";
@@ -7,6 +11,7 @@ import {
   clearTable,
   loadFixtures,
   makeAccount,
+  putRaw,
   testDoc,
 } from "@/test/support/test-support";
 
@@ -34,6 +39,8 @@ describe("collector handler into DynamoDB Local, read back by the dashboard (T-C
   it("writes rollups and a sync status that the dashboard's read functions parse", async () => {
     const accounts = [makeAccount(1), makeAccount(2)];
     await loadFixtures({ accounts });
+    // CL6-D1: the registry read needs the PERF-1b marker.
+    await putRaw({ PK: SYSTEM_PK, SK: MIGRATION_ACCOUNT_REGISTRY_SK });
     const dataSet = buildLocalDataSet({ accounts, now: NOW });
     const client = testDoc();
 

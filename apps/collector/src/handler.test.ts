@@ -18,6 +18,7 @@ import {
 import type { CollectorDeps } from "./handler";
 import { runCollector } from "./handler";
 import type { AccountDayUsage, CostLine } from "./ports";
+import { AccountRegistryNotMigratedError } from "./sinks/account-registry";
 
 // System Architecture - Lambda Collector Flow steps 1, 6 and 7, Collector code
 // layout (Partial failure; Writes), Two-Day Refresh Strategy. Every test runs
@@ -360,5 +361,37 @@ describe("runCollector - logging (Rule 50.6, T-CL18)", () => {
       expect(logged).not.toContain(value);
       expect(stored).not.toContain(value);
     }
+  });
+});
+
+// T-CL32, CL6-D3 - System Architecture - The registry read: a registry that
+// reports "not migrated" stops the run before any source call and before
+// SyncStatus, so nothing is written.
+describe("runCollector when the account registry is not migrated (T-CL32)", () => {
+  it("rejects, calls no source and writes neither rollups nor SyncStatus", async () => {
+    const costs = fakeCosts([]);
+    const cloudWatch = fakeUsage([]);
+    const cloudTrail = fakeUsage([]);
+    const hourly = fakeHourly([]);
+    const { deps, sink } = setup({
+      registry: {
+        activeAccounts: async () => {
+          throw new AccountRegistryNotMigratedError();
+        },
+      },
+      costs,
+      cloudWatch,
+      cloudTrail,
+      hourly,
+    });
+    await expect(runCollector(deps)).rejects.toMatchObject({
+      name: "AccountRegistryNotMigratedError",
+    });
+    expect(costs.calls).toHaveLength(0);
+    expect(cloudWatch.calls).toHaveLength(0);
+    expect(cloudTrail.calls).toHaveLength(0);
+    expect(hourly.calls).toHaveLength(0);
+    expect(sink.items).toHaveLength(0);
+    expect(sink.statuses).toHaveLength(0);
   });
 });

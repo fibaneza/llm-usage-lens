@@ -101,7 +101,9 @@ event data store; Bedrock `GetInferenceProfile`, `ListTagsForResource` and
 `GetProvisionedModelThroughput` on Sydney profile and provisioned-model ARNs;
 `sts:AssumeRole` on `CostExplorerReadRole` only; DynamoDB `PutItem` and
 `BatchWriteItem` on `ACCT#*` and `SYSTEM`, `GetItem` and `Query` on `ACCT#*`,
-and (until unit CL6) `Scan` on the table; `kms:Decrypt` and
+`Query` on `index/GSI1` for the `ACCOUNTS` partition only (the account
+registry, unit CL6), `GetItem` on `SYSTEM` (the PERF-1b migration marker) and
+no `Scan`; `kms:Decrypt` and
 `kms:GenerateDataKey` on the CMK; writes to its own log group.
 
 ---
@@ -111,7 +113,9 @@ and (until unit CL6) `Scan` on the table; `kms:Decrypt` and
 > **Not deployable yet.** CL5 is synth only. The first deploy waits for unit
 > CL4 (the source adapters; until then the function refuses to run), unit PR1
 > (the Sydney prices), unit CL6 (the registry read by `Query`, which removes
-> `dynamodb:Scan`) and the PERF-1b backfill on the deployed table
+> `dynamodb:Scan`) and the PERF-1b backfill on the deployed table — without
+> the backfill's marker every collector run stops before reading any source
+> and leaves `SyncStatus` as it was (System Architecture, CL6-D3)
 > (implementation-phases — Phase 6 *Tasks*, Deploy prerequisite).
 
 Install and authenticate before any deploy:

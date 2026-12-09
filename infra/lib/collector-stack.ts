@@ -14,7 +14,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as ssm from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
-import { SYSTEM_PK } from "@llm-usage-lens/shared";
+import { ACCOUNTS_GSI1PK, GSI1_NAME, SYSTEM_PK } from "@llm-usage-lens/shared";
 
 import { ssmPrefix } from "./inputs";
 import type { AppEnv, CollectorInputs } from "./inputs";
@@ -233,13 +233,26 @@ export class CollectorStack extends Stack {
           },
         },
       }),
-      // The CL3 registry reader's filtered Scan, which no condition can limit
-      // to ACCT#*. Platform - Data isolation: local and v1 testing only; unit
-      // CL6 moves the reader to a Query on the registry index and removes
-      // this statement (T-CL33) before the first deploy.
+      // CL6-D1: the registry read is a Query on the accounts index, limited
+      // to the ACCOUNTS partition; no Scan.
       new iam.PolicyStatement({
-        actions: ["dynamodb:Scan"],
+        actions: ["dynamodb:Query"],
+        resources: [`${arns.tableArn}/index/${GSI1_NAME}`],
+        conditions: {
+          "ForAllValues:StringLike": {
+            "dynamodb:LeadingKeys": [ACCOUNTS_GSI1PK],
+          },
+        },
+      }),
+      // CL6-D2: the migration-marker GetItem, limited to the SYSTEM partition.
+      new iam.PolicyStatement({
+        actions: ["dynamodb:GetItem"],
         resources: [arns.tableArn],
+        conditions: {
+          "ForAllValues:StringLike": {
+            "dynamodb:LeadingKeys": [SYSTEM_PK],
+          },
+        },
       }),
       // The table is encrypted with the CMK (Platform - Data isolation,
       // Encryption key); DynamoDB uses the key on the role's behalf.

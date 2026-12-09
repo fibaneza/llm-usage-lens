@@ -297,7 +297,7 @@ T-CL28):
 - `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries, on the one event data store (`eventDataStoreId`)
 - `bedrock:GetInferenceProfile`, `bedrock:ListTagsForResource` on `ap-southeast-2` inference-profile and application-inference-profile ARNs of any account, and `bedrock:GetProvisionedModelThroughput` on `ap-southeast-2` provisioned-model ARNs — profile ARN to model (*Proposed collector amendments*, item 1) and the service tag (*Inference profile tag resolution*); validate the cross-account calls against a sample event in Phase 6
 - `sts:AssumeRole` on `arn:aws:iam::{managementAccountId}:role/CostExplorerReadRole`
-- `dynamodb:PutItem`, `dynamodb:BatchWriteItem` on the `bedrock-usage` table, `dynamodb:LeadingKeys` ∈ `ACCT#*`, `SYSTEM`; `dynamodb:GetItem`, `dynamodb:Query` on the table, `dynamodb:LeadingKeys` ∈ `ACCT#*`; `dynamodb:Scan` on the table only until unit CL6 moves the registry read to a `Query` on the registry index (T-CL33)
+- `dynamodb:PutItem`, `dynamodb:BatchWriteItem` on the `bedrock-usage` table, `dynamodb:LeadingKeys` ∈ `ACCT#*`, `SYSTEM`; `dynamodb:GetItem`, `dynamodb:Query` on the table, `dynamodb:LeadingKeys` ∈ `ACCT#*`; `dynamodb:Query` on `index/GSI1` only, `dynamodb:LeadingKeys` ∈ `ACCOUNTS` (the registry read); `dynamodb:GetItem` only on the table, `dynamodb:LeadingKeys` ∈ `SYSTEM` (the migration marker); no `dynamodb:Scan` (unit CL6, T-CL33; *Superseded 2026-12-09:* until CL6 the role held `dynamodb:Scan` on the table for the CL3 registry reader)
 - `kms:Decrypt`, `kms:GenerateDataKey` on the CMK that encrypts the table
 - `logs:CreateLogStream`, `logs:PutLogEvents` on its own log group `/llm-usage-lens/<env>/collector` — no `logs:CreateLogGroup`, because the stack creates the group (agent decision, CL5)
 
@@ -701,6 +701,41 @@ error per failed account; when every account fails it is `error`
   collector role's read is the index and the `ACCT#` items only.
   Reason: a `Query` on one known partition reads only the registry and lets
   the role drop `dynamodb:Scan`.
+  **Build decisions (unit CL6, 2026-12-09, agent decisions; Rule 00.3).**
+  - **CL6-D1 — the marker read.** Before the list read the registry reads
+    the PERF-1b marker (`PK = SYSTEM`, `SK = MIGRATION#ACCOUNT_REGISTRY`,
+    Data Model — PB-D1) with one `GetItem`, on every run (as PB-D5). The
+    role gets a separate `GetItem`-only statement with
+    `dynamodb:LeadingKeys` ∈ `SYSTEM`. *Reason:* the marker lives under
+    `SYSTEM`, which holds only the collector's own `SyncStatus` and
+    migration markers, never identity or governance data; a `GetItem`-only
+    statement adds no list or query on it.
+  - **CL6-D2 — the index grant.** `dynamodb:Query` on `index/GSI1` is its
+    own statement with `dynamodb:LeadingKeys` ∈ `ACCOUNTS`, so the role
+    cannot query any other GSI1 partition (`IDENTS`, `ROLEGRANTS`,
+    `AUDIT#…`). *Risk, checked at the first dev deploy:* the AWS
+    condition-key page defines `LeadingKeys` as the partition key and does
+    not say in words that a GSI `Query` is matched on the index's partition
+    key; if the deployed role is refused, the run fails with
+    `AccessDenied` before any source call and writes nothing (T-CL32's
+    path), and the fix is a spec change, never a broader grant.
+  - **CL6-D3 — no marker.** The registry throws
+    `AccountRegistryNotMigratedError` ("account registry not migrated: run
+    the PERF-1b backfill", no key or ARN in it, Rule 50.6); `runCollector`
+    reads the registry before any source and before `SyncStatus`, so the
+    run writes nothing and the previous `SyncStatus` stays. The Lambda
+    invocation fails, so the CL5 error alarm fires. *Reason:* a silent
+    empty run would overwrite `SyncStatus` with a false "success, 0
+    accounts".
+  - **CL6-D4 — no Scan fallback.** Unlike the dashboard's dual read
+    (PB-D5), the collector has no `Scan` fallback. *Reason:* the fallback
+    would need `dynamodb:Scan`, which cannot be limited to `ACCT#*`
+    (Platform — *Data isolation*); the backfill (PB-D6) therefore runs
+    before the collector's first deploy.
+  - **CL6-D5 — deactivated accounts** stay in the `ACCOUNTS` partition
+    (the backfill moves them too) and are dropped in memory after
+    `AccountMetaSchema` parses each item, as before. *Reason:* `active` is
+    not a key attribute, and a filter expression saves no read capacity.
 
 | Test | Proves |
 |---|---|

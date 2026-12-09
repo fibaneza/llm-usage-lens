@@ -54,7 +54,6 @@ const EXPECTED_ACTIONS = [
   "dynamodb:GetItem",
   "dynamodb:PutItem",
   "dynamodb:Query",
-  "dynamodb:Scan",
   "kms:Decrypt",
   "kms:GenerateDataKey",
   "logs:CreateLogStream",
@@ -108,24 +107,45 @@ describe.each(["dev", "prod"] as const)("CollectorStack role (%s)", (env) => {
     expect(leadingKeys(writes[0] as Json)).toEqual(["ACCT#*", "SYSTEM"]);
   });
 
-  it("T-CL28: reads only ACCT#* by key", () => {
-    const reads = statements.filter((st) =>
-      actionsOf(st).some((a) =>
-        ["dynamodb:GetItem", "dynamodb:Query"].includes(a),
-      ),
+  it("T-CL28: the ACCT#* read statement is GetItem + Query by key, no index", () => {
+    const acct = statements.filter(
+      (st) => JSON.stringify(leadingKeys(st)) === JSON.stringify(["ACCT#*"]),
+    );
+    const reads = acct.filter((st) =>
+      actionsOf(st).some((a) => a === "dynamodb:GetItem"),
     );
     expect(reads).toHaveLength(1);
-    expect(leadingKeys(reads[0] as Json)).toEqual(["ACCT#*"]);
+    expect(actionsOf(reads[0] as Json).sort()).toEqual([
+      "dynamodb:GetItem",
+      "dynamodb:Query",
+    ]);
     expect(JSON.stringify(reads[0]?.Resource)).not.toContain("index");
   });
 
-  it("T-CL28: Scan stands alone on the table, never an index (removed by CL6)", () => {
-    const scans = statements.filter((st) =>
-      actionsOf(st).includes("dynamodb:Scan"),
+  it("T-CL33: no statement grants dynamodb:Scan (CL6-D4)", () => {
+    expect(
+      statements.filter((st) => actionsOf(st).includes("dynamodb:Scan")),
+    ).toHaveLength(0);
+  });
+
+  it("T-CL33: Query on the GSI1 index is one statement, Query only, LeadingKeys ACCOUNTS (CL6-D2)", () => {
+    const onIndex = statements.filter((st) =>
+      JSON.stringify(st.Resource).includes("index/GSI1"),
     );
-    expect(scans).toHaveLength(1);
-    expect(actionsOf(scans[0] as Json)).toEqual(["dynamodb:Scan"]);
-    expect(JSON.stringify(scans[0]?.Resource)).not.toContain("index");
+    expect(onIndex).toHaveLength(1);
+    expect(actionsOf(onIndex[0] as Json)).toEqual(["dynamodb:Query"]);
+    expect(leadingKeys(onIndex[0] as Json)).toEqual(["ACCOUNTS"]);
+  });
+
+  it("T-CL33: the SYSTEM marker read is one GetItem-only statement on the table, not the index (CL6-D1)", () => {
+    const system = statements.filter(
+      (st) =>
+        JSON.stringify(leadingKeys(st)) === JSON.stringify(["SYSTEM"]) &&
+        actionsOf(st).includes("dynamodb:GetItem"),
+    );
+    expect(system).toHaveLength(1);
+    expect(actionsOf(system[0] as Json)).toEqual(["dynamodb:GetItem"]);
+    expect(JSON.stringify(system[0]?.Resource)).not.toContain("index");
   });
 
   it("T-CL28: assumes only the Cost Explorer role", () => {
