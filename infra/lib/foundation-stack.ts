@@ -229,11 +229,10 @@ export class FoundationStack extends Stack {
     const markerRole = new iam.Role(this, "RegistryMarkerRole", {
       roleName: registryMarkerRoleName(props.appEnv),
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
-      managedPolicies: [
-        iam.ManagedPolicy.fromAwsManagedPolicyName(
-          "service-role/AWSLambdaBasicExecutionRole",
-        ),
-      ],
+    });
+    const markerLogGroup = new logs.LogGroup(this, "RegistryMarkerLogGroup", {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
     });
     const markerPolicy = new iam.Policy(this, "RegistryMarkerPolicy", {
       roles: [markerRole],
@@ -252,11 +251,11 @@ export class FoundationStack extends Stack {
           actions: ["kms:Decrypt", "kms:GenerateDataKey"],
           resources: [key.keyArn],
         }),
+        new iam.PolicyStatement({
+          actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+          resources: [markerLogGroup.logGroupArn],
+        }),
       ],
-    });
-    const markerLogGroup = new logs.LogGroup(this, "RegistryMarkerLogGroup", {
-      retention: logs.RetentionDays.ONE_MONTH,
-      removalPolicy: RemovalPolicy.DESTROY,
     });
     const marker = new cr.AwsCustomResource(this, "RegistryMarker", {
       role: markerRole,
