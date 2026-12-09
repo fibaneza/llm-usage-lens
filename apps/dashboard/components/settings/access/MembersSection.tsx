@@ -61,6 +61,7 @@ import {
 import { mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { formatSydneyDate } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Membership, admin scopes
 // and lifecycle" (one team per member; Joiner: a work email becomes a pending
@@ -169,9 +170,8 @@ export function MembersSection({
     id !== null && teams?.some((t) => t.id === id) ? id : null;
   const teamId =
     routeTeamId ?? known(chosen) ?? known(pageTeam) ?? teams?.[0]?.id;
-  const membersKey = ["access", "members", teamId] as const;
   const membersQuery = useQuery({
-    queryKey: membersKey,
+    queryKey: queryKeys.access.members(teamId),
     queryFn: () =>
       fetchAllPages(
         `/api/teams/${idPath(teamId ?? "")}/members`,
@@ -199,7 +199,8 @@ export function MembersSection({
 
   // D-R4-5: a write re-reads every access list (members, invites, admins,
   // visibility); the page's server data (the Summary) refreshes where it changed.
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
 
   const add = useMutation({
     mutationFn: (emailOrUpn: string) =>

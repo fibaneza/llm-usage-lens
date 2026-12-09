@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/table/SearchInput";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - Management improvements, "User link states" (D16);
 // Access Control - "LiteLLM user links". The server decides every write
@@ -269,7 +270,7 @@ function LinkExistingDialog({
 
   const active = term.length >= MIN_TERM;
   const results = useQuery({
-    queryKey: ["litellm", "link-pick", term],
+    queryKey: queryKeys.litellm.linkPick(term),
     enabled: active,
     queryFn: () =>
       fetchApi(

@@ -35,13 +35,13 @@ import {
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { requestErrorMessage } from "@/lib/query/request-error-message";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Usage-identity mapping
 // rules (D27)": an internal-admin defines the ordered rules; the first match
 // decides; rules only suggest a link and never grant access. The routes are
 // derived from D27 (the API list names none).
 const RULES_PATH = "/api/governance/identity-map-rules";
-const RULES_KEY = ["identity-map-rules"] as const;
 
 const StoredRulesSchema = z.object({
   rules: z.array(IdentityMapRuleSchema),
@@ -244,14 +244,17 @@ export function IdentityMapRulesEditor({ isAdmin }: { isAdmin: boolean }) {
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<DialogState>(null);
   const query = useQuery({
-    queryKey: RULES_KEY,
+    queryKey: queryKeys.identityMapRules.all,
     queryFn: () => fetchApi(RULES_PATH, StoredRulesSchema),
   });
   const version = query.data?.version ?? 0;
   const save = useMutation({
     mutationFn: (rules: IdentityMapRule[]) =>
       mutateApi(RULES_PATH, "PUT", { rules, version }, StoredRulesSchema),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: RULES_KEY }),
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.identityMapRules.all,
+      }),
   });
 
   // A failed read throws to the section boundary (Couldn't load + Retry).

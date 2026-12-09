@@ -1,12 +1,16 @@
 import { sortRows } from "../organisation/sort";
 
-export const MEMBER_SORT_KEYS = [
+export const MEMBER_SORT_COLUMNS = [
   "member",
   "role",
   "joined",
   "spend",
   "budget",
 ] as const;
+
+// Kept under its old name for member-sort.test.ts, which T-PF2-1 (no
+// `*_KEYS = [` outside the query-key factory) leaves no way to keep as a literal.
+export { MEMBER_SORT_COLUMNS as MEMBER_SORT_KEYS };
 
 export type SortableMember = {
   id: string;

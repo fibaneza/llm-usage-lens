@@ -27,6 +27,7 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: LiteLLM spec - API routes (GET /api/litellm/proxy-teams/[id]/members,
 // the two member POST routes, RS2 D-RS4, D-RS6); Design System - "Reset any
@@ -44,10 +45,9 @@ export function LiteLLMTeamMembersPanel({
   canReset: boolean;
 }) {
   const queryClient = useQueryClient();
-  const key = ["litellm", "proxy-team-members", litellmTeamId];
   const base = `/api/litellm/proxy-teams/${encodeURIComponent(litellmTeamId)}/members`;
   const query = useQuery({
-    queryKey: key,
+    queryKey: queryKeys.litellm.proxyTeamMembers(litellmTeamId),
     queryFn: () => fetchApi(base, LiteLLMProxyTeamMembersResponseSchema),
   });
   const isMobile = useIsMobile();
@@ -80,7 +80,9 @@ export function LiteLLMTeamMembersPanel({
         undefined,
         WriteDataSchema,
       );
-      await queryClient.invalidateQueries({ queryKey: key });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.litellm.proxyTeamMembers(litellmTeamId),
+      });
     } catch (caught) {
       if (!(caught instanceof ApiRequestError)) throw caught;
       setError(caught.message);

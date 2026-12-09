@@ -6,10 +6,7 @@ import { useQueryStates } from "nuqs";
 import Link from "next/link";
 import { useState } from "react";
 
-import {
-  TEAM_LINKS_KEY,
-  TeamLinksSchema,
-} from "@/components/settings/litellm-panel/keys";
+import { TeamLinksSchema } from "@/components/settings/litellm-panel/keys";
 import { LiteLLMTeamMembersPanel } from "@/components/settings/litellm-panel/LiteLLMTeamMembersPanel";
 import { PanelSkeleton } from "@/components/settings/litellm-panel/PanelSkeleton";
 import { SpendSourceTable } from "@/components/settings/litellm-panel/SpendSourceTable";
@@ -42,8 +39,9 @@ import {
 } from "@/components/ui/table";
 import { fetchApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
-const TEAM_SORT_KEYS = ["team"] as const;
+const TEAM_SORT_COLUMNS = ["team"] as const;
 
 // Management -> LiteLLM -> LiteLLM teams (D3, 2026-11-17): the link rows, the
 // LiteLLM teams table with a Members action (RS2), a "Spend source" table for
@@ -63,12 +61,12 @@ export function LiteLLMTeamLinksSection({
   const resetRange = { dateFrom: keyParts[0], dateTo: keyParts[1] };
   const [openTeam, setOpenTeam] = useState<string | null>(null);
   const query = useQuery({
-    queryKey: TEAM_LINKS_KEY,
+    queryKey: queryKeys.litellm.teamLinks,
     queryFn: () => fetchApi("/api/litellm/team-links", TeamLinksSchema),
   });
 
   const orgUnits = useQuery({
-    queryKey: ["access", "org-units"],
+    queryKey: queryKeys.access.orgUnits,
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsSchema),
     enabled: canEdit || canCreateTeam,
   });
@@ -90,7 +88,7 @@ export function LiteLLMTeamLinksSection({
     sortParams.sort,
     sortParams.dir,
     "",
-    TEAM_SORT_KEYS,
+    TEAM_SORT_COLUMNS,
   );
   const sortedTeams =
     litellmTeams.state === "ready"
@@ -172,7 +170,7 @@ export function LiteLLMTeamLinksSection({
             <TableCaption className="sr-only">LiteLLM teams</TableCaption>
             <TableHeader>
               <TableRow>
-                <SortableHeader sortKey="team" sortKeys={TEAM_SORT_KEYS}>
+                <SortableHeader sortKey="team" sortKeys={TEAM_SORT_COLUMNS}>
                   LiteLLM team
                 </SortableHeader>
                 <TableHead>Members</TableHead>

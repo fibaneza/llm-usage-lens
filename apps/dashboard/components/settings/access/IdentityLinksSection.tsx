@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LITELLM_AREA_HREF } from "@/lib/nav";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Identity links (shared
 // contract)" (usageIdentities[], aliases[] and litellmUserId per oid;
@@ -148,7 +149,7 @@ function LinksEditor({
     onSuccess: () => {
       setSaved(true);
       void queryClient.invalidateQueries({
-        queryKey: ["access", "identity-links", link.oid],
+        queryKey: queryKeys.access.identityLinks(link.oid),
       });
     },
   });
@@ -261,7 +262,7 @@ export function IdentityLinksSection({ canEdit }: { canEdit: boolean }) {
 
   const searching = debounced.length >= MIN_QUERY_LENGTH;
   const directory = useQuery({
-    queryKey: ["access", "identity-directory", debounced],
+    queryKey: queryKeys.access.identityDirectory(debounced),
     queryFn: () =>
       fetchApi(
         `/api/identities/directory?q=${encodeURIComponent(debounced)}`,
@@ -275,7 +276,7 @@ export function IdentityLinksSection({ canEdit }: { canEdit: boolean }) {
   const showList = open && searching && directory.data !== undefined;
 
   const linkQuery = useQuery({
-    queryKey: ["access", "identity-links", oid],
+    queryKey: queryKeys.access.identityLinks(oid),
     queryFn: () =>
       fetchApi(
         `/api/identities/${idPath(oid ?? "")}/links`,

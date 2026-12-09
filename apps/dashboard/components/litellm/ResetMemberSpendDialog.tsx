@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/litellm/team/icon-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - "Reset spend from the LiteLLM users tab and the
 // Users page" (unit RS1, D1-D5); LiteLLM spec - `resetMemberSpend` row. One
@@ -122,7 +123,7 @@ function DialogBody({
   teamReset: boolean;
 }) {
   const query = useQuery({
-    queryKey: ["litellm", "user", litellmUserId, "memberships"],
+    queryKey: queryKeys.litellm.userMemberships(litellmUserId),
     staleTime: 0,
     gcTime: 0,
     queryFn: async (): Promise<Memberships> => {

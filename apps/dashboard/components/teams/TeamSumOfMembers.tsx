@@ -14,6 +14,7 @@ import {
 } from "@/components/manage/MemberSumDetail";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 type Props = {
   teamId: string;
@@ -39,13 +40,11 @@ function errorText(error: unknown): string | null {
 export function TeamSumOfMembers({ teamId, teamName, range, linked }: Props) {
   const [requested, setRequested] = useState(false);
   const query = useQuery({
-    queryKey: [
-      "litellm",
-      "team-member-sum",
+    queryKey: queryKeys.litellm.teamMemberSum(
       teamId,
       range.dateFrom,
       range.dateTo,
-    ],
+    ),
     enabled: requested,
     retry: false,
     queryFn: () =>

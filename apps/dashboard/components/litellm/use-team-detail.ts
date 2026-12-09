@@ -5,6 +5,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import type { z } from "zod";
 
 import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 import {
   useLiteLLMQuery,
@@ -44,7 +45,7 @@ export type TeamSpendDetail =
 export function useTeamSpendDetail(teamId: string) {
   const { keyParts, query } = useUrlRange();
   return useSuspenseQuery({
-    queryKey: ["litellm", "team", teamId, ...keyParts, "memberSum"],
+    queryKey: queryKeys.litellm.team(teamId, ...keyParts, "memberSum"),
     queryFn: async (): Promise<TeamSpendDetail> => {
       try {
         return {

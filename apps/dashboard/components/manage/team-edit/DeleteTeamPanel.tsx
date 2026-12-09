@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 export type DeleteTeamTarget = {
   teamId: string;
@@ -65,8 +66,8 @@ export function DeleteTeamPanel({ team }: { team: DeleteTeamTarget }) {
       return;
     }
     setOpen(false);
-    void queryClient.invalidateQueries({ queryKey: ["access"] });
-    void queryClient.invalidateQueries({ queryKey: ["litellm", "me"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.litellm.me });
     router.refresh();
     router.push("/dashboard/manage/team");
   };

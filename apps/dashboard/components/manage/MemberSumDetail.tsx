@@ -6,7 +6,7 @@ import type { z } from "zod";
 
 import { formatUsd } from "@/components/charts/chart-data";
 import {
-  MEMBER_SORT_KEYS,
+  MEMBER_SORT_COLUMNS,
   ROLE_LABEL,
   sortMembers,
 } from "@/components/litellm/team/member-sort";
@@ -53,7 +53,7 @@ export function FiguresDiffer() {
 }
 
 const URL_KEYS = { sort: "msort", dir: "mdir" } as const;
-const COLUMN_KEYS = MEMBER_SORT_KEYS.filter((k) => k !== "budget");
+const COLUMN_KEYS = MEMBER_SORT_COLUMNS.filter((k) => k !== "budget");
 
 // An unmatched member is never shown as $0; a matched member's spend is
 // absent while the Organisation cap hides per-user cost (AT3, LD23).

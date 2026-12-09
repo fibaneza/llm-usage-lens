@@ -15,9 +15,10 @@ import {
 } from "@/components/ui/tooltip";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 
-const SYNC_STATUS_KEY = "sync-status";
+const SYNC_STATUS_KEY = queryKeys.syncStatus.all[0];
 
 // Design System — Caching Strategy, Refresh (T-RF1, T-RF2): one no-cache
 // sync-status read, every other query refetched once, then the page refresh.
@@ -47,7 +48,7 @@ export function RefreshButton({ syncStatus }: { syncStatus: boolean }) {
     setAnnounce("Refreshing…");
     if (syncStatus) {
       void queryClient.fetchQuery({
-        queryKey: [SYNC_STATUS_KEY],
+        queryKey: queryKeys.syncStatus.all,
         queryFn: () =>
           fetchApi("/api/sync-status", SyncStatusResultSchema, {
             headers: { "Cache-Control": "no-cache" },

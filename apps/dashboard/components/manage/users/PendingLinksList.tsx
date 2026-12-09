@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AddUserSteps } from "@/lib/auth/add-user-steps";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - "Sync from LiteLLM", Not signed in yet (people known
 // only from LiteLLM, read from GET /api/identities/pending-links; admin and
@@ -34,8 +35,6 @@ import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 // what is shown, so an SSO reference in a payload is dropped on parse (S20);
 // the route's own shape is the shared contract (agent decision, 2026-11-24).
 const PATH = "/api/identities/pending-links";
-const PENDING_KEY = ["manage", "users", "pending-links"] as const;
-const DIRECTORY_KEY = ["manage", "users", "directory"] as const;
 
 type Item = z.infer<typeof PendingLinksPageSchema>["items"][number];
 
@@ -76,7 +75,7 @@ export function PendingLinksList({
   const term = q.trim().length >= 2 ? q.trim() : undefined;
   const queryClient = useQueryClient();
   const list = useInfiniteQuery({
-    queryKey: [...PENDING_KEY, term ?? ""],
+    queryKey: queryKeys.manageUsers.pendingFor(term ?? ""),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();
@@ -102,8 +101,12 @@ export function PendingLinksList({
   const error = removeError;
   const load = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: PENDING_KEY }),
-      queryClient.invalidateQueries({ queryKey: DIRECTORY_KEY }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.manageUsers.pending,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.manageUsers.directory,
+      }),
     ]);
 
   async function remove(item: Item) {
@@ -244,7 +247,9 @@ export function PendingLinksList({
           onDone={() => {
             setPlacing(null);
             void load();
-            void queryClient.invalidateQueries({ queryKey: ["access"] });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.access.all,
+            });
           }}
         />
       ) : null}

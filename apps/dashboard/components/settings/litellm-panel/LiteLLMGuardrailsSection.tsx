@@ -14,8 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
-
-const TOGGLES_KEY = ["litellm", "toggles"] as const;
+import { queryKeys } from "@/lib/query/keys";
 
 const CODE_GUARDRAILS = [
   "Operation allowlist and its method + route templates: only the listed operations can be called",
@@ -31,7 +30,7 @@ function TogglesSection({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const query = useQuery({
-    queryKey: TOGGLES_KEY,
+    queryKey: queryKeys.litellm.toggles,
     queryFn: () => fetchApi("/api/litellm/toggles", OperationTogglesViewSchema),
   });
   const save = useMutation({
@@ -43,7 +42,7 @@ function TogglesSection({ canEdit }: { canEdit: boolean }) {
         OperationTogglesViewSchema,
       ),
     onSuccess: (next) => {
-      queryClient.setQueryData(TOGGLES_KEY, next);
+      queryClient.setQueryData(queryKeys.litellm.toggles, next);
       setConfirming(false);
     },
   });

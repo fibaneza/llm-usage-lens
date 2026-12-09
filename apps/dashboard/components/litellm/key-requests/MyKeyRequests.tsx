@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatSydneyDate, formatSydneyTime } from "@/lib/sydney-time";
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 import { ShownOnceKeyDialog } from "../team/shown-once-key-dialog";
 import { WriteError } from "../team/write-parts";
@@ -97,7 +98,7 @@ export function MyKeyRequests({
           value={shownKey}
           onClose={() => {
             setShownKey(null);
-            void client.invalidateQueries({ queryKey: ["litellm", "me"] });
+            void client.invalidateQueries({ queryKey: queryKeys.litellm.me });
           }}
         />
       ) : null}

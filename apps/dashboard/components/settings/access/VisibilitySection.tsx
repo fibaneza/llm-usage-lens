@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Visibility and
 // inheritance" (team level visible/hidden; user level all/own/none; the
@@ -79,7 +80,7 @@ function TeamForm({
     onSuccess: () => {
       setSaved(true);
       void queryClient.invalidateQueries({
-        queryKey: ["access", "visibility"],
+        queryKey: queryKeys.access.visibility.all,
       });
     },
   });
@@ -173,7 +174,7 @@ function DepartmentForm({ data }: { data: DepartmentVisibility }) {
     onSuccess: () => {
       setSaved(true);
       void queryClient.invalidateQueries({
-        queryKey: ["access", "visibility"],
+        queryKey: queryKeys.access.visibility.all,
       });
     },
   });
@@ -254,14 +255,14 @@ function TeamVisibilityPanel({
   departmentId: string | undefined;
 }) {
   const query = useQuery({
-    queryKey: ["access", "visibility", "team", teamId],
+    queryKey: queryKeys.access.visibility.team(teamId),
     queryFn: () =>
       fetchApi(`/api/teams/${idPath(teamId)}/visibility`, TeamVisibilitySchema),
   });
   // The cap is context only: a caller outside the department gets a 404 and the
   // team form still renders without the note.
   const cap = useQuery({
-    queryKey: ["access", "visibility", "department", departmentId],
+    queryKey: queryKeys.access.visibility.department(departmentId),
     queryFn: () =>
       fetchApi(
         `/api/departments/${idPath(departmentId ?? "")}/visibility`,
@@ -279,7 +280,7 @@ function TeamVisibilityPanel({
 
 function DepartmentVisibilityPanel({ departmentId }: { departmentId: string }) {
   const query = useQuery({
-    queryKey: ["access", "visibility", "department", departmentId],
+    queryKey: queryKeys.access.visibility.department(departmentId),
     queryFn: () =>
       fetchApi(
         `/api/departments/${idPath(departmentId)}/visibility`,

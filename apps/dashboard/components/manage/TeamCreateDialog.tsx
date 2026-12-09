@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 const DUPLICATE_NAME = "A team with this name already exists";
 
@@ -55,7 +56,7 @@ export function TeamCreateDialog({
   const [failure, setFailure] = useState<string | null>(null);
 
   const units = useQuery({
-    queryKey: ["access", "org-units"],
+    queryKey: queryKeys.access.orgUnits,
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsResponseSchema),
     enabled: open,
   });

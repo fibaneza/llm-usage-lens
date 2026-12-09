@@ -3,11 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { LiteLLMUsersList } from "@/components/manage/users/LiteLLMUsersList";
-import {
-  TEAM_LINKS_KEY,
-  TeamLinksSchema,
-} from "@/components/settings/litellm-panel/keys";
+import { TeamLinksSchema } from "@/components/settings/litellm-panel/keys";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Design System "Settings Page" - LiteLLM sub-tabs, agent decision (3): the
 // note shows only once the links have loaded and none exist (gap G7). From
@@ -18,7 +16,7 @@ export function LiteLLMUsersSection({
   canReset?: boolean;
 }) {
   const links = useQuery({
-    queryKey: TEAM_LINKS_KEY,
+    queryKey: queryKeys.litellm.teamLinks,
     queryFn: () => fetchApi("/api/litellm/team-links", TeamLinksSchema),
   });
   return (

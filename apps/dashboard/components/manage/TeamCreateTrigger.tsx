@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { TeamCreateDialog } from "./TeamCreateDialog";
+import { queryKeys } from "@/lib/query/keys";
 
 // The one client part of the Team list (Design System - "List, then the team",
 // D-TM4): New team opens the created team's page.
@@ -13,8 +14,8 @@ export function TeamCreateTrigger() {
   return (
     <TeamCreateDialog
       onCreated={(created) => {
-        void queryClient.invalidateQueries({ queryKey: ["litellm", "me"] });
-        void queryClient.invalidateQueries({ queryKey: ["access"] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.litellm.me });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
         // D-R4-5, T-TM6: the list re-reads before the new team's page opens.
         router.refresh();
         router.push(

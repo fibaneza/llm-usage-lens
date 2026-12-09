@@ -50,6 +50,7 @@ import {
 import type { AddUserSteps } from "@/lib/auth/add-user-steps";
 import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
 import { formatSydneyDate } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - Management improvements, Users (D15) and User link
 // states (D16); Access Control - API routes (GET /api/identities/directory,
@@ -75,10 +76,8 @@ function useCanCreate(): boolean {
   );
 }
 
-const DIRECTORY_KEY = ["manage", "users", "directory"] as const;
 // People and Not signed in yet re-read together after a write (Design System -
 // Users, round 4); Add user and Invite also re-read the team lists.
-const USERS_KEY = ["manage", "users"] as const;
 const MIN_TERM = 2;
 const DEBOUNCE_MS = 500;
 const EMPTY = "—";
@@ -173,7 +172,7 @@ function People({
   const queryClient = useQueryClient();
   const units = useOrgUnits();
   const directory = useInfiniteQuery({
-    queryKey: [...DIRECTORY_KEY, key, dir, term ?? null],
+    queryKey: queryKeys.manageUsers.directoryFor(key, dir, term ?? null),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       fetchDirectory(
@@ -197,7 +196,7 @@ function People({
   const rows = directory.data.pages.flatMap((page) => page.items);
   const truncated = directory.data.pages.some((page) => page.truncated);
   const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.manageUsers.all });
 
   if (rows.length === 0) {
     return <EmptyState title={term ? "No people match." : "No people yet."} />;
@@ -498,8 +497,12 @@ function PeoplePanel({
           recentAuth={recentAuth}
           onClose={() => setAdding(false)}
           onWritten={() => {
-            void queryClient.invalidateQueries({ queryKey: USERS_KEY });
-            void queryClient.invalidateQueries({ queryKey: ["access"] });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.manageUsers.all,
+            });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.access.all,
+            });
           }}
         />
       ) : null}

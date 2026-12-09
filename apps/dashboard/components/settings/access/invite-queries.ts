@@ -8,6 +8,7 @@ import type { z } from "zod";
 
 import { pageOf } from "@/components/settings/access/access-schemas";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Invites in the member list
 // (unit TM2)": the member and admin lists also list the pending invites, read
@@ -42,7 +43,7 @@ async function fetchAll<S extends z.ZodType>(
 export function usePendingInvites(teamId?: string, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: ["access", "pending", teamId ?? null],
+    queryKey: queryKeys.access.pending(teamId ?? null),
     queryFn: (): Promise<PendingItem[]> =>
       fetchAll("/api/access/pending", teamId, PendingItemSchema),
     retry: false,
@@ -52,7 +53,7 @@ export function usePendingInvites(teamId?: string, enabled = true) {
 export function useStaleInvites(teamId?: string, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: ["access", "stale", teamId ?? null],
+    queryKey: queryKeys.access.stale(teamId ?? null),
     queryFn: (): Promise<StaleAccessRow[]> =>
       fetchAll("/api/access/stale", teamId, StaleAccessRowSchema),
     retry: false,

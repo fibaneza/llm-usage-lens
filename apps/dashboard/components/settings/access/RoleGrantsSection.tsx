@@ -54,6 +54,7 @@ import { ROLE_LABELS } from "@/lib/auth/roles";
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { formatSydneyDate } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Roles" (internal-admin
 // only; the last internal-admin grant cannot be revoked: 409), "Recent
@@ -196,7 +197,7 @@ export function RoleGrantsSection({
   const queryClient = useQueryClient();
   const grants = sectionData(
     useQuery({
-      queryKey: ["access", "role-grants"],
+      queryKey: queryKeys.access.roleGrants,
       queryFn: () => fetchAllPages("/api/role-grants", RoleGrantSchema),
     }),
   );
@@ -218,7 +219,7 @@ export function RoleGrantsSection({
     else setStepUpOpen(true);
   }
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["access", "role-grants"] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.access.roleGrants });
 
   const grant = useMutation({
     mutationFn: (input: Draft) =>

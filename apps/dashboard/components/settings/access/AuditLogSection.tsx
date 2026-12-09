@@ -32,6 +32,7 @@ import {
 import { fetchApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { formatSydneyTimeSeconds } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Audit log" (actor oid or
 // `system`; target omitted only on a denied attempt, which carries the refusal
@@ -47,7 +48,7 @@ const RESULT_LABELS: Record<AuditRecord["result"], string> = {
   denied: "Denied",
 };
 
-const SORT_KEYS = ["time"] as const;
+const SORT_COLUMNS = ["time"] as const;
 
 export function AuditLogSection() {
   const { keyParts, query: rangeQuery } = useUrlRange();
@@ -56,7 +57,7 @@ export function AuditLogSection() {
     sortParams.sort,
     sortParams.dir,
     "time",
-    SORT_KEYS,
+    SORT_COLUMNS,
     "desc",
   );
   const [{ q }] = useQueryStates({ q: parseAsString });
@@ -73,7 +74,7 @@ export function AuditLogSection() {
     trailState.key === resetKey ? trailState.trail : [{ cursor: "", start: 1 }];
   const step = trail[trail.length - 1] as Step;
   const query = useQuery({
-    queryKey: ["access", "audit", resetKey, step.cursor],
+    queryKey: queryKeys.access.audit(resetKey, step.cursor),
     queryFn: () =>
       fetchApi(
         `/api/audit?${rangeQuery}&dir=${dir}${term ? `&q=${encodeURIComponent(term)}` : ""}${step.cursor ? `&cursor=${encodeURIComponent(step.cursor)}` : ""}`,
@@ -107,7 +108,7 @@ export function AuditLogSection() {
               <TableRow>
                 <SortableHeader
                   sortKey="time"
-                  sortKeys={SORT_KEYS}
+                  sortKeys={SORT_COLUMNS}
                   defaultKey="time"
                   defaultDir="desc"
                 >

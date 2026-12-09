@@ -14,12 +14,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-litellm.md -- "Combined usage and My usage
 // (L6)": Gateway configuration and Where each figure appears (Settings ->
 // LiteLLM -> Gateway). Admin edits; Auditor and org-admin read only (LD24).
 
-const GATEWAY_KEY = ["litellm", "gateway"] as const;
 const PRINCIPAL_LABEL = { "iam-role": "IAM role", "usage-key": "Usage key" };
 type PrincipalType = keyof typeof PRINCIPAL_LABEL;
 
@@ -259,7 +259,7 @@ export function LiteLLMGatewaySection({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
   const query = useQuery({
-    queryKey: GATEWAY_KEY,
+    queryKey: queryKeys.litellm.gateway,
     queryFn: () => fetchApi("/api/litellm/gateway", BedrockGatewayViewSchema),
   });
   const save = useMutation({
@@ -275,7 +275,7 @@ export function LiteLLMGatewaySection({ canEdit }: { canEdit: boolean }) {
       ),
     onSuccess: (next) => {
       setSaved(true);
-      queryClient.setQueryData(GATEWAY_KEY, next);
+      queryClient.setQueryData(queryKeys.litellm.gateway, next);
     },
   });
 

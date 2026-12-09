@@ -38,3 +38,19 @@ export function renderWithProviders(
   }
   return render(ui, { wrapper: Wrapper });
 }
+
+// Test-only: a bare TanStack Query provider for components that read the client
+// (the sidebar's prefetch on intent, PERF-2 / T-PF2-5) but need no nuqs adapter.
+// A fresh client per render keeps caches from leaking across cases (Rule 60.24).
+export function renderWithQueryClient(
+  ui: ReactElement,
+  client: QueryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  }),
+): RenderResult {
+  return render(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}

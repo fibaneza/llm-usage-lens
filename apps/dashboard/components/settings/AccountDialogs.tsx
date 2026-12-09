@@ -42,6 +42,7 @@ import {
   useUpdateAccount,
 } from "@/hooks/useAccountMutations";
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 type CloseProps = { onClose: () => void };
 
@@ -58,7 +59,7 @@ function useCreateAccountRequest() {
   return useMutation({
     mutationFn: (input: CreateAccountRequest) =>
       mutateApi("/api/accounts", "POST", input, AccountMetaSchema),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["accounts"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.accounts }),
   });
 }
 

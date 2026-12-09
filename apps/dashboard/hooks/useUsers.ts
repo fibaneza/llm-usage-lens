@@ -1,17 +1,9 @@
 "use client";
 
-import { UsersResponseSchema } from "@llm-usage-lens/shared";
 import { useQuery } from "@tanstack/react-query";
 
-import { fetchApi } from "@/lib/query/fetch-api";
+import { usersQueryOptions } from "@/lib/query/options";
 
 export function useUsers(params: Record<string, string>) {
-  return useQuery({
-    queryKey: ["users", params],
-    queryFn: () =>
-      fetchApi(
-        `/api/users?${new URLSearchParams(params).toString()}`,
-        UsersResponseSchema,
-      ),
-  });
+  return useQuery(usersQueryOptions(params));
 }

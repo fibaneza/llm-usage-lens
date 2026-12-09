@@ -55,6 +55,7 @@ import {
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { formatSydneyDate } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Team leads from the
 // member list (unit TL1)" D-TL-1..D-TL-6; docs/specs/2026-05-15-design-system.md
@@ -192,12 +193,12 @@ export function TeamLeadsList({
   }, [text]);
 
   const membersQuery = useQuery({
-    queryKey: ["access", "members", teamId],
+    queryKey: queryKeys.access.members(teamId),
     queryFn: () =>
       fetchAllPages(`/api/teams/${idPath(teamId)}/members`, MemberRowSchema),
   });
   const adminsQuery = useQuery({
-    queryKey: ["access", "admins", `team:${teamId}`],
+    queryKey: queryKeys.access.admins(`team:${teamId}`),
     queryFn: () => fetchAllPages(path, AdminScopeRowSchema),
   });
   const members = sectionData(membersQuery);
@@ -224,7 +225,7 @@ export function TeamLeadsList({
   const canSearch = capabilities.grantDepartmentAdmin;
   const searching = canSearch && debounced.length >= MIN_QUERY_LENGTH;
   const directory = useQuery({
-    queryKey: ["access", "identity-directory", debounced],
+    queryKey: queryKeys.access.identityDirectory(debounced),
     queryFn: () =>
       fetchApi(
         `/api/identities/directory?q=${encodeURIComponent(debounced)}`,
@@ -234,7 +235,8 @@ export function TeamLeadsList({
   });
 
   // D-R4-5: a write re-reads every access list.
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
 
   const makeLead = useMutation({
     mutationFn: async (who: {

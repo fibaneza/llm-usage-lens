@@ -16,6 +16,7 @@ import { resolveUrlRange } from "@/lib/date-range";
 import { dateRangeSearchParams } from "@/lib/date-range-search-params";
 import { navGroupsFor, type NavScope } from "@/lib/nav";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 export type EntityGroupKey = "departments" | "teams" | "services" | "users";
 
@@ -59,28 +60,28 @@ export function useCommandMenuData(scope: NavScope, open: boolean) {
   const qs = new URLSearchParams(params).toString();
 
   const departments = useQuery({
-    queryKey: ["departments", params],
+    queryKey: queryKeys.rollups.departments(params),
     queryFn: () =>
       fetchApi(`/api/departments?${qs}`, DepartmentsResponseSchema),
     enabled: (opened || open) && global,
   });
   const teams = useQuery({
-    queryKey: ["teams", params],
+    queryKey: queryKeys.rollups.teams(params),
     queryFn: () => fetchApi(`/api/teams?${qs}`, TeamsResponseSchema),
     enabled: (opened || open) && global,
   });
   const services = useQuery({
-    queryKey: ["services", params],
+    queryKey: queryKeys.rollups.services(params),
     queryFn: () => fetchApi(`/api/services?${qs}`, ServicesResponseSchema),
     enabled: (opened || open) && global,
   });
   const users = useQuery({
-    queryKey: ["users", params],
+    queryKey: queryKeys.rollups.users(params),
     queryFn: () => fetchApi(`/api/users?${qs}`, UsersResponseSchema),
     enabled: (opened || open) && global,
   });
   const orgUnits = useQuery({
-    queryKey: ["access", "org-units"],
+    queryKey: queryKeys.access.orgUnits,
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsSchema),
     enabled: (opened || open) && lead,
   });

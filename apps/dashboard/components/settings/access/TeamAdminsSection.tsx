@@ -51,6 +51,7 @@ import {
 import { mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { formatSydneyDate } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Membership, admin scopes
 // and lifecycle" (an admin scope covers a team or a department), "Permission
@@ -121,7 +122,7 @@ function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
   const scope = options.find((o) => o.key === chosen) ?? options[0];
 
   const adminsQuery = useQuery({
-    queryKey: ["access", "admins", scope?.key],
+    queryKey: queryKeys.access.admins(scope?.key),
     queryFn: () =>
       fetchAllPages(
         scopePath(scope?.type ?? "team", scope?.id ?? ""),
@@ -163,7 +164,8 @@ function ScopeAdminsSection({ viewer }: { viewer: AccessViewer }) {
   };
 
   // D-R4-5: a write re-reads every access list.
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
 
   const add = useMutation({
     mutationFn: (emailOrUpn: string) =>

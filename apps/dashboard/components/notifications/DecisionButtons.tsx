@@ -21,16 +21,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { mutateApi } from "@/lib/query/fetch-api";
-
-import { NOTIFICATIONS_KEY } from "./use-notifications";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-litellm.md — MG-D11/MG-D12 (Approve names the
 // person and the effect; a decision re-reads the request on the server, so a
 // 403/404/409 is shown as the server's message); Rule 40.9 (one filled
 // primary button per view: Approve is filled only inside its dialog).
 type Decision = "approve" | "deny";
-
-export const BUDGET_RESET_REQUESTS_KEY = ["budget-reset-requests"] as const;
 
 const personName = (request: BudgetResetRequestView): string =>
   request.requester.displayName ?? request.requester.email ?? "this person";
@@ -67,8 +64,10 @@ export function DecisionButtons({
     onSuccess: async () => {
       setOpen(null);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
-        queryClient.invalidateQueries({ queryKey: BUDGET_RESET_REQUESTS_KEY }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.budgetResetRequests.all,
+        }),
       ]);
       onDone?.();
     },

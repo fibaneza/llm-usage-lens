@@ -4,6 +4,7 @@ import { Users } from "lucide-react";
 import { useMemo } from "react";
 
 import { EmptyState } from "@/components/display/EmptyState";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { ModelUsageNote } from "@/components/ranking/ModelUsageNote";
 import { ExportButton } from "@/components/table/ExportButton";
 import { UsageTable } from "@/components/table/UsageTable";
@@ -20,9 +21,12 @@ type UsersBodyProps = {
 };
 
 export function UsersBody({ range, urlRange }: UsersBodyProps) {
-  const users = sectionData(
-    useUsers({ dateFrom: range.dateFrom, dateTo: range.dateTo }),
-  );
+  const query = useUsers({
+    dateFrom: range.dateFrom,
+    dateTo: range.dateTo,
+  });
+  const users = sectionData(query);
+  const updating = query.isPlaceholderData;
   const rows = users?.users;
   const totalCost = useMemo(
     () => (rows ?? []).reduce((sum, r) => sum + r.cost, 0),
@@ -39,16 +43,18 @@ export function UsersBody({ range, urlRange }: UsersBodyProps) {
   }
   if (rows.length === 0) {
     return (
-      <EmptyState
-        icon={Users}
-        title={`No users with usage between ${range.dateFrom} and ${range.dateTo}`}
-        description="Try a wider date range."
-      />
+      <UpdatingRegion updating={updating}>
+        <EmptyState
+          icon={Users}
+          title={`No users with usage between ${range.dateFrom} and ${range.dateTo}`}
+          description="Try a wider date range."
+        />
+      </UpdatingRegion>
     );
   }
 
   return (
-    <>
+    <UpdatingRegion updating={updating} className="flex flex-col gap-4">
       <ModelUsageNote />
       <UsageTable
         data={rows}
@@ -71,6 +77,6 @@ export function UsersBody({ range, urlRange }: UsersBodyProps) {
           />
         )}
       />
-    </>
+    </UpdatingRegion>
   );
 }

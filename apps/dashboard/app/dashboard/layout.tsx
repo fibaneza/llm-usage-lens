@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode, Suspense } from "react";
 import { auth } from "@/auth";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppSidebar, AppSidebarFallback } from "@/components/layout/AppSidebar";
+import { SyncInvalidator } from "@/components/status/SyncInvalidator";
 import { DefaultPresetProvider } from "@/components/providers/DefaultPresetProvider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { scopeFor } from "@/lib/api/scoped-rollups";
@@ -82,6 +83,9 @@ export default async function DashboardLayout({
   const defaultPreset = resolveDefaultDateRange(config).value;
   return (
     <DefaultPresetProvider preset={defaultPreset}>
+      {/* Rollup queries refetch when a new sync lands; only for callers who
+          see the sync status, so no one else gets the extra request. */}
+      {scope?.global === true ? <SyncInvalidator /> : null}
       <SidebarProvider style={{ "--header-height": "3.5rem" } as CSSProperties}>
         {/* AppSidebar reads the URL via useSearchParams (issue #75 — carries the
           date range onto nav links), so it sits under Suspense for static

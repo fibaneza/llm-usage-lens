@@ -32,7 +32,8 @@ type KpiRowProps = {
 export function KpiRow({ range }: KpiRowProps) {
   const params = { dateFrom: range.dateFrom, dateTo: range.dateTo };
   const previous = previousRange(range);
-  const overview = sectionData(useOverview(params));
+  const overviewQuery = useOverview(params);
+  const overview = sectionData(overviewQuery);
   const previousOverview = useOverview({
     dateFrom: previous.dateFrom,
     dateTo: previous.dateTo,
@@ -58,7 +59,10 @@ export function KpiRow({ range }: KpiRowProps) {
       : MODEL_META[overview.mostUsedModel].displayName;
 
   return (
-    <div className={KPI_GRID}>
+    <div
+      className={KPI_GRID}
+      aria-busy={overviewQuery.isPlaceholderData ? "true" : undefined}
+    >
       <MetricCard
         title="Total Cost"
         value={formatUsd(overview.totalCost)}
@@ -67,7 +71,11 @@ export function KpiRow({ range }: KpiRowProps) {
           priceMissingCount > 0 ? undefined : (
             <DeltaBadge
               current={overview.totalCost}
-              previous={previousOverview.data?.totalCost ?? null}
+              previous={
+                previousOverview.isPlaceholderData
+                  ? null
+                  : (previousOverview.data?.totalCost ?? null)
+              }
             />
           )
         }

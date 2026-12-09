@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - Management improvements, LiteLLM users tab (D16a)
 // and User link states (D16), LF1 (D-LF1, D-LF3, D-LF4); LiteLLM spec - Views
@@ -74,13 +75,13 @@ const NOT_IN_LITELLM = "Not in LiteLLM";
 // Design System - "Sorting in the other tables (unit SRT1; D-SR1)": the server
 // sorts by these keys; the URL value is checked against the list before it is
 // sent. With no sort the page keeps LiteLLM's own order.
-const SORT_KEYS = ["email", "spend"] as const;
+const SORT_COLUMNS = ["email", "spend"] as const;
 const EMAIL_ONLY = ["email"] as const;
 type Sort = { sort: string; dir: "asc" | "desc" } | null;
 
 function useUsersSort(): Sort {
   const [params] = useQueryStates(SORT_PARAMS);
-  const { key, dir } = readSort(params.sort, params.dir, "", SORT_KEYS);
+  const { key, dir } = readSort(params.sort, params.dir, "", SORT_COLUMNS);
   return key === "" ? null : { sort: key, dir };
 }
 
@@ -143,7 +144,7 @@ function linkStateOf(row: ViewRow): LinkState | null {
 
 function useCaller() {
   const me = useQuery({
-    queryKey: ["me", "identity"],
+    queryKey: queryKeys.meIdentity,
     queryFn: () => fetchApi("/api/me", MeResponseSchema),
     retry: false,
   });
@@ -262,14 +263,16 @@ function RowsView({
   // LD23: with per-user cost hidden or capped no row carries spend, and the
   // server refuses sort=spend, so the header is not offered.
   const spendShown = rows.some((r) => r.litellmUser?.spend !== undefined);
-  const sortKeys = spendShown ? SORT_KEYS : EMAIL_ONLY;
+  const sortKeys = spendShown ? SORT_COLUMNS : EMAIL_ONLY;
   const canCreate = enabledOperations.includes("createUser");
   const canReset =
     (mayLink || proxyCanReset === true) &&
     (enabledOperations.includes("resetMemberSpend") ||
       enabledOperations.includes("resetUserSpend"));
   const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: ["litellm", "users-list"] });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.litellm.usersList,
+    });
 
   const cells = (row: ViewRow) => {
     const user = row.litellmUser;

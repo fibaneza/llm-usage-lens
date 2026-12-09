@@ -7,16 +7,16 @@ import {
 } from "@llm-usage-lens/shared";
 
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-litellm.md — MG-D13 (the bell polls every 60 s
 // and pauses while the tab is hidden); Design System — Caching Strategy
 // (nothing in browser storage); Rule 60.10 (never cached server-side).
-export const NOTIFICATIONS_KEY = ["notifications"] as const;
 const POLL_MS = 60_000;
 
 export function useNotifications() {
   return useQuery({
-    queryKey: NOTIFICATIONS_KEY,
+    queryKey: queryKeys.notifications,
     queryFn: () =>
       fetchApi("/api/notifications", NotificationListResponseSchema),
     refetchInterval: POLL_MS,
@@ -37,6 +37,6 @@ export function useMarkRead() {
         MarkNotificationsReadResponseSchema,
       ),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
   });
 }

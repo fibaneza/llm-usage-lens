@@ -30,7 +30,7 @@ import {
 import { useAccounts } from "@/hooks/useAccounts";
 import { sectionData } from "@/lib/query/section-data";
 
-const SORT_KEYS = [
+const SORT_COLUMNS = [
   "accountId",
   "name",
   "department",
@@ -53,7 +53,7 @@ export function AccountRegistry({ isAdmin }: { isAdmin: boolean }) {
 
   if (accounts === undefined) return <Skeleton className="h-48 w-full" />;
 
-  const { key, dir } = readSort(params.sort, params.dir, "", SORT_KEYS);
+  const { key, dir } = readSort(params.sort, params.dir, "", SORT_COLUMNS);
   const sign = dir === "asc" ? 1 : -1;
   const sorted = key
     ? [...accounts].sort((a, b) => {
@@ -88,19 +88,19 @@ export function AccountRegistry({ isAdmin }: { isAdmin: boolean }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <SortableHeader sortKey="accountId" sortKeys={SORT_KEYS}>
+                <SortableHeader sortKey="accountId" sortKeys={SORT_COLUMNS}>
                   Account ID
                 </SortableHeader>
-                <SortableHeader sortKey="name" sortKeys={SORT_KEYS}>
+                <SortableHeader sortKey="name" sortKeys={SORT_COLUMNS}>
                   Name
                 </SortableHeader>
-                <SortableHeader sortKey="department" sortKeys={SORT_KEYS}>
+                <SortableHeader sortKey="department" sortKeys={SORT_COLUMNS}>
                   Department
                 </SortableHeader>
-                <SortableHeader sortKey="team" sortKeys={SORT_KEYS}>
+                <SortableHeader sortKey="team" sortKeys={SORT_COLUMNS}>
                   Team
                 </SortableHeader>
-                <SortableHeader sortKey="status" sortKeys={SORT_KEYS}>
+                <SortableHeader sortKey="status" sortKeys={SORT_COLUMNS}>
                   Status
                 </SortableHeader>
                 {isAdmin ? (

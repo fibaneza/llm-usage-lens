@@ -57,6 +57,7 @@ import {
 import { cn } from "@/lib/utils";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Password users" (only an
 // internal-admin creates, disables, re-enables, resets or deletes; Setup D22:
@@ -284,7 +285,7 @@ function PasswordSignInSwitch({
   const queryClient = useQueryClient();
   const state = sectionData(
     useQuery({
-      queryKey: ["access", "password-sign-in"],
+      queryKey: queryKeys.access.passwordSignIn,
       queryFn: () =>
         fetchApi("/api/governance/password-sign-in", PasswordSignInSchema),
     }),
@@ -301,7 +302,7 @@ function PasswordSignInSwitch({
     onError: onWriteError,
     onSettled: () =>
       queryClient.invalidateQueries({
-        queryKey: ["access", "password-sign-in"],
+        queryKey: queryKeys.access.passwordSignIn,
       }),
   });
   if (state === undefined) return <Skeleton className="h-8 w-64" />;
@@ -359,7 +360,7 @@ export function PasswordUsersSection({
   const queryClient = useQueryClient();
   const users = sectionData(
     useQuery({
-      queryKey: ["access", "password-users"],
+      queryKey: queryKeys.access.passwordUsers,
       queryFn: () =>
         fetchAllPages("/api/password-users", PasswordUserListItemSchema),
     }),
@@ -387,7 +388,7 @@ export function PasswordUsersSection({
   }
 
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["access", "password-users"] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.access.passwordUsers });
   const userPath = (email: string) => `/api/password-users/${idPath(email)}`;
 
   // The setup link is read once from the response and kept out of the cache.
@@ -430,7 +431,7 @@ export function PasswordUsersSection({
   const passwordSignInOn =
     sectionData(
       useQuery({
-        queryKey: ["access", "password-sign-in"],
+        queryKey: queryKeys.access.passwordSignIn,
         queryFn: () =>
           fetchApi("/api/governance/password-sign-in", PasswordSignInSchema),
       }),

@@ -62,7 +62,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { MEMBER_SORT_KEYS, ROLE_LABEL, sortMembers } from "./member-sort";
+import { MEMBER_SORT_COLUMNS, ROLE_LABEL, sortMembers } from "./member-sort";
 import { NativeSelect } from "./native-select";
 import type { TeamPanelProps } from "./panel-props";
 import { EmptyState } from "@/components/display/EmptyState";
@@ -975,7 +975,7 @@ function MembersPanelContent({ teamId }: TeamPanelProps) {
                   <SortableHeader
                     key={key}
                     sortKey={key}
-                    sortKeys={MEMBER_SORT_KEYS}
+                    sortKeys={MEMBER_SORT_COLUMNS}
                     urlKeys={URL_KEYS}
                     {...(className ? { className } : {})}
                   >

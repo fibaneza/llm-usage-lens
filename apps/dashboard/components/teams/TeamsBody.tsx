@@ -4,6 +4,7 @@ import { Users } from "lucide-react";
 import { useMemo } from "react";
 
 import { EmptyState } from "@/components/display/EmptyState";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { ExportButton } from "@/components/table/ExportButton";
 import { UsageTable } from "@/components/table/UsageTable";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,7 +35,9 @@ export function TeamsBody({
     dateTo: range.dateTo,
   };
   if (department) params.departmentId = department;
-  const teams = sectionData(useTeams(params));
+  const teamsQuery = useTeams(params);
+  const teams = sectionData(teamsQuery);
+  const updating = teamsQuery.isPlaceholderData;
   const departments = useDepartments({
     dateFrom: range.dateFrom,
     dateTo: range.dateTo,
@@ -70,7 +73,7 @@ export function TeamsBody({
 
   if (teams.teams.length === 0) {
     return (
-      <div className="flex flex-col gap-3">
+      <UpdatingRegion updating={updating} className="flex flex-col gap-3">
         <div className="flex min-h-8 flex-wrap items-center gap-2">
           {filter}
         </div>
@@ -87,36 +90,38 @@ export function TeamsBody({
               : "Try a wider date range."
           }
         />
-      </div>
+      </UpdatingRegion>
     );
   }
 
   return (
-    <UsageTable
-      data={teams.teams}
-      columns={columns}
-      getRowId={(t) => t.teamId}
-      initialSort={{ id: "cost", desc: true }}
-      searchKey="teamName"
-      searchPlaceholder="Search by team"
-      caption="Teams"
-      toolbarStart={filter}
-      emptyState={
-        <p className="text-muted-foreground py-6 text-center text-sm">
-          No teams match your search.
-        </p>
-      }
-      toolbarActions={({ rows, visibleColumnIds }) => (
-        <ExportButton
-          filename={`teams-${range.dateFrom}-${range.dateTo}.csv`}
-          columns={withPriceMissingColumn(
-            visibleColumnIds.flatMap((id) => TEAMS_CSV_COLUMNS[id] ?? []),
-            rows,
-            (row) => row.priceMissingCount,
-          )}
-          rows={rows}
-        />
-      )}
-    />
+    <UpdatingRegion updating={updating}>
+      <UsageTable
+        data={teams.teams}
+        columns={columns}
+        getRowId={(t) => t.teamId}
+        initialSort={{ id: "cost", desc: true }}
+        searchKey="teamName"
+        searchPlaceholder="Search by team"
+        caption="Teams"
+        toolbarStart={filter}
+        emptyState={
+          <p className="text-muted-foreground py-6 text-center text-sm">
+            No teams match your search.
+          </p>
+        }
+        toolbarActions={({ rows, visibleColumnIds }) => (
+          <ExportButton
+            filename={`teams-${range.dateFrom}-${range.dateTo}.csv`}
+            columns={withPriceMissingColumn(
+              visibleColumnIds.flatMap((id) => TEAMS_CSV_COLUMNS[id] ?? []),
+              rows,
+              (row) => row.priceMissingCount,
+            )}
+            rows={rows}
+          />
+        )}
+      />
+    </UpdatingRegion>
   );
 }

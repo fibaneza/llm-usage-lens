@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/table";
 import { mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Group mapping" (internal-
 // admin only; a mapping grants a scoped role, never a global one; `member`
@@ -225,7 +226,7 @@ export function GroupMappingsSection({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const mappings = sectionData(
     useQuery({
-      queryKey: ["access", "group-mappings"],
+      queryKey: queryKeys.access.groupMappings,
       queryFn: () => fetchAllPages("/api/group-mappings", GroupMappingSchema),
     }),
   );
@@ -235,7 +236,7 @@ export function GroupMappingsSection({ canEdit }: { canEdit: boolean }) {
   const [dialog, setDialog] = useState<DialogState>(null);
 
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["access", "group-mappings"] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.access.groupMappings });
   const save = useMutation({
     mutationFn: (input: {
       groupId: string;

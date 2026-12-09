@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - "Sync from LiteLLM" (unit SYNC1; Users, round 4:
 // each group pages 25 at a time with Pagination, superseding Show more); Access Control -
@@ -312,11 +313,6 @@ function ResultBody({
   );
 }
 
-const USERS_KEYS = {
-  directory: ["manage", "users", "directory"],
-  pending: ["manage", "users", "pending-links"],
-} as const;
-
 export function LiteLLMSyncDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const [plan, setPlan] = useState<z.infer<typeof PlanSchema> | null>(null);
@@ -383,8 +379,12 @@ export function LiteLLMSyncDialog({ onClose }: { onClose: () => void }) {
       try {
         const body = LiteLLMSyncBodySchema.parse({ planHash });
         setResult(await mutateApi(PATH, "POST", body, ResultSchema));
-        void queryClient.invalidateQueries({ queryKey: USERS_KEYS.directory });
-        void queryClient.invalidateQueries({ queryKey: USERS_KEYS.pending });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.manageUsers.directory,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.manageUsers.pending,
+        });
       } catch (cause) {
         if (cause instanceof ApiRequestError && cause.status === 409) {
           if (cause.code === "PLAN_CHANGED") {

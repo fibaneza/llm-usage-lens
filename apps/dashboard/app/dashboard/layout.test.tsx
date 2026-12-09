@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithQueryClient } from "@/test/support/render-providers";
 
 import DashboardLayout from "./layout";
 
@@ -129,7 +131,9 @@ describe("DashboardLayout management navigation (B2-1, B2-2)", () => {
     scopeForMock.mockResolvedValue(GLOBAL_SCOPE);
     manageMock.mockResolvedValue(FLAGS_ADMIN);
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     for (const name of ["Overview", ...MANAGEMENT_LINKS]) {
       expect(link(name), name).toBeInTheDocument();
@@ -148,7 +152,9 @@ describe("DashboardLayout management navigation (B2-1, B2-2)", () => {
     });
     manageMock.mockResolvedValue(FLAGS_LEAD);
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     expect(link("My usage")).toBeInTheDocument();
     expect(link("Team")).toBeInTheDocument();
@@ -166,7 +172,9 @@ describe("DashboardLayout management navigation (B2-1, B2-2)", () => {
       audit: { app: false, gateway: true },
     });
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     expect(link("Audit")).toBeInTheDocument();
   });
@@ -177,7 +185,9 @@ describe("DashboardLayout management navigation (B2-1, B2-2)", () => {
     const failure = new Error("capability read down");
     manageMock.mockRejectedValue(failure);
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     for (const name of MANAGEMENT_LINKS) {
       expect(link(name), name).not.toBeInTheDocument();
@@ -192,7 +202,9 @@ describe("DashboardLayout authorization read failure (review round 2, D2)", () =
     const failure = new Error("dynamodb down");
     scopeForMock.mockRejectedValue(failure);
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     expect(screen.getByText("page body")).toBeInTheDocument();
     expectNoTeamRail();
@@ -203,7 +215,9 @@ describe("DashboardLayout authorization read failure (review round 2, D2)", () =
     const failure = new Error("auth store down");
     authMock.mockRejectedValue(failure);
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     expect(screen.getByText("page body")).toBeInTheDocument();
     expectNoTeamRail();
@@ -213,7 +227,9 @@ describe("DashboardLayout authorization read failure (review round 2, D2)", () =
   it("leaves the signed-out path unchanged: no read, no error, unscoped rail", async () => {
     authMock.mockResolvedValue(null);
 
-    render(await DashboardLayout({ children: <p>page body</p> }));
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
 
     expect(screen.getByText("page body")).toBeInTheDocument();
     expect(scopeForMock).not.toHaveBeenCalled();

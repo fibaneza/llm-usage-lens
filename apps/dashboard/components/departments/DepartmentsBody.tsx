@@ -4,6 +4,7 @@ import { Building2 } from "lucide-react";
 import { useMemo } from "react";
 
 import { EmptyState } from "@/components/display/EmptyState";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { ExportButton } from "@/components/table/ExportButton";
 import { UsageTable } from "@/components/table/UsageTable";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,12 +34,15 @@ function rangeParams(range: DateRange) {
 // feeds the Change column through a second, non-blocking request -- if it is
 // pending or fails the table still renders, without a delta.
 export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
-  const departments = sectionData(useDepartments(rangeParams(range)));
+  const departmentsQuery = useDepartments(rangeParams(range));
+  const departments = sectionData(departmentsQuery);
   const previous = useDepartments(rangeParams(previousRange(range)));
+  // The previous period never feeds Change while its own request is pending.
+  const previousData = previous.isPlaceholderData ? undefined : previous.data;
   const columns = useMemo(() => departmentsColumns(urlRange), [urlRange]);
   const data = useMemo<DepartmentTableRow[]>(() => {
     const previousCosts = new Map(
-      (previous.data?.departments ?? []).map((d) => [
+      (previousData?.departments ?? []).map((d) => [
         d.departmentId,
         // An incomplete previous period is not comparable (PM-D6).
         (d.priceMissingCount ?? 0) > 0 ? null : d.cost,
@@ -48,7 +52,7 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
       ...department,
       previousCost: previousCosts.get(department.departmentId) ?? null,
     }));
-  }, [departments, previous.data]);
+  }, [departments, previousData]);
 
   if (departments === undefined) {
     return (
@@ -59,41 +63,49 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
     );
   }
 
+  const updating = departmentsQuery.isPlaceholderData;
+
   if (departments.departments.length === 0) {
     return (
-      <EmptyState
-        icon={Building2}
-        title={`No departments with usage between ${range.dateFrom} and ${range.dateTo}`}
-        description="Try a wider date range."
-      />
+      <UpdatingRegion updating={updating}>
+        <EmptyState
+          icon={Building2}
+          title={`No departments with usage between ${range.dateFrom} and ${range.dateTo}`}
+          description="Try a wider date range."
+        />
+      </UpdatingRegion>
     );
   }
 
   return (
-    <UsageTable<DepartmentTableRow>
-      data={data}
-      columns={columns}
-      getRowId={(row) => row.departmentId}
-      initialSort={{ id: "cost", desc: true }}
-      searchKey="departmentName"
-      searchPlaceholder="Search by department"
-      caption="Departments"
-      emptyState={
-        <p className="text-muted-foreground py-6 text-center text-sm">
-          No departments match your search.
-        </p>
-      }
-      toolbarActions={({ rows, visibleColumnIds }) => (
-        <ExportButton
-          filename={`departments-${range.dateFrom}-${range.dateTo}.csv`}
-          columns={withPriceMissingColumn(
-            visibleColumnIds.flatMap((id) => DEPARTMENTS_CSV_COLUMNS[id] ?? []),
-            rows,
-            (row) => row.priceMissingCount,
-          )}
-          rows={rows}
-        />
-      )}
-    />
+    <UpdatingRegion updating={updating}>
+      <UsageTable<DepartmentTableRow>
+        data={data}
+        columns={columns}
+        getRowId={(row) => row.departmentId}
+        initialSort={{ id: "cost", desc: true }}
+        searchKey="departmentName"
+        searchPlaceholder="Search by department"
+        caption="Departments"
+        emptyState={
+          <p className="text-muted-foreground py-6 text-center text-sm">
+            No departments match your search.
+          </p>
+        }
+        toolbarActions={({ rows, visibleColumnIds }) => (
+          <ExportButton
+            filename={`departments-${range.dateFrom}-${range.dateTo}.csv`}
+            columns={withPriceMissingColumn(
+              visibleColumnIds.flatMap(
+                (id) => DEPARTMENTS_CSV_COLUMNS[id] ?? [],
+              ),
+              rows,
+              (row) => row.priceMissingCount,
+            )}
+            rows={rows}
+          />
+        )}
+      />
+    </UpdatingRegion>
   );
 }

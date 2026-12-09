@@ -16,6 +16,7 @@ import { useIsClient } from "@/components/litellm/use-is-client";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 import { BudgetBar } from "./BudgetBar";
 import {
@@ -38,13 +39,11 @@ type TeamSpendDetail =
 function useTeamUsageSpend(teamId: string, includeMemberSum: boolean) {
   const { keyParts, query } = useUrlRange();
   return useSuspenseQuery({
-    queryKey: [
-      "litellm",
-      "team",
+    queryKey: queryKeys.litellm.team(
       teamId,
       ...keyParts,
       includeMemberSum ? "memberSum" : "plain",
-    ],
+    ),
     queryFn: async (): Promise<TeamSpendDetail> => {
       try {
         const suffix = includeMemberSum ? "&include=memberSum" : "";

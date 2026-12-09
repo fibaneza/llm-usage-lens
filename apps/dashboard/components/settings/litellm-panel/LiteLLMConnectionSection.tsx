@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-litellm.md — "Page and Settings" and "Security
 // architecture" item 6: the Admin panel shows the connection URL, the edition
@@ -21,7 +22,6 @@ import { sectionData } from "@/lib/query/section-data";
 
 // Unknown fields in a response are dropped, never rendered.
 const StatusSchema = LiteLLMConnectionStatusSchema.strip();
-const STATUS_KEY = ["litellm", "connection"] as const;
 
 function BaseUrlForm({
   stored,
@@ -43,7 +43,8 @@ function BaseUrlForm({
         { baseUrl: value, version: version === 0 ? null : version },
         StatusSchema,
       ),
-    onSuccess: (next) => queryClient.setQueryData(STATUS_KEY, next),
+    onSuccess: (next) =>
+      queryClient.setQueryData(queryKeys.litellm.connection, next),
   });
   return (
     <form
@@ -84,7 +85,7 @@ function BaseUrlForm({
 
 export function LiteLLMConnectionSection({ canEdit }: { canEdit: boolean }) {
   const status = useQuery({
-    queryKey: STATUS_KEY,
+    queryKey: queryKeys.litellm.connection,
     queryFn: () => fetchApi("/api/litellm/connection", StatusSchema),
   });
   // The field value lives here so the test button reads it; a draft belongs to

@@ -27,6 +27,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Accept a pending invite"
 // (units INV1 and TM2: server-computed candidates for every role, never typed
@@ -110,7 +111,7 @@ export function AcceptInviteDialog({
 
   const base = `/api/teams/${idPath(teamId)}/members/pending/${idPath(inviteKey)}`;
   const candidatesQuery = useQuery({
-    queryKey: ["access", "invite-candidates", teamId, inviteKey],
+    queryKey: queryKeys.access.inviteCandidates(teamId, inviteKey),
     queryFn: () =>
       fetchApi(`${base}/candidates`, pageOf(InviteCandidateSchema)),
     retry: false,
@@ -133,12 +134,13 @@ export function AcceptInviteDialog({
     // The member's id comes from the 201 answer on both paths: the chosen
     // candidate, or the person the server created (D-AP-6).
     onSuccess: (data) => {
-      void queryClient.invalidateQueries({ queryKey: ["access"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
       onAccepted(data.oid);
     },
     // Every refusal re-reads: a CONFLICT after Approve without a sign-in means
     // somebody now matches, and the candidates read shows who (D-AP-4).
-    onError: () => void queryClient.invalidateQueries({ queryKey: ["access"] }),
+    onError: () =>
+      void queryClient.invalidateQueries({ queryKey: queryKeys.access.all }),
   });
 
   const none = candidates !== undefined && candidates.length === 0;

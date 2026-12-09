@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { OrgUnitsResponseSchema } from "@llm-usage-lens/shared";
 
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 export function useCreatedTeams() {
   return useQuery({
-    queryKey: ["usage", "created-teams"],
+    queryKey: queryKeys.createdTeams,
     queryFn: async () => {
       const response = await fetchApi(
         "/api/access/org-units",

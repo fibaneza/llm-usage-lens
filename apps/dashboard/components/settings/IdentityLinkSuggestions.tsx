@@ -11,13 +11,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { requestErrorMessage } from "@/lib/query/request-error-message";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Usage-identity mapping
 // rules (D27)": a rule SUGGESTS a link; the admin confirms each one (or all of
 // one rule), which stores an exact alias and its claim through the existing
 // link route (409 on a duplicate). Nothing is linked automatically.
 const SUGGESTIONS_PATH = "/api/governance/identity-map-rules/suggestions";
-const SUGGESTIONS_KEY = ["identity-map-rules", "suggestions"] as const;
 // Data Model - DateRangeQuerySchema: the widest range is 90 inclusive days.
 const RANGE_DAYS = 90;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -71,7 +71,10 @@ export function IdentityLinkSuggestions({ isAdmin }: { isAdmin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const query = useQuery({
-    queryKey: [...SUGGESTIONS_KEY, range.dateFrom, range.dateTo],
+    queryKey: queryKeys.identityMapRules.suggestionsFor(
+      range.dateFrom,
+      range.dateTo,
+    ),
     queryFn: () =>
       fetchApi(
         `${SUGGESTIONS_PATH}?dateFrom=${range.dateFrom}&dateTo=${range.dateTo}`,
@@ -96,7 +99,9 @@ export function IdentityLinkSuggestions({ isAdmin }: { isAdmin: boolean }) {
         }
       }
     } finally {
-      await queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.identityMapRules.suggestions,
+      });
       setBusy(false);
     }
   }

@@ -36,6 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import type { AddUserSteps } from "@/lib/auth/add-user-steps";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - Management improvements, Users (D15). Composes the
 // existing writes as steps: POST /api/password-users (pre-SSO, internal-admin,
@@ -78,7 +79,7 @@ export function AddUserDialog({
   onWritten: () => void;
 }) {
   const orgUnits = useQuery({
-    queryKey: ["access", "org-units"],
+    queryKey: queryKeys.access.orgUnits,
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsSchema),
     enabled: steps.team,
   });

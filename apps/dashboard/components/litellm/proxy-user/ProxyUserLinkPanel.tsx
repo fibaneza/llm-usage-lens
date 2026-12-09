@@ -10,6 +10,7 @@ import { Unavailable } from "@/components/litellm/LiteLLMSection";
 import { ResetMemberSpendDialog } from "@/components/litellm/ResetMemberSpendDialog";
 import { LiteLLMLinkCell } from "@/components/manage/users/LiteLLMLinkCell";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 import { useProxyUser } from "./use-proxy-user";
 
@@ -32,7 +33,7 @@ function UnlinkControl({
   const router = useRouter();
   const queryClient = useQueryClient();
   const identity = useQuery({
-    queryKey: ["identity", person.oid],
+    queryKey: queryKeys.identity(person.oid),
     queryFn: () =>
       fetchApi(
         `/api/identities/${encodeURIComponent(person.oid)}`,
@@ -54,9 +55,9 @@ function UnlinkControl({
       canCreate={false}
       showState={false}
       onChanged={() => {
-        void queryClient.invalidateQueries({ queryKey: ["litellm"] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.litellm.all });
         void queryClient.invalidateQueries({
-          queryKey: ["identity", person.oid],
+          queryKey: queryKeys.identity(person.oid),
         });
         router.refresh();
       }}

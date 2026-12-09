@@ -9,6 +9,7 @@ import { TeamPickerDialog } from "@/components/manage/users/TeamPickerDialog";
 import { useOrgUnits } from "@/components/settings/access/access-queries";
 import { AcceptInviteDialog } from "@/components/settings/access/AcceptInviteDialog";
 import { IconButton } from "@/components/litellm/team/icon-actions";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - Management -> Users, "Placing a person by hand"
 // (INV2): the People table and the user page offer Add to team (signed in, no
@@ -35,7 +36,7 @@ export function PersonPlacement({
   if (state === undefined) return null;
   const done = () => {
     setOpen(false);
-    void queryClient.invalidateQueries({ queryKey: ["access"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
     onDone();
   };
   if (state === "signed-in") {

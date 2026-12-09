@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 const DUPLICATE_NAME = "A team with this name already exists";
 const STALE_TEAM = "This team changed since you opened it. Review and save.";
@@ -58,7 +59,7 @@ export function TeamDetailsPanel({
   const [failure, setFailure] = useState<string | null>(null);
 
   const units = useQuery({
-    queryKey: ["access", "org-units"],
+    queryKey: queryKeys.access.orgUnits,
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsResponseSchema),
   });
   const departments = units.data?.departments ?? [];
@@ -114,7 +115,7 @@ export function TeamDetailsPanel({
         version,
       });
       setVersion(saved.version);
-      void queryClient.invalidateQueries({ queryKey: ["access"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
       router.refresh();
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 409) {

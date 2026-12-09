@@ -1,9 +1,11 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Gauge, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
+import { useDefaultPreset } from "@/components/providers/DefaultPresetProvider";
 import {
   Sidebar,
   SidebarContent,
@@ -20,6 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { withDateRange } from "@/lib/date-range-search-params";
 import { isNavItemActive, navGroupsFor, type NavScope } from "@/lib/nav";
+import { primaryQueryFor } from "@/lib/query/prefetch";
 
 // Active nav links render as a filled indigo pill (design reference). twMerge
 // lets these override the primitive's default `sidebar-accent` active styling.
@@ -49,6 +52,7 @@ export function AppSidebar({ scope }: { scope?: NavScope }) {
   return (
     <SidebarNav
       toHref={(href) => withDateRange(href, searchParams)}
+      searchParams={searchParams}
       scope={scope}
     />
   );
@@ -61,8 +65,18 @@ export function AppSidebarFallback({ scope }: { scope?: NavScope }) {
   return <SidebarNav toHref={(href) => href} scope={scope} />;
 }
 
-function SidebarNav({ toHref, scope }: { toHref: ToHref; scope?: NavScope }) {
+function SidebarNav({
+  toHref,
+  scope,
+  searchParams,
+}: {
+  toHref: ToHref;
+  scope?: NavScope;
+  searchParams?: { get(name: string): string | null };
+}) {
   const pathname = usePathname();
+  const queryClient = useQueryClient();
+  const defaultPreset = useDefaultPreset();
   const navGroups = navGroupsFor(scope ?? NON_GLOBAL_SCOPE);
   const { state, isMobile, toggleSidebar, setOpenMobile } = useSidebar();
 
@@ -78,6 +92,14 @@ function SidebarNav({ toHref, scope }: { toHref: ToHref; scope?: NavScope }) {
   // state would otherwise outlive the click that navigated away. A no-op on
   // desktop, where the mobile state is already closed.
   const closeMobileSheet = () => setOpenMobile(false);
+
+  // Prefetch on intent (Design System — Caching Strategy, PERF-2): the link's
+  // page's one primary query starts on hover or focus; a fresh entry is not
+  // refetched (the query's staleTime), a failure is left to the page.
+  const prefetch = (href: string) => {
+    const options = primaryQueryFor(href, searchParams, defaultPreset);
+    if (options !== null) void queryClient.prefetchQuery(options);
+  };
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
@@ -120,6 +142,8 @@ function SidebarNav({ toHref, scope }: { toHref: ToHref; scope?: NavScope }) {
                           <Link
                             href={toHref(item.href)}
                             onClick={closeMobileSheet}
+                            onPointerEnter={() => prefetch(item.href)}
+                            onFocus={() => prefetch(item.href)}
                             aria-current={active ? "page" : undefined}
                           >
                             <Icon />

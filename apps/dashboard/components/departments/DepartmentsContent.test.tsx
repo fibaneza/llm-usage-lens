@@ -17,6 +17,7 @@ import {
   couldntLoad,
   expectEmptyState,
 } from "@/test/support/manage-section-states";
+import { holdFetch } from "@/test/support/fetch-hold";
 import { renderWithProviders } from "@/test/support/render-providers";
 import {
   betweenRange,
@@ -835,6 +836,57 @@ describe("DepartmentsContent -- the date range drives the table", () => {
     expect(
       hrefOf(await linkFor("Marketing")).searchParams.get("dateFrom"),
     ).toBe(seven.dateFrom);
+  });
+
+  // T-PF2-3 (implementation-phases — Performance and caching; Design System —
+  // Caching Strategy: "Date-range changes keep the previous data on screen ...
+  // with the 'updating' state the Ranking page shows"): the previous rows stay,
+  // the region is marked busy (`aria-busy`), and no skeleton replaces them.
+  it("T-PF2-3: keeps the previous rows with the updating state while a new range is pending", async () => {
+    const seven = resolvePreset("7d");
+    stubApi({
+      departments: (url) =>
+        apiResponse(
+          departmentsBody(
+            url.searchParams.get("dateFrom") === seven.dateFrom
+              ? [
+                  row({
+                    departmentId: "dept-mkt",
+                    departmentName: "Marketing",
+                    cost: 77.7,
+                  }),
+                ]
+              : DEPARTMENTS,
+          ),
+        ),
+    });
+    const { container } = renderWithProviders(
+      <>
+        <DateRangePicker />
+        <DepartmentsContent />
+      </>,
+    );
+    expect(orderedNames(await loadedLinks())).toEqual(NAMES);
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+
+    const hold = holdFetch(
+      (url) =>
+        url.pathname === "/api/departments" &&
+        url.searchParams.get("dateFrom") === seven.dateFrom,
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /7d — last 7 days/i }));
+    await hold.arrived;
+
+    expect(orderedNames(departmentLinks())).toEqual(NAMES);
+    expect(container.querySelector(SKELETON)).toBeNull();
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    hold.release();
+    await waitFor(() => expect(departmentLinks()).toHaveLength(1));
+    expect(textOf(await rowFor("Marketing"))).toContain("$77.70");
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
   });
 });
 

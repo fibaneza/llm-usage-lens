@@ -27,7 +27,7 @@ import { LiteLLMAuditResponseSchema } from "@llm-usage-lens/shared";
 import { formatSydneyTimeSeconds } from "@/lib/sydney-time";
 import { useLiteLLMEditionQuery, useUrlRange } from "./use-litellm-query";
 
-const SORT_KEYS = ["time"] as const;
+const SORT_COLUMNS = ["time"] as const;
 const PAGE_SIZE = 50;
 
 // Design System - "Sorting in the other tables (unit SRT1; D-SR1)": time sorts
@@ -38,7 +38,13 @@ export function AuditSection() {
   const isMobile = useIsMobile();
   const { keyParts, query } = useUrlRange();
   const [params] = useQueryStates(SORT_PARAMS);
-  const { dir } = readSort(params.sort, params.dir, "time", SORT_KEYS, "desc");
+  const { dir } = readSort(
+    params.sort,
+    params.dir,
+    "time",
+    SORT_COLUMNS,
+    "desc",
+  );
   const [{ q }] = useQueryStates({ q: parseAsString });
   const trimmed = q?.trim() ?? "";
   const term = trimmed.length >= 2 ? trimmed : null;
@@ -125,7 +131,7 @@ export function AuditSection() {
               <TableRow>
                 <SortableHeader
                   sortKey="time"
-                  sortKeys={SORT_KEYS}
+                  sortKeys={SORT_COLUMNS}
                   defaultKey="time"
                   defaultDir="desc"
                 >

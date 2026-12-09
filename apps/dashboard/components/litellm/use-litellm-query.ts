@@ -7,7 +7,11 @@ import type { z } from "zod";
 
 import { resolveUrlRange } from "@/lib/date-range";
 import { dateRangeSearchParams } from "@/lib/date-range-search-params";
-import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import {
+  type LiteLLMEditionResult,
+  type LiteLLMResult,
+  litellmQueryOptions,
+} from "@/lib/query/options";
 
 // The global date range from the URL (Design System -- Management pages,
 // Date Filtering; Rules 20.1, 20.8), as the key suffix and the query string.
@@ -23,56 +27,14 @@ export function useUrlRange() {
   };
 }
 
-export type LiteLLMResult<T> =
-  | { status: "ok"; data: T }
-  | { status: "unavailable" };
-
-// The audit log is Enterprise-only: a 403 OPERATION_UNAVAILABLE is the named
-// edition state (LiteLLM spec -- Audit, D-LF2), distinct from an outage.
-export type LiteLLMEditionResult<T> =
-  | LiteLLMResult<T>
-  | { status: "needs-enterprise" };
-
-// An outage (503 LITELLM_UNAVAILABLE) is a handled, section-level state
-// (Design System -- LiteLLM Page, States); every other error bubbles to the
-// section's ErrorBoundary (Rule 60.17).
-function litellmQuery<S extends z.ZodType>(
-  key: readonly string[],
-  path: string,
-  schema: S,
-  editionState = false,
-) {
-  return {
-    queryKey: ["litellm", ...key],
-    queryFn: async (): Promise<LiteLLMEditionResult<z.output<S>>> => {
-      try {
-        return { status: "ok", data: await fetchApi(path, schema) };
-      } catch (error) {
-        if (
-          error instanceof ApiRequestError &&
-          error.code === "LITELLM_UNAVAILABLE"
-        ) {
-          return { status: "unavailable" };
-        }
-        if (
-          editionState &&
-          error instanceof ApiRequestError &&
-          error.code === "OPERATION_UNAVAILABLE"
-        ) {
-          return { status: "needs-enterprise" };
-        }
-        throw error;
-      }
-    },
-  };
-}
+export type { LiteLLMEditionResult, LiteLLMResult } from "@/lib/query/options";
 
 export function useLiteLLMQuery<S extends z.ZodType>(
   key: readonly string[],
   path: string,
   schema: S,
 ): LiteLLMResult<z.output<S>> {
-  return useSuspenseQuery(litellmQuery(key, path, schema))
+  return useSuspenseQuery(litellmQueryOptions(key, path, schema))
     .data as LiteLLMResult<z.output<S>>;
 }
 
@@ -82,7 +44,7 @@ export function useLiteLLMEditionQuery<S extends z.ZodType>(
   path: string,
   schema: S,
 ): LiteLLMEditionResult<z.output<S>> {
-  return useSuspenseQuery(litellmQuery(key, path, schema, true)).data;
+  return useSuspenseQuery(litellmQueryOptions(key, path, schema, true)).data;
 }
 
 // Same cache entry, without suspending: for callers that must render around a
@@ -93,7 +55,7 @@ export function useLiteLLMQueryState<S extends z.ZodType>(
   schema: S,
 ) {
   return useQuery({
-    ...litellmQuery(key, path, schema),
+    ...litellmQueryOptions(key, path, schema),
     select: (result) => result as LiteLLMResult<z.output<S>>,
   });
 }

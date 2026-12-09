@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { NavScope } from "@/lib/nav";
+import { renderWithQueryClient } from "@/test/support/render-providers";
 import { AppSidebar } from "./AppSidebar";
 
 // A minimal client router: <Link> clicks change the pathname and notify
@@ -107,7 +108,7 @@ const FULL_SCOPE: NavScope = {
 };
 
 function renderMobileShell({ defaultOpen = true } = {}) {
-  return render(
+  return renderWithQueryClient(
     <SidebarProvider defaultOpen={defaultOpen}>
       <SidebarTrigger />
       <PathnameProbe />

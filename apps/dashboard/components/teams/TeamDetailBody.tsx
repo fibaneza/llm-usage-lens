@@ -5,6 +5,7 @@ import { Coins, Hash, Users } from "lucide-react";
 import { formatUsd } from "@/components/charts/chart-data";
 import { AccountIdBadge } from "@/components/display/AccountIdBadge";
 import { EmptyState } from "@/components/display/EmptyState";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { MetricCard } from "@/components/display/MetricCard";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -67,7 +68,10 @@ export function TeamDetailBody({ id, range, urlRange }: TeamDetailBodyProps) {
   const hasUsage = team.cost !== 0 || tokens !== 0 || team.invocations !== 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <UpdatingRegion
+      updating={query.isPlaceholderData}
+      className="flex flex-col gap-4"
+    >
       <PageHeader
         breadcrumb={[
           { label: "Teams", href: withRange("/dashboard/teams") },
@@ -117,6 +121,6 @@ export function TeamDetailBody({ id, range, urlRange }: TeamDetailBodyProps) {
           description="Try a wider date range."
         />
       )}
-    </div>
+    </UpdatingRegion>
   );
 }

@@ -8,6 +8,7 @@ import {
   type IdentityItem,
 } from "@/components/settings/access/access-schemas";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "API routes (additions)".
 const MAX_PAGES = 50;
@@ -35,7 +36,7 @@ export const idPath = encodeURIComponent;
 // (Access Control spec - "Permission matrix").
 export function useOrgUnits() {
   return useQuery({
-    queryKey: ["access", "org-units"],
+    queryKey: queryKeys.access.orgUnits,
     queryFn: () => fetchApi("/api/access/org-units", OrgUnitsSchema),
   });
 }
@@ -45,7 +46,7 @@ export function useOrgUnits() {
 // deliberately not thrown into the section boundary.
 export function useIdentityDirectory() {
   return useQuery({
-    queryKey: ["access", "identities"],
+    queryKey: queryKeys.access.identities,
     queryFn: () => fetchAllPages("/api/identities", IdentityItemSchema),
     retry: false,
   });

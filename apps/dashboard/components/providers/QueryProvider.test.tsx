@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -54,5 +55,12 @@ describe("QueryProvider + hooks", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([]);
     expect(String(fn.mock.calls[0]?.[0])).toContain("/api/accounts");
+  });
+
+  it("T-PF2-2: keeps an unused query in memory for 30 minutes (Design System — Caching Strategy, Client gcTime)", () => {
+    const { result } = renderHook(() => useQueryClient(), { wrapper });
+    expect(result.current.getDefaultOptions().queries?.gcTime).toBe(
+      30 * 60_000,
+    );
   });
 });

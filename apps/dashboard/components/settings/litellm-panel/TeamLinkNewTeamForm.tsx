@@ -5,8 +5,8 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
-import { TEAM_LINKS_KEY } from "./keys";
 import type { AppTeamChoices } from "./TeamLinkForm";
 import { TeamLinkPicker } from "./TeamLinkPicker";
 
@@ -41,7 +41,9 @@ export function TeamLinkNewTeamForm({
         CreatedTeamSchema,
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: TEAM_LINKS_KEY });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.litellm.teamLinks,
+      });
       setTeamId("");
       setAlias("");
     },

@@ -9,6 +9,7 @@ import type { z } from "zod";
 
 import type { DateRange } from "@/lib/date-range";
 import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 export type CombinedRange = Pick<DateRange, "dateFrom" | "dateTo">;
 
@@ -24,7 +25,7 @@ export function useCombinedQuery<S extends z.ZodType>(
   { missingIsNull = false }: { missingIsNull?: boolean } = {},
 ): z.output<S> | null {
   return useSuspenseQuery({
-    queryKey: ["litellm", "combined", path],
+    queryKey: queryKeys.litellm.combined(path),
     queryFn: async (): Promise<z.output<S> | null> => {
       try {
         return await fetchApi(path, schema);

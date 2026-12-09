@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { formatUsd } from "@/components/charts/chart-data";
 import { DeltaBadge } from "@/components/display/DeltaBadge";
 import { EmptyState } from "@/components/display/EmptyState";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { MetricCard } from "@/components/display/MetricCard";
 import { PeriodComparison } from "@/components/display/PeriodComparison";
@@ -55,7 +56,9 @@ export function DepartmentDetailBody({
   const previousQuery = useDepartment(id, rangeParams(previousRange(range)));
   const notFound = isNotFound(currentQuery.error) && !currentQuery.isFetching;
   const department = notFound ? undefined : sectionData(currentQuery);
-  const previous = previousQuery.data;
+  const previous = previousQuery.isPlaceholderData
+    ? undefined
+    : previousQuery.data;
   const stats = useMemo(
     () =>
       department ? departmentHeaderStats(department, previous) : undefined,
@@ -92,7 +95,10 @@ export function DepartmentDetailBody({
     stats.totalCost !== 0 || stats.totalTokens !== 0 || stats.invocations !== 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <UpdatingRegion
+      updating={currentQuery.isPlaceholderData}
+      className="flex flex-col gap-4"
+    >
       <PageHeader
         breadcrumb={[
           {
@@ -189,6 +195,6 @@ export function DepartmentDetailBody({
           description="Try a wider date range."
         />
       )}
-    </div>
+    </UpdatingRegion>
   );
 }

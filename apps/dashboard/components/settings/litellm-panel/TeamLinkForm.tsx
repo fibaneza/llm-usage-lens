@@ -5,8 +5,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
-import { TEAM_LINKS_KEY } from "./keys";
 import { TeamLinkPicker } from "./TeamLinkPicker";
 
 export type LiteLLMTeamList =
@@ -47,7 +47,9 @@ export function TeamLinkForm({
         TeamLinkSchema,
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: TEAM_LINKS_KEY });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.litellm.teamLinks,
+      });
       setTeamId("");
       setLitellmTeamId("");
     },

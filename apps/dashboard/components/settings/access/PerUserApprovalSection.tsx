@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { formatSydneyTime } from "@/lib/sydney-time";
+import { queryKeys } from "@/lib/query/keys";
 
 // Source: docs/specs/2026-11-10-access-control.md - "Visibility and
 // inheritance" (organisation cap: until an internal-admin records the works-
@@ -32,13 +33,12 @@ import { formatSydneyTime } from "@/lib/sydney-time";
 // sees per-user counts only), "API routes (additions)" (GET admin or auditor,
 // PUT internal-admin). The spec defines no withdrawal, so there is no revoke.
 const MAX_REFERENCE = 200;
-const KEY = ["access", "per-user-approval"] as const;
 
 export function PerUserApprovalSection({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const state = sectionData(
     useQuery({
-      queryKey: KEY,
+      queryKey: queryKeys.access.perUserApproval,
       queryFn: () =>
         fetchApi(
           "/api/governance/per-user-approval",
@@ -59,7 +59,9 @@ export function PerUserApprovalSection({ canEdit }: { canEdit: boolean }) {
       ),
     onSuccess: () => {
       setReference(null);
-      void queryClient.invalidateQueries({ queryKey: KEY });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.access.perUserApproval,
+      });
     },
   });
 

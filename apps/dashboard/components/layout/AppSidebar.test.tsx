@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { renderWithQueryClient } from "@/test/support/render-providers";
 import type { NavScope } from "@/lib/nav";
 import { AppSidebar, AppSidebarFallback } from "./AppSidebar";
 
@@ -38,7 +39,7 @@ function renderSidebar(
 ) {
   mockUsePathname.mockReturnValue(pathname);
   mockUseSearchParams.mockReturnValue(new URLSearchParams(search));
-  return render(
+  return renderWithQueryClient(
     <SidebarProvider>
       <AppSidebar scope={scope} />
     </SidebarProvider>,
@@ -48,7 +49,7 @@ function renderSidebar(
 function renderBareSidebar(pathname: string) {
   mockUsePathname.mockReturnValue(pathname);
   mockUseSearchParams.mockReturnValue(new URLSearchParams());
-  return render(
+  return renderWithQueryClient(
     <SidebarProvider>
       <AppSidebar />
     </SidebarProvider>,
@@ -58,7 +59,7 @@ function renderBareSidebar(pathname: string) {
 function renderRail(defaultOpen: boolean) {
   mockUsePathname.mockReturnValue("/dashboard");
   mockUseSearchParams.mockReturnValue(new URLSearchParams());
-  return render(
+  return renderWithQueryClient(
     <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar scope={FULL_SCOPE} />
     </SidebarProvider>,
@@ -102,7 +103,7 @@ describe("AppSidebar brand (T-FX11)", () => {
   });
 
   it("the pre-hydration fallback shows the product name only", () => {
-    render(
+    renderWithQueryClient(
       <SidebarProvider>
         <AppSidebarFallback />
       </SidebarProvider>,
@@ -536,7 +537,7 @@ describe("AppSidebar - scope-filtered navigation", () => {
   function renderScoped(scope: NavScope, search = "") {
     mockUsePathname.mockReturnValue("/dashboard/me");
     mockUseSearchParams.mockReturnValue(new URLSearchParams(search));
-    return render(
+    return renderWithQueryClient(
       <SidebarProvider>
         <AppSidebar scope={scope} />
       </SidebarProvider>,

@@ -4,6 +4,7 @@ import { Layers } from "lucide-react";
 import { useMemo } from "react";
 
 import { EmptyState } from "@/components/display/EmptyState";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { ModelUsageNote } from "@/components/ranking/ModelUsageNote";
 import { ExportButton } from "@/components/table/ExportButton";
 import { UsageTable } from "@/components/table/UsageTable";
@@ -21,9 +22,12 @@ type ServicesBodyProps = {
 };
 
 export function ServicesBody({ range, urlRange }: ServicesBodyProps) {
-  const services = sectionData(
-    useServices({ dateFrom: range.dateFrom, dateTo: range.dateTo }),
-  );
+  const query = useServices({
+    dateFrom: range.dateFrom,
+    dateTo: range.dateTo,
+  });
+  const services = sectionData(query);
+  const updating = query.isPlaceholderData;
   const rows = services?.services;
   const totalCost = useMemo(
     () => (rows ?? []).reduce((sum, r) => sum + r.cost, 0),
@@ -40,18 +44,20 @@ export function ServicesBody({ range, urlRange }: ServicesBodyProps) {
   }
   if (rows.length === 0) {
     return (
-      <EmptyState
-        icon={Layers}
-        title={`No services with usage between ${range.dateFrom} and ${range.dateTo}`}
-        description="Try a wider date range."
-      />
+      <UpdatingRegion updating={updating}>
+        <EmptyState
+          icon={Layers}
+          title={`No services with usage between ${range.dateFrom} and ${range.dateTo}`}
+          description="Try a wider date range."
+        />
+      </UpdatingRegion>
     );
   }
 
   const allUntagged = rows.every((r) => r.serviceName === UNTAGGED_SERVICE);
 
   return (
-    <>
+    <UpdatingRegion updating={updating} className="flex flex-col gap-4">
       <ModelUsageNote />
       {allUntagged ? (
         <p role="status" className="text-muted-foreground text-sm">
@@ -79,6 +85,6 @@ export function ServicesBody({ range, urlRange }: ServicesBodyProps) {
           />
         )}
       />
-    </>
+    </UpdatingRegion>
   );
 }
