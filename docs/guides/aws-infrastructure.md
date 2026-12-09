@@ -54,133 +54,209 @@ finalized (`costFinalized: true`); today is estimated. When Cost Explorer return
 no rows for today, cost falls back to a token-based estimate from the shared
 static price table.
 
-**Lambda config:** Node.js 22.x, 5-minute timeout, 512 MB, reserved concurrency 1.
+**Lambda config:** Node.js 24.x on arm64, 5-minute timeout, 512 MB, reserved
+concurrency 1 (two hourly runs never overlap), no automatic retry of a failed
+run (the next hourly run re-collects both days).
 
 ---
 
 ## 3. Infrastructure as Code
 
-Two stacks, both deployed through the CloudFormation control plane:
+Two stacks, both deployed through the CloudFormation control plane
+(unit CL5, 2026-12-09; previously a SAM template):
 
 | Stack | Tool | Account | Contents |
 |-------|------|---------|----------|
-| `cost-explorer-read-role` | Plain CloudFormation (YAML) | Management | `CostExplorerReadRole` (trusts the collector Lambda role) |
-| `bedrock-cost-collector` | AWS SAM (`apps/collector/template.yaml`) | Observability | Lambda, execution role, log group, EventBridge rule, CloudWatch alarm, `bedrock-usage` DynamoDB table |
+| `LlmUsageLens-<env>-Collector` | AWS CDK (`infra/lib/collector-stack.ts`) | Observability (the dashboard's account, Q-56-1) | Lambda `llm-usage-lens-<env>-collector`, its role `llm-usage-lens-<env>-collector`, the log group `/llm-usage-lens/<env>/collector` (CMK, 90 days), the hourly EventBridge rule, two alarms to the existing SNS topic |
+| `cost-explorer-read-role` | Plain CloudFormation (YAML, §5a) | Management | `CostExplorerReadRole` (trusts the collector role) |
 
-> **Changing (decided 2026-11-10):** table ownership moves to the CDK FoundationStack when Phase 4R.P lands ([Platform spec](../specs/2026-11-10-platform.md)); this section is then updated.
+The **`bedrock-usage` table is not in the collector stack.** It belongs to the
+CDK FoundationStack ([Platform spec](../specs/2026-11-10-platform.md) —
+*Created resources*), with its resource policy and CMK. The collector reads the
+table name and ARN and the CMK ARN from the FoundationStack's SSM parameters
+(`/llm-usage-lens/<env>/infra/*`), never from CloudFormation exports. Undeploying
+the collector never touches the table.
 
-The SAM stack **owns the production `bedrock-usage` table**. The repo-root
-`scripts/create-table.ts` is for DynamoDB Local only and never touches AWS.
+The CollectorStack exists in the CDK app only when both collector inputs are
+set (Platform spec — *Inputs*):
+
+| Context key | Example | Notes |
+|---|---|---|
+| `costExplorerRoleArn` | `arn:aws:iam::000000000000:role/CostExplorerReadRole` | The role of §5a, in the management account |
+| `eventDataStoreId` | the CloudTrail Lake event data store id | Letters, digits, `-`, `_` only (it enters the Lake query text) |
+
+With them set, the FoundationStack also lets the collector role past the table
+resource policy and grants it key use on the CMK, so the FoundationStack is
+redeployed first.
+
+**Bundling.** `cdk synth` bundles `apps/collector/src/lambda.ts` with esbuild
+(the repo-root `esbuild` devDependency): `@llm-usage-lens/shared` and the AWS SDK
+are inlined, because a `workspace:*` package cannot be resolved at runtime.
+`infra/test/collector-bundle.test.ts` (T-CL30) checks this.
+
+**What the role may do** (System Architecture — *IAM Architecture*; asserted by
+`infra/test/collector-stack.test.ts`, T-CL28): CloudWatch `GetMetricData` and
+`ListMetrics`; CloudTrail Lake `StartQuery` and `GetQueryResults` on the one
+event data store; Bedrock `GetInferenceProfile`, `ListTagsForResource` and
+`GetProvisionedModelThroughput` on Sydney profile and provisioned-model ARNs;
+`sts:AssumeRole` on `CostExplorerReadRole` only; DynamoDB `PutItem` and
+`BatchWriteItem` on `ACCT#*` and `SYSTEM`, `GetItem` and `Query` on `ACCT#*`,
+and (until unit CL6) `Scan` on the table; `kms:Decrypt` and
+`kms:GenerateDataKey` on the CMK; writes to its own log group.
 
 ---
 
 ## 4. Prerequisites
 
+> **Not deployable yet.** CL5 is synth only. The first deploy waits for unit
+> CL4 (the source adapters; until then the function refuses to run), unit PR1
+> (the Sydney prices), unit CL6 (the registry read by `Query`, which removes
+> `dynamodb:Scan`) and the PERF-1b backfill on the deployed table
+> (implementation-phases — Phase 6 *Tasks*, Deploy prerequisite).
+
 Install and authenticate before any deploy:
 
 ```sh
-# AWS SAM CLI
-brew install aws-sam-cli          # macOS; see AWS docs for other platforms
-sam --version
-
-# AWS CLI + SSO login (use a profile, never static keys)
+# AWS CLI + SSO login (use a profile, never static keys; Rule 50.1)
 aws --version
 aws sso login --profile <observability-profile>
+
+# CDK CLI comes from the infra workspace
+pnpm --filter @llm-usage-lens/infra exec cdk --version
 ```
 
-One-time AWS setup (done once per organization — see the implementation-phases
-spec, Phase 6 *One-Time AWS Setup*):
+One-time AWS setup (done once per organization — implementation-phases,
+Phase 6 *One-Time AWS Setup*):
 
-- CloudWatch cross-account observability enabled org-wide.
-- Organization CloudTrail configured; observability account set as CloudTrail
-  delegated administrator.
-- GitHub Actions OIDC deploy role(s) created (used by CI; see §7).
+- CloudWatch cross-account observability enabled org-wide, with the
+  observability account as the monitoring account.
+- Organization CloudTrail configured; the observability account is the
+  CloudTrail delegated administrator, with an org event data store.
+- The account has room for a reserved concurrency of 1: Lambda keeps at least
+  10 unreserved, so an account whose concurrency quota is still the new-account
+  default of 10 must ask for a higher quota first.
+- The existing alarm SNS topic (the dashboard's `alarmTopicArn`) allows
+  `cloudwatch.amazonaws.com` to publish (the default for a topic CloudWatch
+  alarms already use).
 
 ---
 
-## 5. Deploy
+## 5. Deploy (user action)
+
+Runs never deploy (Platform spec). Order: FoundationStack → CollectorStack →
+`CostExplorerReadRole`.
 
 ### 5a. `CostExplorerReadRole` (management account, one-time)
 
+The trust names the observability account root and narrows by
+`aws:PrincipalArn`, so the role can be created before or after the collector
+role exists. Save as `cost-explorer-read-role.yaml` (not committed: it carries
+real account ids, Rule 50.9):
+
+```yaml
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Read-only Cost Explorer access for the LLM Usage Lens collector
+Parameters:
+  ObservabilityAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+  CollectorRoleName:
+    Type: String
+    Default: llm-usage-lens-prod-collector
+Resources:
+  CostExplorerReadRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CostExplorerReadRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${ObservabilityAccountId}:root
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub arn:${AWS::Partition}:iam::${ObservabilityAccountId}:role/${CollectorRoleName}
+      Policies:
+        - PolicyName: cost-explorer-read
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ce:GetCostAndUsage   # no resource-level permission
+                Resource: "*"
+```
+
 ```sh
 aws cloudformation deploy \
-  --template-file infra/cost-explorer-read-role.yaml \
+  --template-file cost-explorer-read-role.yaml \
   --stack-name cost-explorer-read-role \
+  --parameter-overrides ObservabilityAccountId=<observability-account-id> \
   --capabilities CAPABILITY_NAMED_IAM \
   --profile <management-profile> \
   --region ap-southeast-2
 ```
 
-### 5b. Collector stack (observability account)
+### 5b. FoundationStack, then the CollectorStack (observability account)
+
+The CDK context is the dashboard's (see
+[dashboard-deployment.md](dashboard-deployment.md)) plus the two collector keys:
 
 ```sh
-# From apps/collector/
-sam build                          # bundles TypeScript + @llm-usage-lens/shared via esbuild
+cd infra
+pnpm exec cdk synth --profile <observability-profile> \
+  -c costExplorerRoleArn=<role-arn> -c eventDataStoreId=<eds-id> # + the dashboard keys
 
-sam deploy \
-  --stack-name bedrock-cost-collector \
-  --capabilities CAPABILITY_IAM \
-  --profile <observability-profile> \
-  --region ap-southeast-2 \
-  --no-confirm-changeset
+pnpm exec cdk deploy LlmUsageLens-<env>-Infra --profile <observability-profile> ...
+pnpm exec cdk deploy LlmUsageLens-<env>-Collector --exclusively \
+  --profile <observability-profile> ...
 ```
-
-First deploy can use `sam deploy --guided` to generate `samconfig.toml`; later
-deploys read that config and only need `sam deploy`.
 
 ### Verify
 
 ```sh
-# Trigger a run immediately instead of waiting for the cron
-aws lambda invoke --function-name bedrock-cost-collector \
-  --profile <observability-profile> /tmp/out.json && cat /tmp/out.json
+# Trigger a run now instead of waiting for the hour
+aws lambda invoke --function-name llm-usage-lens-<env>-collector \
+  --profile <observability-profile> --region ap-southeast-2 /tmp/out.json && cat /tmp/out.json
 
-# Tail logs
-sam logs --stack-name bedrock-cost-collector --tail \
-  --profile <observability-profile>
+# Tail the logs (one JSON line per event; runComplete ends a run)
+aws logs tail /llm-usage-lens/<env>/collector --follow \
+  --profile <observability-profile> --region ap-southeast-2
 ```
 
-A healthy run writes `DailyRollup` items and updates `SyncStatus` in DynamoDB.
+A healthy run writes `DailyRollup` items and updates `SyncStatus`; the dashboard's
+Settings → Sync shows the new `lastRunAt`.
 
 ---
 
-## 6. Undeploy
+## 6. Undeploy (user action)
 
-> **Warning:** the `bedrock-usage` DynamoDB table is part of the collector stack.
-> Deleting the stack deletes the table and all rollup data. Back up first if the
-> data matters:
-> ```sh
-> aws dynamodb create-backup --table-name bedrock-usage \
->   --backup-name pre-teardown-$(date +%Y%m%d) --profile <observability-profile>
-> ```
+Deleting the CollectorStack removes the function, its role, the schedule and the
+alarms. The log group is deleted with it. The table and its data stay: they
+belong to the FoundationStack.
 
 ```sh
-# Collector stack (observability account)
-sam delete --stack-name bedrock-cost-collector \
-  --profile <observability-profile> --region ap-southeast-2
-
-# CostExplorerReadRole (management account) — only if fully decommissioning
-aws cloudformation delete-stack --stack-name cost-explorer-read-role \
-  --profile <management-profile> --region ap-southeast-2
+cd infra
+pnpm exec cdk destroy LlmUsageLens-<env>-Collector --exclusively \
+  --profile <observability-profile>
 ```
 
-Org-level setup (CloudWatch observability links, org CloudTrail) is shared
-infrastructure and is **not** removed by these commands — leave it unless the
-whole observability program is being shut down.
+Then remove the two collector context keys and redeploy the FoundationStack, so
+the table resource policy and key policy stop naming the collector role.
+`CostExplorerReadRole` is removed from the management account only when
+decommissioning entirely (delete the `cost-explorer-read-role` stack from the
+console or the CLI). Org-level setup (observability links, org CloudTrail) is
+shared and stays.
 
 ---
 
 ## 7. CI/CD
 
-The GitHub Actions `deploy-collector` job (see implementation-phases spec,
-*CI/CD — GitHub Actions*) runs on push to `main`, after `build`:
-
-1. Assumes the AWS deploy role via **OIDC** — no static keys in CI.
-2. `sam build` (bundles `@llm-usage-lens/shared`).
-3. `sam deploy --no-confirm-changeset`.
-
-Local `sam deploy` (above) and the CI job are interchangeable; CI is the normal
-path, local deploy is for first setup and break-glass.
+Not built. The dashboard's deploy workflow (`llm-usage-lens-deploy.yml`) deploys
+the DashboardServiceStack only; a collector deploy job, with its own OIDC role
+scoped to the CollectorStack, is part of the Phase 6 deploy tasks
+(implementation-phases — Phase 6 *Tasks*).
 
 ---
 
@@ -188,10 +264,14 @@ path, local deploy is for first setup and break-glass.
 
 | Symptom | Likely cause |
 |---------|--------------|
-| `sam build` succeeds but Lambda fails on a missing `@llm-usage-lens/shared` import | esbuild did not bundle the workspace package — check `BuildMethod: esbuild` and the resolve path |
-| `AccessDenied` assuming `CostExplorerReadRole` | Role trust policy does not name the collector Lambda role, or the role stack is not deployed |
-| `SyncStatus` never updates | Lambda erroring before step 7 — check `sam logs` |
-| Today's cost is 0 | Expected if Cost Explorer has no rows yet; token-based fallback should fill it — verify the price table is current |
+| `cdk synth` fails with `esbuild` not found | Dependencies not installed: run `pnpm install` at the repo root |
+| The function logs "source adapters are not built yet" | Unit CL4 has not landed; the stack must not be deployed before it |
+| The function fails at start with `Invalid collector environment: AWS_REGION` | The stack was deployed outside `ap-southeast-2` (Rule 50.7) |
+| `AccessDenied` assuming `CostExplorerReadRole` | The role's trust does not name `llm-usage-lens-<env>-collector`, or the stack of §5a is not deployed |
+| `AccessDeniedException` from DynamoDB | The FoundationStack was not redeployed with the collector keys, so the table resource policy does not list the collector role |
+| Deploy fails setting reserved concurrency | The account's unreserved concurrency would fall below 10; raise the Lambda concurrency quota |
+| `SyncStatus` never updates | The run fails before step 7 — check the log group and the `CollectorErrorsAlarm` |
+| Today's cost is 0 | Expected if Cost Explorer has no rows yet; the token-based fallback fills it when the price table has entries (unit PR1) |
 
 ---
 

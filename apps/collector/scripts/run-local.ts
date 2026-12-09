@@ -203,7 +203,6 @@ export type RunLocalDeps = {
   logger?: Logger;
 };
 
-
 export async function runLocal(
   env: Record<string, string | undefined>,
   deps: RunLocalDeps,

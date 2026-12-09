@@ -1,6 +1,5 @@
 import type { BedrockPriceEntry } from "@llm-usage-lens/shared";
 
-import type { CollectorConfig } from "../config";
 import type { CostSource, HourlySource, UsageProvider } from "../ports";
 
 // Source: implementation-phases - Round 5. The Cost Explorer, CloudWatch and
@@ -16,7 +15,7 @@ export type CollectorSources = {
   prices: readonly BedrockPriceEntry[];
 };
 
-export function createSources(_config: CollectorConfig): CollectorSources {
+export function createSources(): CollectorSources {
   throw new Error(
     "The collector source adapters are not built yet (unit CL4); the collector cannot run.",
   );

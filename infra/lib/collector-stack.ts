@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { ArnFormat, Duration, Stack } from "aws-cdk-lib";
+import { ArnFormat, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import type { StackProps } from "aws-cdk-lib";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import * as cwActions from "aws-cdk-lib/aws-cloudwatch-actions";
@@ -66,11 +66,14 @@ export class CollectorStack extends Stack {
 
     // The FoundationStack's key policy lets CloudWatch Logs use the CMK for
     // /llm-usage-lens/* groups. The stack owns the group, so the role needs
-    // no logs:CreateLogGroup.
+    // no logs:CreateLogGroup. Operational logs only (no audit record), so the
+    // group goes with the stack: a retained group with this fixed name would
+    // block the next deploy.
     const logGroup = new logs.LogGroup(this, "CollectorLogs", {
       logGroupName: `${prefix}/collector`,
       retention: logs.RetentionDays.THREE_MONTHS,
       encryptionKey: key,
+      removalPolicy: RemovalPolicy.DESTROY,
     });
 
     const role = new iam.Role(this, "CollectorRole", {

@@ -47,7 +47,7 @@ describe("Lambda entry (implementation-phases - Round 5, CL5 Verify; T-CL19)", (
 
   it("refuses a missing table name before building any client", async () => {
     const calls: string[] = [];
-    const { DYNAMODB_TABLE_NAME: _omit, ...env } = VALID_ENV;
+    const env = { ...VALID_ENV, DYNAMODB_TABLE_NAME: undefined };
     const handler = createLambdaHandler(env, fakeFactories(calls));
     await expect(handler()).rejects.toThrow(/DYNAMODB_TABLE_NAME/);
     expect(calls).toEqual([]);

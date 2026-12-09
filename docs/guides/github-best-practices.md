@@ -366,7 +366,8 @@ Best modern approach: **GitHub Actions OIDC → short-lived cloud credentials**.
 Use PR reviews, automated validation, policy checks, and testing for infra the
 same as for application code.
 
-> **In this project.** IaC is **AWS SAM** (for the collector) and **plain
+> **In this project.** IaC is **AWS CDK** (the dashboard platform and, since
+> unit CL5 on 2026-12-09, the collector; SAM before that) and **plain
 > CloudFormation** (for the cross-account `CostExplorerReadRole`) — not
 > Terraform/OpenTofu/Pulumi. See the
 > [aws-infrastructure runbook](aws-infrastructure.md) and
@@ -444,8 +445,9 @@ fork-originating PRs.
 2. Sign it.
 3. Promote the same artifact across environments — never rebuild per environment.
 
-> **In this project.** SAM bundles the Lambda with `BuildMethod: esbuild`,
-> inlining `@llm-usage-lens/shared`; the built bundle is what deploys.
+> **In this project.** The CDK `NodejsFunction` bundles the collector with
+> esbuild at synth, inlining `@llm-usage-lens/shared` (unit CL5; SAM's
+> `BuildMethod: esbuild` before that); the built bundle is what deploys.
 
 ---
 
