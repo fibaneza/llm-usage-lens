@@ -3,11 +3,12 @@ import { resolve } from "node:path";
 
 import { HydrationBoundary } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
-import { cloneElement, isValidElement, Suspense } from "react";
+import { cloneElement, isValidElement } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadOverview } from "@/lib/api/overview-loader";
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { overviewQueryOptions } from "@/lib/query/options";
@@ -155,7 +156,7 @@ describe("OverviewPage (/dashboard)", () => {
       return found[0];
     }
 
-    it("T-PF4-1 / Rule 60.12: with the loader never resolving, the page still resolves with PageHeader and a Suspense whose fallback is the Skeleton around OverviewPrefetch", async () => {
+    it("T-PF4-1 / Rule 60.12: with the loader never resolving, the page still resolves with PageHeader and one SectionBoundary (Rule 40.4) whose fallback is the Skeleton, titled, around OverviewPrefetch", async () => {
       vi.mocked(loadOverview).mockReturnValue(new Promise(() => {}));
 
       // The unresolved tree: OverviewPrefetch is never awaited here, so the
@@ -163,13 +164,16 @@ describe("OverviewPage (/dashboard)", () => {
       const element = await page({ searchParams: Promise.resolve(SEARCH) });
 
       expect(findAll(element, (e) => e.type === PageHeader)).toHaveLength(1);
-      const suspense = findAll(element, (e) => e.type === Suspense);
-      expect(suspense).toHaveLength(1);
-      const fallback = (suspense[0]?.props as { fallback?: ReactElement })
-        .fallback;
-      expect(fallback?.type).toBe(Skeleton);
+      const boundary = findAll(element, (e) => e.type === SectionBoundary);
+      expect(boundary).toHaveLength(1);
+      const props = boundary[0]?.props as {
+        fallback?: ReactElement;
+        title?: string;
+      };
+      expect(props.fallback?.type).toBe(Skeleton);
+      expect(props.title?.trim().length ?? 0).toBeGreaterThan(0);
       expect(
-        findAll(suspense[0], (e) => e.type === OverviewPrefetch),
+        findAll(boundary[0], (e) => e.type === OverviewPrefetch),
       ).toHaveLength(1);
       expect(findAll(element, (e) => e.type === HydrationBoundary)).toEqual([]);
     });

@@ -46,6 +46,12 @@ const BATCH_GET_SIZE = 100;
 // a loop that never ends would hide it (Rule 60.17).
 const BATCH_GET_MAX_ATTEMPTS = 8;
 
+// Exponential backoff before a resend (attempt 1 = first retry), capped at 1 s;
+// AWS advises it for BatchGetItem UnprocessedKeys. The caller adds full jitter.
+export function batchGetBackoffMs(attempt: number): number {
+  return Math.min(1000, 50 * 2 ** (attempt - 1));
+}
+
 // Items that exist for `keys`: duplicates read once, absent keys omitted, one
 // BatchGetItem per 100 keys, unprocessed keys resent (T-PF1-4).
 export async function batchGetItems(
@@ -65,6 +71,10 @@ export async function batchGetItems(
       attempts += 1;
       if (attempts > BATCH_GET_MAX_ATTEMPTS) {
         throw new Error("BatchGetItem left keys unprocessed");
+      }
+      if (attempts > 1) {
+        const delay = Math.random() * batchGetBackoffMs(attempts - 1);
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
       const res = await getDocumentClient().send(
         new BatchGetCommand({ RequestItems: { [table]: { Keys: pending } } }),

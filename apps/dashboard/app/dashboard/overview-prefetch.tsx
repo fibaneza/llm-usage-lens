@@ -16,7 +16,7 @@ type Session = Parameters<typeof scopeFor>[0];
 // PERF-4 (Design System - Caching Strategy, "Server prefetch"): fills a
 // per-request QueryClient through the shared loader (not over HTTP) for the
 // range and its comparison period, the two reads KpiRow makes. It is awaited
-// inside the page's Suspense boundary, so the shell never waits (Rule 60.12).
+// inside the page's SectionBoundary (ErrorBoundary + Suspense), so the shell never waits (Rule 60.12).
 // A failed read is recorded on the span and not dehydrated, so the client
 // fetches as before (T-PF4-2).
 export async function OverviewPrefetch({

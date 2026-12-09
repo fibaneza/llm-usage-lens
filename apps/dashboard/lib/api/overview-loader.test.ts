@@ -29,11 +29,11 @@ describe("Overview server prefetch structure (T-PF4-1)", () => {
     expect(source).not.toMatch(/\bfetch\(/);
   });
 
-  // Prefetched inside the section's Suspense boundary (B1, 2026-12-09).
-  it("the page prefetches inside its Suspense boundary through OverviewPrefetch", () => {
+  // Prefetched inside the section's SectionBoundary (B1, 2026-12-09).
+  it("the page prefetches inside its SectionBoundary (Rule 40.4 / 60.12) through OverviewPrefetch", () => {
     const page = read("app/dashboard/page.tsx");
     expect(page).toContain("OverviewPrefetch");
-    expect(page).toContain("Suspense");
+    expect(page).toContain("SectionBoundary");
     expect(page).not.toMatch(/new QueryClient\(/);
 
     const source = read("app/dashboard/overview-prefetch.tsx");

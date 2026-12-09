@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 
 import { auth } from "@/auth";
+import { SectionBoundary } from "@/components/display/SectionBoundary";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { scopeFor } from "@/lib/api/scoped-rollups";
@@ -21,7 +21,7 @@ import { OverviewPrefetch } from "./overview-prefetch";
 // (Rule 60.10).
 // PERF-4 (Design System - Caching Strategy, "Server prefetch"): the shell
 // returns at once; the awaited prefetch lives in OverviewPrefetch inside the
-// section's Suspense boundary (Rule 60.12, 40.4).
+// section's SectionBoundary (ErrorBoundary + Suspense; Rule 40.4, 60.12).
 export default async function OverviewPage({
   searchParams,
 }: {
@@ -45,9 +45,13 @@ export default async function OverviewPage({
   return (
     <div className="flex flex-col gap-4">
       <PageHeader description="Bedrock spend, usage and trends across the organisation for the selected period." />
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <SectionBoundary
+        title="Overview"
+        refreshOnRetry
+        fallback={<Skeleton className="h-96 w-full" />}
+      >
         <OverviewPrefetch session={session} range={range} />
-      </Suspense>
+      </SectionBoundary>
     </div>
   );
 }
