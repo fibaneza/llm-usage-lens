@@ -129,6 +129,8 @@ Data updates once per hour (Lambda cycle), making caching highly effective:
 
 All users see the same data (no per-user cache fragmentation). Combined with TanStack Query deduplication, DynamoDB gets hit approximately once per hour per unique query pattern, not once per user request.
 
+**Per-day rollup entries and `cacheMaxMemorySize` (agent decision, 2026-12-09, PERF-0; Rule 00.3).** Next's in-memory data cache defaults to 50 MB and an entry is capped at 2 MB. Estimate from item sizes (JSON length of the `db:seed:large` rollups built by `scripts/lib/seed-data.ts`; no production build was run): 50 accounts x 90 days is 4,500 rollups, the largest one-day entry is about 0.48 MB (under the 2 MB cap) and the 90 day entries total about 40 MB (the `ranking` profile, 30 days, about 10 MB, shares the same day keys). That fits in 50 MB, so `cacheMaxMemorySize` is **not** set. Reason: the margin is about 20 %, and the cache evicts least-recently-used entries, so an overflow costs a DynamoDB re-read of a day, never a wrong answer, while a larger cap raises the Fargate task's resident memory, which is fixed. Revisit when PERF-0's `perf:baseline` run against a production build shows evictions (repeat requests staying slow) or the account count passes 50.
+
 **Additions (Phase 5 *Performance and caching*, user direction 2026-11-17; each row applies from the unit that builds it).**
 
 | Layer | Tool | TTL | What it holds | Unit |

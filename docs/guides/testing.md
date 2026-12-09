@@ -260,6 +260,49 @@ CI=1 pnpm test:e2e smoke responsive manage-pages
 (Added 2026-11-17 after `main` e76e2e5 went red in CI: the Organisation route
 called LiteLLM while no connection was stored.)
 
+### Performance baseline (PERF-0)
+
+`scripts/perf-baseline.ts` times the main read routes of a local production
+server and writes `temp/perf/baseline-<UTC date>.md` (a table plus a
+"Large-dataset checks" section). Timings are reported, never asserted
+(Rule 60.24); call counts are the regression guard.
+
+```bash
+pnpm db:seed:large && pnpm db:seed:ranking   # either profile; the last one run wins
+pnpm build && pnpm start                     # production build on :3000
+# AUTH_SECRET must equal the secret the server runs with (export it from your env file)
+pnpm perf:baseline
+```
+
+Sign-in: the dev login is refused on a production build (`NODE_ENV=production`),
+so when `PERF_SESSION_COOKIE` is absent the script forges an Auth.js session
+cookie with `AUTH_SECRET` and `internal-admin` roles (`scripts/lib/perf-session.ts`,
+the technique of `e2e/support/session.ts`; the server verifies it as usual).
+`AUTH_SECRET` is read from the environment only. To supply your own cookie
+instead, load it from an env file or `read -s PERF_SESSION_COOKIE; export
+PERF_SESSION_COOKIE` (`name=value`), never inline on the command line.
+
+The run exits non-zero, and marks the row `FAILED`, if any cold or warm response
+is not 2xx. "Cold" is the first request of this run; delete
+`apps/dashboard/.next/cache` before starting the server for a true cold read.
+
+Variables: `PERF_BASE_URL` (default `http://localhost:3000`), `DYNAMODB_ENDPOINT`
+(default `http://localhost:8000`), `PERF_SAMPLES` (warm requests per route,
+default 5). The script refuses a non-local DynamoDB endpoint or base URL (the
+endpoint check reads only the script's own environment; it cannot see what the
+server was started with, so start the server with the local endpoint too) and
+never prints the cookie. The DynamoDB and LiteLLM call columns come from
+`temp/perf/measured.json` when present, else `n/a`.
+
+Refresh the call budgets (`test/call-budgets.ts`) from a measured run:
+
+```bash
+CALL_BUDGET_REPORT=temp/perf/measured.json pnpm exec vitest run --project integration apps/dashboard/app/api/__tests__/call-budget.integration.test.ts
+```
+
+Budgets only go down: a unit that lowers a route's calls lowers its row in the
+same change; a raise needs a spec reason.
+
 ## Coverage
 
 `pnpm test:coverage` uses `@vitest/coverage-v8` and writes `coverage/`
