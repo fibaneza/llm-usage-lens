@@ -61,3 +61,26 @@ describe("buildApp - bad context", () => {
     ).toThrow();
   });
 });
+
+// Platform spec - "IaC layout" (unit CL5): with the collector inputs the app
+// builds a third stack, deployed after the FoundationStack.
+describe("buildApp with the collector", () => {
+  const collectorContext = {
+    ...contextFor("import"),
+    costExplorerRoleArn: "arn:aws:iam::111122223333:role/CostExplorerReadRole",
+    eventDataStoreId: "00000000-0000-0000-0000-000000000000",
+  };
+
+  it("builds the CollectorStack in the collector region after the Infra stack", () => {
+    const app = new App({ context: { "aws:cdk:bundling-stacks": [] } });
+    const { infra, collector } = buildApp(app, collectorContext);
+    expect(collector?.stackName).toBe("LlmUsageLens-dev-Collector");
+    expect(collector?.region).toBe(COLLECTOR_REGION);
+    expect(collector?.dependencies).toContain(infra);
+  });
+
+  it("builds no CollectorStack without the collector inputs", () => {
+    const { collector } = buildApp(new App(), contextFor("import"));
+    expect(collector).toBeUndefined();
+  });
+});
