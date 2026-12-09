@@ -3,10 +3,13 @@ import { resolve } from "node:path";
 
 import { HydrationBoundary } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { cloneElement, isValidElement, Suspense } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadOverview } from "@/lib/api/overview-loader";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { overviewQueryOptions } from "@/lib/query/options";
 
 import {
@@ -18,6 +21,7 @@ import {
 } from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
+import { OverviewPrefetch } from "./overview-prefetch";
 import OverviewPage from "./page";
 
 // Phase 4R.5 (ruling 2026-11-16): the page now resolves the caller's scope
@@ -44,11 +48,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// The page takes no query after B1-3 (?view=overview is removed), so it may
-// declare no props; the cast keeps the call compiling either way.
-const page = OverviewPage as unknown as (props?: {
+const page = OverviewPage as unknown as (props: {
   searchParams: Promise<Record<string, string>>;
 }) => Promise<ReactElement>;
+
+// B1 (PERF-4 round 1, Rule 60.12): the awaited prefetch lives in the async
+// Server Component OverviewPrefetch, inside the page's Suspense boundary.
+// RTL cannot render an async component, so tests resolve it the way React's
+// server renderer would: await it, then substitute its output into the tree.
+async function resolveTree(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolveTree));
+  if (!isValidElement(node)) return node;
+  if (node.type === OverviewPrefetch) {
+    const props = node.props as Parameters<typeof OverviewPrefetch>[0];
+    return resolveTree(await OverviewPrefetch(props));
+  }
+  const children = (node.props as { children?: ReactNode }).children;
+  if (children === undefined) return node;
+  return cloneElement(node, undefined, await resolveTree(children));
+}
+
+async function resolvedPage(search: Record<string, string> = {}) {
+  return (await resolveTree(
+    await page({ searchParams: Promise.resolve(search) }),
+  )) as ReactElement;
+}
+
+function findAll(node: unknown, match: (el: ReactElement) => boolean) {
+  const out: ReactElement[] = [];
+  const walk = (n: unknown): void => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!isValidElement(n)) return;
+    if (match(n)) out.push(n);
+    walk((n.props as { children?: unknown }).children);
+  };
+  walk(node);
+  return out;
+}
 
 describe("OverviewPage (/dashboard)", () => {
   it("stays a Server Component shell", () => {
@@ -65,7 +101,7 @@ describe("OverviewPage (/dashboard)", () => {
       overview: () => apiResponse({ data: overviewFixture() }),
       syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
     });
-    renderWithProviders(await page({ searchParams: Promise.resolve({}) }), {
+    renderWithProviders(await resolvedPage(), {
       searchParams: { dateFrom: "2026-01-11", dateTo: "2026-01-20" },
     });
 
@@ -81,7 +117,7 @@ describe("OverviewPage (/dashboard)", () => {
   // the 4R.5 "Showing your teams only." paragraph is gone.
   it("starts with a PageHeader description and renders no page-level h1 or scope notice", async () => {
     vi.stubGlobal("fetch", vi.fn(NEVER));
-    const view = renderWithProviders(await page(), {
+    const view = renderWithProviders(await resolvedPage(), {
       searchParams: { dateFrom: "2026-01-11", dateTo: "2026-01-20" },
     });
 
@@ -91,8 +127,11 @@ describe("OverviewPage (/dashboard)", () => {
     expect(screen.queryByText(/showing your teams only/i)).toBeNull();
   });
 
-  // T-PF4-1: the page fills a per-request QueryClient through the loader under
-  // overviewQueryOptions(range).queryKey and streams it via HydrationBoundary.
+  // T-PF4-1: the page shell returns at once; OverviewPrefetch, inside the
+  // section's Suspense boundary, fills a per-request QueryClient through the
+  // loader under overviewQueryOptions(range).queryKey and hands it to the
+  // client via HydrationBoundary (Rule 60.12; prefetched inside the Suspense
+  // boundary, not streamed).
   describe("server prefetch (PERF-4)", () => {
     const SEARCH = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
     // The KPI row reads the period just before the range for its delta, so the
@@ -116,8 +155,27 @@ describe("OverviewPage (/dashboard)", () => {
       return found[0];
     }
 
+    it("T-PF4-1 / Rule 60.12: with the loader never resolving, the page still resolves with PageHeader and a Suspense whose fallback is the Skeleton around OverviewPrefetch", async () => {
+      vi.mocked(loadOverview).mockReturnValue(new Promise(() => {}));
+
+      // The unresolved tree: OverviewPrefetch is never awaited here, so the
+      // page itself must return without waiting on the loader.
+      const element = await page({ searchParams: Promise.resolve(SEARCH) });
+
+      expect(findAll(element, (e) => e.type === PageHeader)).toHaveLength(1);
+      const suspense = findAll(element, (e) => e.type === Suspense);
+      expect(suspense).toHaveLength(1);
+      const fallback = (suspense[0]?.props as { fallback?: ReactElement })
+        .fallback;
+      expect(fallback?.type).toBe(Skeleton);
+      expect(
+        findAll(suspense[0], (e) => e.type === OverviewPrefetch),
+      ).toHaveLength(1);
+      expect(findAll(element, (e) => e.type === HydrationBoundary)).toEqual([]);
+    });
+
     it("T-PF4-1: loads the URL range and its previous period through the loader", async () => {
-      await page({ searchParams: Promise.resolve(SEARCH) });
+      await resolvedPage(SEARCH);
 
       const ranges = vi.mocked(loadOverview).mock.calls.map((c) => c[0].range);
       expect(ranges).toContainEqual(SEARCH);
@@ -125,7 +183,7 @@ describe("OverviewPage (/dashboard)", () => {
     });
 
     it("T-PF4-1: wraps the client tree in a HydrationBoundary holding the range's query key", async () => {
-      const element = await page({ searchParams: Promise.resolve(SEARCH) });
+      const element = await resolvedPage(SEARCH);
 
       const state = hydrationState(element);
       if (!state) throw new Error("no HydrationBoundary in the page tree");
@@ -139,10 +197,9 @@ describe("OverviewPage (/dashboard)", () => {
           apiResponse({ data: overviewFixture({ totalCost: 999 }) }),
         syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
       });
-      renderWithProviders(
-        await page({ searchParams: Promise.resolve(SEARCH) }),
-        { searchParams: SEARCH },
-      );
+      renderWithProviders(await resolvedPage(SEARCH), {
+        searchParams: SEARCH,
+      });
 
       await waitFor(() =>
         expect(screen.getAllByText(/\$1,234\.56/).length).toBeGreaterThan(0),
@@ -157,7 +214,7 @@ describe("OverviewPage (/dashboard)", () => {
         syncStatus: () => apiResponse({ data: NEVER_SYNCED }),
       });
 
-      const element = await page({ searchParams: Promise.resolve(SEARCH) });
+      const element = await resolvedPage(SEARCH);
 
       const state = hydrationState(element);
       const withData = (state?.queries ?? []).filter(

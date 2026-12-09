@@ -21,7 +21,7 @@ describe("Overview server prefetch structure (T-PF4-1)", () => {
   });
 
   it("the page reads through the loader and never names /api/ or fetches", () => {
-    const source = read("app/dashboard/page.tsx");
+    const source = read("app/dashboard/overview-prefetch.tsx");
 
     expect(source).toContain("@/lib/api/overview-loader");
     // an API route path as a string (quote or backtick), not the import alias
@@ -29,8 +29,14 @@ describe("Overview server prefetch structure (T-PF4-1)", () => {
     expect(source).not.toMatch(/\bfetch\(/);
   });
 
-  it("the page streams the cache through HydrationBoundary with a per-request client", () => {
-    const source = read("app/dashboard/page.tsx");
+  // Prefetched inside the section's Suspense boundary (B1, 2026-12-09).
+  it("the page prefetches inside its Suspense boundary through OverviewPrefetch", () => {
+    const page = read("app/dashboard/page.tsx");
+    expect(page).toContain("OverviewPrefetch");
+    expect(page).toContain("Suspense");
+    expect(page).not.toMatch(/new QueryClient\(/);
+
+    const source = read("app/dashboard/overview-prefetch.tsx");
 
     expect(source).toContain("HydrationBoundary");
     expect(source).toContain("dehydrate");

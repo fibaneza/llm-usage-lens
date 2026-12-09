@@ -1,3 +1,5 @@
+import { isValidElement } from "react";
+import type { ReactElement } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CALLERS, seedOrg, signInAs } from "@/test/fixtures/scope-fixtures";
@@ -5,6 +7,7 @@ import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { loadOverview } from "@/lib/api/overview-loader";
 
+import { OverviewPrefetch } from "./overview-prefetch";
 import OverviewPage from "./page";
 
 // Source: Access Control - Navigation and landing by role (Usage is
@@ -53,9 +56,30 @@ const page = OverviewPage as unknown as (props: {
   searchParams: Promise<Record<string, string>>;
 }) => Promise<unknown>;
 
+function findPrefetch(
+  node: unknown,
+): ReactElement<Parameters<typeof OverviewPrefetch>[0]> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findPrefetch(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement(node)) return null;
+  if (node.type === OverviewPrefetch) {
+    return node as ReactElement<Parameters<typeof OverviewPrefetch>[0]>;
+  }
+  return findPrefetch((node.props as { children?: unknown }).children);
+}
+
 async function visit(search: Record<string, string> = {}): Promise<Outcome> {
   try {
-    await page({ searchParams: Promise.resolve(search) });
+    const tree = await page({ searchParams: Promise.resolve(search) });
+    // Rule 60.12: the prefetch runs in the async OverviewPrefetch inside the
+    // page's Suspense; await it as React's server renderer would.
+    const prefetch = findPrefetch(tree);
+    if (prefetch) await OverviewPrefetch(prefetch.props);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.startsWith("NEXT_REDIRECT:")) {
