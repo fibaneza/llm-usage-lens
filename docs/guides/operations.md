@@ -123,16 +123,16 @@ lists accounts with the old `Scan`, which is correct but reads the whole
 table. The marker means "every account has the new keys": the dashboard
 then lists them with one `Query`.
 
-- **Deployed tables: pending a user decision.** How the backfill runs
-  against a deployed table is open (Data Model spec — PB-D6). Until it is
-  decided, the script is local-only and refuses any non-local endpoint, and
-  a deployed table stays on the `Scan`, which is correct. This runbook gets
-  the deployed step once the decision is made.
-- **Precondition (whichever option is chosen):** run the deployed backfill
-  only after every running task runs PERF-1b code (a finished deploy, no
-  old task left). An older task still writes the old keys, and an account
-  it creates after the marker would drop out of the list. Until the
-  backfill runs, the `Scan` fallback stays in use.
+- **Deployed tables (PB-D6, decided 2026-12-09).** Nothing to run. The
+  FoundationStack writes the marker when it creates the table (a one-off
+  custom resource; Data Model spec — PB-D6), so a deployed table starts
+  migrated and the collector's first run finds it. To check, read-only:
+  the dashboard lists accounts and the collector log has no
+  `AccountRegistryNotMigratedError`. The backfill script stays local-only.
+- **A table from before PERF-1b** (none exists): importing one would need
+  its own backfill decision first; never write the marker by hand on it.
+  Only after every running task runs PERF-1b code may a backfill run
+  (an older task writes the old keys).
 - **What it does:** it sets the two GSI1 keys on every account (active or
   deactivated) with a conditional update that changes nothing else, then
   writes the marker last; a second run changes nothing. It prints the
@@ -145,7 +145,10 @@ then lists them with one `Query`.
 ## Break-glass data access
 
 The table resource policy refuses every principal except the dashboard task
-role, the collector role and `opsRoleArn` (Platform spec — *Data isolation*).
+role, the collector role, the registry marker writer (`PutItem` on `SYSTEM`
+only, used once at stack create; PB-D6) and `opsRoleArn` (Platform spec —
+*Data isolation*). Any use of the marker writer after the stack create is
+unexpected: review it like a break-glass session.
 `opsRoleArn` is the break-glass permission set: use it only when the
 dashboard cannot do the job (a corrupt item the app cannot read, an incident
 investigation, a restore check).

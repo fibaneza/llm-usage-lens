@@ -194,25 +194,36 @@ grow with the table, not with the number of accounts. Two steps:
      list read), never held in a module variable; both reads stay behind
      the existing cached wrappers (step 1). *Reason:* a backfill run while a
      task is up takes effect at the next cache refresh, with no restart.
-   - **PB-D6 — Open (user decision, before the collector deploy):** how
-     the backfill runs against the deployed table. Options: (a) a user-run
-     `--allow-non-local` mode with the default credential chain (needs a
-     dated exception in Rules 10.5 and 50.1 and a security review); (b) a
-     one-off run inside the collector or a Lambda with its own role. Until
-     decided, the script is local-only: it refuses a non-local endpoint as
-     every repo-root script does (coordinator ruling, 2026-12-02). A
-     deployed table stays on the Scan fallback, which is correct.
-     Precondition for either option (review of PERF-1b, 2026-12-02): run
-     the deployed backfill only after every running task runs PERF-1b code.
-     A task from before PERF-1b still writes the old keys, so an account it
-     creates after the marker would be missing from the `Query`; the Scan
-     fallback stays in use until the backfill runs.
-     *(2026-12-09:)* the options with their trade-offs, a recommendation
-     (the FoundationStack writes the marker when it creates the table) and the
-     first-deploy runbook are in
-     `docs/plans/20261209_pb-d6-backfill-and-deploy.md`; still the user's
-     decision. Since CL6 the collector has no Scan fallback (CL6-D4), so the
-     decision blocks the collector's first deploy.
+   - **PB-D6 — Decided (user, 2026-12-09): the FoundationStack writes the
+     marker when it creates the table.** A CDK custom resource
+     (`AwsCustomResource`, `onCreate` only, no `onUpdate` or `onDelete`)
+     puts `PK = SYSTEM`, `SK = MIGRATION#ACCOUNT_REGISTRY` with
+     `attribute_not_exists(PK)`, a `ConditionalCheckFailedException` ignored
+     (the marker is already there). Its role has the fixed name
+     `llm-usage-lens-<env>-registry-marker`, may only `dynamodb:PutItem` on
+     the table with `dynamodb:LeadingKeys` = `SYSTEM` (and use the CMK for
+     it), and joins the table resource policy's allowed principals and the
+     CMK's key-use grant (Platform — *Data isolation*, *Registry marker
+     writer*). *Reason:* it is PB-D2 applied to the
+     deployed table. The FoundationStack creates `bedrock-usage` new, so no
+     deployed table holds an account with the old keys, and every task that
+     ever runs against it is PERF-1b code, so the precondition below holds by
+     construction; on such a table the backfill has nothing to move and would
+     only write the marker. No human writes to the table, no break-glass
+     session and no exception to Rules 10.5 and 50.1 are needed, and `dev` and
+     `prod` come up the same. Since CL6 the collector has no Scan fallback
+     (CL6-D4), so the marker is a prerequisite of the collector's first run.
+     Options considered (a user-run `--allow-non-local` script, which the
+     table resource policy would refuse for anyone but `opsRoleArn`; a
+     one-off migration Lambda; a hand-written item under break-glass) and the
+     first-deploy runbook: `docs/plans/20261209_pb-d6-backfill-and-deploy.md`.
+     The backfill script stays local-only (coordinator ruling, 2026-12-02). If
+     a table written by pre-PERF-1b code is ever imported (none exists), its
+     backfill is a new user decision.
+     Precondition (review of PERF-1b, 2026-12-02): a backfill runs only after
+     every running task runs PERF-1b code. A task from before PERF-1b still
+     writes the old keys, so an account it creates after the marker would be
+     missing from the `Query`.
 
 *Round 6 (2026-12-01):* the dashboard side is unit PERF-1b; the collector's
 registry read is unit CL6. PERF-0 has not run, so this unit counts its

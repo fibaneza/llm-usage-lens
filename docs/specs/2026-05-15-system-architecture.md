@@ -741,8 +741,9 @@ error per failed account; when every account fails it is `error`
   - **CL6-D4 — no Scan fallback.** Unlike the dashboard's dual read
     (PB-D5), the collector has no `Scan` fallback. *Reason:* the fallback
     would need `dynamodb:Scan`, which cannot be limited to `ACCT#*`
-    (Platform — *Data isolation*); the backfill (PB-D6) therefore runs
-    before the collector's first deploy.
+    (Platform — *Data isolation*); the marker (PB-D6: written by the
+    FoundationStack when it creates the table, decided 2026-12-09) therefore
+    exists before the collector's first deploy.
   - **CL6-D5 — deactivated accounts** stay in the `ACCOUNTS` partition
     (the backfill moves them too) and are dropped in memory after
     `AccountMetaSchema` parses each item, as before. *Reason:* `active` is

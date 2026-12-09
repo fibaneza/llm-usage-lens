@@ -1,6 +1,6 @@
 # PB-D6 (deployed-table backfill) and the first AWS deploy
 
-Status: **proposal, waiting for the user's PB-D6 decision** (2026-12-09).
+Status: **decided 2026-12-09: option (C)** (user, on the decision card). Built as unit PB6.
 Nothing here has touched AWS. Sources: Data Model — *Access Patterns*
 (PERF-1b, PB-D1–PB-D6); System Architecture — *Collector code layout*
 (CL6-D1–CL6-D5); Platform — *Data isolation*; runbooks
@@ -48,7 +48,7 @@ the marker. That is exactly what `pnpm db:create-table` already does locally
 |---|---|---|---|---|
 | What | `scripts/backfill-account-registry.ts` gains an explicit flag; run by the user | A Lambda with its own role, invoked once | FoundationStack writes the marker with a CDK custom resource, `attribute_not_exists` on create only | One `aws dynamodb put-item` |
 | Runs as | `opsRoleArn` (the only human principal the table accepts) | A new role, added to the table policy and CMK grant | A singleton custom-resource role: `PutItem` on `SYSTEM` only, plus `kms:Encrypt`/`GenerateDataKey` | `opsRoleArn` |
-| Handles a table with pre-PERF-1b accounts | Yes | Yes (needs `Scan` + `UpdateItem` on `ACCT#*`) | **No** (none exist; a guard refuses if any `AccountMeta` lacks the keys, see below) | No |
+| Handles a table with pre-PERF-1b accounts | Yes | Yes (needs `Scan` + `UpdateItem` on `ACCT#*`) | **No** (none exists; the stack creates the table new) | No |
 | Rule exceptions | Dated exception to Rules 10.5 and 50.1, security review | None, but a new principal on the table | None | Break-glass record each time (operations — *Break-glass*) |
 | Steps for the user | Sign in break-glass, run the script, review CloudTrail | Deploy, invoke, remove | **None**: part of the FoundationStack deploy | Sign in break-glass, one command, incident record |
 | New code | Flag + endpoint guard + tests | Lambda + stack + tests | Custom resource + CDK test + spec line | Runbook text only |

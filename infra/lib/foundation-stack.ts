@@ -5,9 +5,16 @@ import * as ecr from "aws-cdk-lib/aws-ecr";
 import * as ecs from "aws-cdk-lib/aws-ecs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as kms from "aws-cdk-lib/aws-kms";
+import * as logs from "aws-cdk-lib/aws-logs";
 import * as ssm from "aws-cdk-lib/aws-ssm";
+import * as cr from "aws-cdk-lib/custom-resources";
 import type { Construct } from "constructs";
-import { GSI1_NAME, TABLE_NAME_DEFAULT } from "@llm-usage-lens/shared";
+import {
+  GSI1_NAME,
+  MIGRATION_ACCOUNT_REGISTRY_SK,
+  SYSTEM_PK,
+  TABLE_NAME_DEFAULT,
+} from "@llm-usage-lens/shared";
 
 import { collectorRoleName } from "./collector-stack";
 import { executionRoleName, taskRoleName } from "./dashboard-service/task";
@@ -65,6 +72,10 @@ const KEY_ADMIN_ACTIONS = [
   "kms:CancelKeyDeletion",
 ];
 
+export function registryMarkerRoleName(env: AppEnv): string {
+  return `llm-usage-lens-${env}-registry-marker`;
+}
+
 export class FoundationStack extends Stack {
   constructor(scope: Construct, id: string, props: FoundationStackProps) {
     super(scope, id, { ...props, terminationProtection: true });
@@ -80,6 +91,8 @@ export class FoundationStack extends Stack {
       });
     const taskRoleArn = roleArn(taskRoleName(props.appEnv));
     const executionRoleArn = roleArn(executionRoleName(props.appEnv));
+    // The marker writer joins both lists below (Data Model PB-D6).
+    const markerRoleArn = roleArn(registryMarkerRoleName(props.appEnv));
     const { opsRoleArn, dynamodbVpcEndpointId } = props;
     const collectorRoleArns =
       props.collector === true
@@ -108,10 +121,11 @@ export class FoundationStack extends Stack {
             resources: ["*"],
             conditions: {
               ArnEquals: {
-                "aws:PrincipalArn":
-                  collectorRoleArns.length > 0
-                    ? [taskRoleArn, ...collectorRoleArns]
-                    : taskRoleArn,
+                "aws:PrincipalArn": [
+                  taskRoleArn,
+                  ...collectorRoleArns,
+                  markerRoleArn,
+                ],
               },
             },
           }),
@@ -178,6 +192,7 @@ export class FoundationStack extends Stack {
                 "aws:PrincipalArn": [
                   taskRoleArn,
                   ...collectorRoleArns,
+                  markerRoleArn,
                   ...(opsRoleArn !== undefined ? [opsRoleArn] : []),
                 ],
               },
@@ -208,6 +223,62 @@ export class FoundationStack extends Stack {
       sortKey: { name: "gsi1sk", type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.ALL,
     });
+
+    // Registry marker (Data Model PB-D6; Platform — Data isolation): a
+    // one-shot, create-only PutItem under its own least-privilege role.
+    const markerRole = new iam.Role(this, "RegistryMarkerRole", {
+      roleName: registryMarkerRoleName(props.appEnv),
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      managedPolicies: [
+        iam.ManagedPolicy.fromAwsManagedPolicyName(
+          "service-role/AWSLambdaBasicExecutionRole",
+        ),
+      ],
+    });
+    const markerPolicy = new iam.Policy(this, "RegistryMarkerPolicy", {
+      roles: [markerRole],
+      statements: [
+        new iam.PolicyStatement({
+          actions: ["dynamodb:PutItem"],
+          resources: [table.tableArn],
+          conditions: {
+            "ForAllValues:StringEquals": {
+              "dynamodb:LeadingKeys": [SYSTEM_PK],
+            },
+            Null: { "dynamodb:LeadingKeys": "false" },
+          },
+        }),
+        new iam.PolicyStatement({
+          actions: ["kms:Decrypt", "kms:GenerateDataKey"],
+          resources: [key.keyArn],
+        }),
+      ],
+    });
+    const markerLogGroup = new logs.LogGroup(this, "RegistryMarkerLogGroup", {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const marker = new cr.AwsCustomResource(this, "RegistryMarker", {
+      role: markerRole,
+      logGroup: markerLogGroup,
+      installLatestAwsSdk: false,
+      onCreate: {
+        service: "DynamoDB",
+        action: "putItem",
+        parameters: {
+          TableName: table.tableName,
+          Item: {
+            PK: { S: SYSTEM_PK },
+            SK: { S: MIGRATION_ACCOUNT_REGISTRY_SK },
+          },
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
+        ignoreErrorCodesMatching: "ConditionalCheckFailedException",
+        physicalResourceId: cr.PhysicalResourceId.of("registry-marker"),
+      },
+    });
+    marker.node.addDependency(markerPolicy);
+    marker.node.addDependency(table);
 
     const cluster = new ecs.CfnCluster(this, "Cluster", {
       clusterSettings: [{ name: "containerInsights", value: "enabled" }],
