@@ -510,7 +510,12 @@ effect, and an estimate uses the price in effect when the tokens were used.
   contain Sydney Claude prices (checked 2026-11-14): entries are read from
   the rendered page by a person. Whether the AWS Price List files expose the
   same Geo/In-region rates, so a script can produce entries instead, is a
-  Phase 6 check.
+  Phase 6 check. *Answered 2026-12-09 (unit PR1): yes. The
+  `AmazonBedrockFoundationModels` offer for `ap-southeast-2` carries the Geo /
+  In-region rates as their own usage types (`…_standard-Units`, or
+  `…TokenCount-Units` for older models), separate from the Global ones
+  (`…_global_…`); Geo / In-region is Global × 1.10 for the Claude 4.5 and
+  later models.*
 - **Location and shape.** `packages/shared/src/prices/bedrock-ap-southeast-2.ts`,
   an array validated by `BedrockPriceEntrySchema` (Zod), shared by the
   collector and dashboard (Rule 20.5). One entry per base model id and
@@ -522,7 +527,7 @@ effect, and an estimate uses the price in effect when the tokens were used.
   *Round 5: unit CL2 ships the schema, the lookup and their tests with **no
   production entry** (agent decision, 2026-12-01: an agent never invents a
   price). Until a person adds entries from the pricing page, every
-  token-priced model is `priceMissing`.*
+  token-priced model is `priceMissing`. Amended 2026-12-09 (PR1-D1): the three Claude 5.5 entries are committed; every other model stays `priceMissing`.*
 - **Append-only history.** A merged entry is never edited or deleted. A price
   change is a **new entry** with a later `effectiveFrom`, so every past
   estimate can be reproduced. Validation fails on duplicate
@@ -569,19 +574,46 @@ effect, and an estimate uses the price in effect when the tokens were used.
   copy** of the public AWS Price List file for Amazon Bedrock (no
   credentials; the script reads a file path and makes no network call).
   It prints one entry per model in use (the model ids of the capture,
-  unit CL4) with `source`, `recordedAt` and the `effectiveFrom` the file
+  unit CL4) *(amended 2026-12-09, PR1-D1: the model list comes from PR1-D1, not a capture)* with `source`, `recordedAt` and the `effectiveFrom` the file
   gives. A rate the file does not carry (a Geo or In-region rate, a cache
   rate) is listed as missing, never guessed. **The user confirms every
   number against the pricing page before the entries are committed**
   [money; an agent never invents or vouches for a price]. Entries are
   append-only, as above.
 
+  Decisions (2026-12-09):
+  - **PR1-D1 (user).** PR1 runs before CL4, at the user's direction ("Do 1
+    to 6", 2026-12-09), so the model list does not come from a capture. The
+    user confirmed the prices read from the Price List (decision card,
+    2026-12-09) and chose the **Claude 5.5 models** only: Opus 5.5, Sonnet
+    5.5 and Haiku 5.5, base ids `anthropic.claude-opus-5-5`,
+    `anthropic.claude-sonnet-5-5` and `anthropic.claude-haiku-5-5` (AWS model
+    cards, read 2026-12-09; in Sydney they run through the `au.` Geo profile
+    only, no In-region). Every other model, Titan included, stays
+    `priceMissing` until an entry is added.
+  - **PR1-D2 (agent).** `cacheWrite` is the 5-minute cache-write rate. The
+    1-hour rate (input × 2, against × 1.25) has no field, and CloudWatch's
+    cache-write count does not split by TTL, so 1-hour writes are
+    under-estimated until Cost Explorer reports. Reason: the 5-minute TTL is
+    the default.
+  - **PR1-D3 (agent).** `effectiveFrom` is the On-Demand term's
+    `effectiveDate` from the file (2026-11-01T00:00:00Z for every row read
+    2026-12-09). It is the offer's term date, not when each price first
+    applied; it only matters for re-estimating days before it.
+  - **PR1-D4 (agent).** The generator takes the file path and the model list
+    (Price List `servicename` → base model id). It reads only On-Demand
+    Standard Geo / In-region token rates (`input`, `output`, `cacheWrite`
+    5-minute, `cacheRead`) and ignores Global, batch, long-context, 1-hour,
+    Priority, Flex, reserved and Provisioned Throughput rows; prices are
+    already per 1M tokens in this offer, and a per-1K unit is scaled ×1000.
+    A listed model with no Geo / In-region input rate is reported missing.
+
 | Test | Proves |
 |---|---|
 | T-PR1 | The generator on a small fixture file: the entries for the listed models, per 1M tokens, the missing rates reported, nothing invented |
 | T-PR2 | The generator makes no network call and writes only where told |
-| T-PR3 | The committed entries pass `BedrockPriceEntrySchema`; no duplicate `(modelId, effectiveFrom)`; every captured model id has an entry or is named as missing in the unit's report |
-| T-PR4 | With the entries, the collector's local run on the fixtures gives no `priceMissing` for a model that has an entry |
+| T-PR3 | The committed entries pass `BedrockPriceEntrySchema`; no duplicate `(modelId, effectiveFrom)`; every model of PR1-D1 has an entry with the confirmed numbers (was: every captured model id; PR1 ran before CL4, PR1-D1) |
+| T-PR4 | With the entries, the collector's today estimate (`estimateTodayCost`) on hourly token rows gives no `priceMissing` for a model that has an entry (the local run arrives with CL4) |
 
 ### Three-source merge rules
 

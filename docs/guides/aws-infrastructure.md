@@ -54,6 +54,15 @@ finalized (`costFinalized: true`); today is estimated. When Cost Explorer return
 no rows for today, cost falls back to a token-based estimate from the shared
 static price table.
 
+**Price table upkeep (unit PR1).** The entries live in
+`packages/shared/src/prices/bedrock-ap-southeast-2.ts` and are append-only.
+To add or refresh them: read `region_index.json` of `AmazonBedrockFoundationModels`
+(`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/region_index.json`),
+download the `currentVersionUrl` of `ap-southeast-2` with `curl -o <file>`, and run
+`pnpm prices:generate <file> [--out <path>] [--source <url>]` (no network call; missing
+rates go to stderr). Confirm each number against the pricing page, then append the
+entries; never edit an existing one.
+
 **Lambda config:** Node.js 24.x on arm64, 5-minute timeout, 512 MB, reserved
 concurrency 1 (two hourly runs never overlap), no automatic retry of a failed
 run (the next hourly run re-collects both days).

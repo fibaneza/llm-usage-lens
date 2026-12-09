@@ -56,7 +56,7 @@ direction.
 
 **Round 6** (user, 2026-12-01: "Plan the next round from what is still
 open …"): the remaining Phase 5 units (P5A, P5R, P5C, P5J, P5W), unit PM1,
-PR1 (after CL4), CL6 (after PERF-1b and CL5) and the Phase 5 **PERF-1b**
+PR1 (after CL4; amended 2026-12-09, user: before CL4, System Architecture PR1-D1), CL6 (after PERF-1b and CL5) and the Phase 5 **PERF-1b**
 task may run in parallel with LiteLLM units L7 and L8, and PERF-1b before PERF-0 and PERF-1, at the user's direction
 (implementation-phases — *Round 6*). PERF-0, PERF-1, PERF-2, PERF-3 and
 PERF-4 keep their place and ~~still wait for the user~~ *(started

@@ -39,7 +39,7 @@ them.
 - Next, in order:
   1. **CL5** CollectorStack, `cdk synth` only. Needs nothing from me.
   2. **CL4** collector source adapters. Blocked on my bedrock-simulator capture.
-  3. **PR1** Sydney price entries + generator. After CL4; I confirm the numbers.
+  3. **PR1** Sydney price entries + generator. After CL4; I confirm the numbers. *(Amended 2026-12-09, user: runs before CL4, Claude 5.5 models only; System Architecture PR1-D1.)*
   4. **CL6** collector reads the account registry by `Query`. After CL5.
   5. **PERF-0 to PERF-4** caching. Do not start until I say go.
   6. AWS set-up, collector deploy, live table. My actions, last.
@@ -64,7 +64,7 @@ Default to a plan-first workflow, then parallel execution where it pays off.
 3. **Choose a tier** and say which one and why. Use the lowest that fits.
    - Tier 1, single agent loop: one unit, or exploratory work. Up to 2 agents.
      This is the default for the current backlog, which is mostly sequential
-     (CL5 then CL6, CL4 then PR1).
+     (CL5 then CL6; PR1 ran before CL4, amended 2026-12-09, System Architecture PR1-D1).
    - Tier 2, one session: 2 or 3 independent units, one worktree per unit
      under `.claude/worktrees/<slug>`, at most 6 agents at once (10 is the hard
      cap per session).

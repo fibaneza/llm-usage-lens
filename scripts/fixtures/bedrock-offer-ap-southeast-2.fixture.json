@@ -1,0 +1,1457 @@
+{
+  "offerCode": "AmazonBedrockFoundationModels",
+  "publicationDate": "2026-12-08T13:12:52Z",
+  "products": {
+    "6KYRYFY2QHTT9CF4": {
+      "sku": "6KYRYFY2QHTT9CF4",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_InputTokenCount_Batch-Units",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "NQDKS34WRTHDDHXU": {
+      "sku": "NQDKS34WRTHDDHXU",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_write_tokens_1h_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Fable 5.1",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Fable 5.1 (Amazon Bedrock Edition)"
+      }
+    },
+    "T5JV7KPX4UTVRWWK": {
+      "sku": "T5JV7KPX4UTVRWWK",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_output_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Fable 5.1",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Fable 5.1 (Amazon Bedrock Edition)"
+      }
+    },
+    "XTU7R48AVT5EQ73N": {
+      "sku": "XTU7R48AVT5EQ73N",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_input_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "JAX8BFGZEKJRTSHF": {
+      "sku": "JAX8BFGZEKJRTSHF",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_OutputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "TM9DC5YZ79XJRFKK": {
+      "sku": "TM9DC5YZ79XJRFKK",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_write_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Fable 5.1",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Fable 5.1 (Amazon Bedrock Edition)"
+      }
+    },
+    "8N95YTM3ANCFN6HR": {
+      "sku": "8N95YTM3ANCFN6HR",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_read_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache read input tokens",
+        "model": "Claude Fable 5.1",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Fable 5.1 (Amazon Bedrock Edition)"
+      }
+    },
+    "GVU2R8ZD7MXGCSPS": {
+      "sku": "GVU2R8ZD7MXGCSPS",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_InputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "9VYTTXMXX9P496DY": {
+      "sku": "9VYTTXMXX9P496DY",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_write_tokens_1h_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "ZWKVTTW9SNPG9S37": {
+      "sku": "ZWKVTTW9SNPG9S37",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_OutputTokenCount_Global_Batch-Units",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "Y3E3QNU3Y5Y455YZ": {
+      "sku": "Y3E3QNU3Y5Y455YZ",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_CacheReadInputTokenCount_Global-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache read input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "9Y6JHT6ES7AEVKXS": {
+      "sku": "9Y6JHT6ES7AEVKXS",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_ProvisionedThroughput_6MonthsCommit_ModelUnits_Usage-Units",
+        "operation": "",
+        "feature": "Provisioned Throughput Inference",
+        "inferenceType": "Model units",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "6QY9M5NCZ4TMDFGP": {
+      "sku": "6QY9M5NCZ4TMDFGP",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_write_tokens_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "B4BK9UVZHYDCC9H3": {
+      "sku": "B4BK9UVZHYDCC9H3",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_write_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "CGBPCANFMH5URHJM": {
+      "sku": "CGBPCANFMH5URHJM",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_InputTokenCount_Global_Batch-Units",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "327C6BUS6RG294YA": {
+      "sku": "327C6BUS6RG294YA",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_read_tokens_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache read input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "SUJY7XXSC848SMBZ": {
+      "sku": "SUJY7XXSC848SMBZ",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_InputTokenCount_Batch-Units",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "4NFQQ9FWJWWGDYZA": {
+      "sku": "4NFQQ9FWJWWGDYZA",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_CacheWrite1hInputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "35CBPVDJZ6CKNBRM": {
+      "sku": "35CBPVDJZ6CKNBRM",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_ProvisionedThroughput_NoCommit_ModelUnits_Usage-Units",
+        "operation": "",
+        "feature": "Provisioned Throughput Inference",
+        "inferenceType": "Model units",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "K2DRDDD3ZH8WAVY6": {
+      "sku": "K2DRDDD3ZH8WAVY6",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_read_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache read input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "9GCB5FSWM4HEJY7Y": {
+      "sku": "9GCB5FSWM4HEJY7Y",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_ProvisionedThroughput_1MonthCommit_ModelUnits_Usage-Units",
+        "operation": "",
+        "feature": "Provisioned Throughput Inference",
+        "inferenceType": "Model units",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "AAQ8ZB7ZT8Y8PF9G": {
+      "sku": "AAQ8ZB7ZT8Y8PF9G",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_cache_write_tokens_1h_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "6SKRH2EF9V8MQXKP": {
+      "sku": "6SKRH2EF9V8MQXKP",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_CacheReadInputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache read input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "7RYB6HX2R2D6SRXY": {
+      "sku": "7RYB6HX2R2D6SRXY",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_OutputTokenCount_Global-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "RR9MBJMZ4AMPN2PS": {
+      "sku": "RR9MBJMZ4AMPN2PS",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_OutputTokenCount_Batch-Units",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "CS8XRJK4AFE5Y8PH": {
+      "sku": "CS8XRJK4AFE5Y8PH",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_output_tokens_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "D4CAMBK5MYRK4C8D": {
+      "sku": "D4CAMBK5MYRK4C8D",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_OutputTokenCount_Batch-Units",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude 3 Haiku",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude 3 Haiku (Amazon Bedrock Edition)"
+      }
+    },
+    "6MGX52TW73Q4H42B": {
+      "sku": "6MGX52TW73Q4H42B",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_InputTokenCount_Global-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "PCX565G8NSREY48M": {
+      "sku": "PCX565G8NSREY48M",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_InputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "SKE6VXRXYWJA3AC9": {
+      "sku": "SKE6VXRXYWJA3AC9",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_CacheWriteInputTokenCount_Global-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "NNNP8NRRST4TFH6B": {
+      "sku": "NNNP8NRRST4TFH6B",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_CacheWrite1hInputTokenCount_Global-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "GMQB95G44FZFDK33": {
+      "sku": "GMQB95G44FZFDK33",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_input_tokens_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "YCYZFJXW2R547BD3": {
+      "sku": "YCYZFJXW2R547BD3",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_output_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Sonnet 5.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "RZYURRQKRAM7KMM9": {
+      "sku": "RZYURRQKRAM7KMM9",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_input_tokens_global_standard-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Claude Fable 5.1",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Fable 5.1 (Amazon Bedrock Edition)"
+      }
+    },
+    "4XD5362TX5X4EBU3": {
+      "sku": "4XD5362TX5X4EBU3",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_OutputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "G3EDXNZZZ6665DBF": {
+      "sku": "G3EDXNZZZ6665DBF",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-MP:APS2_CacheWriteInputTokenCount-Units",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache write input tokens",
+        "model": "Claude Sonnet 4.5",
+        "provider": "Anthropic",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "SYNLONG1": {
+      "sku": "SYNLONG1",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "usagetype": "APS2-MP:APS2_input_tokens_long_ctx_standard-Units",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "SYNPRIO1": {
+      "sku": "SYNPRIO1",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "usagetype": "APS2-MP:APS2_output_tokens_priority-Units",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "SYNFLEX1": {
+      "sku": "SYNFLEX1",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "usagetype": "APS2-MP:APS2_input_tokens_flex_standard-Units",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+      }
+    },
+    "SYNK0001": {
+      "sku": "SYNK0001",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "usagetype": "APS2-MP:APS2_InputTokenCount-Units",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Synthetic Per1K Model (Amazon Bedrock Edition)"
+      }
+    },
+    "SYNK0002": {
+      "sku": "SYNK0002",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "usagetype": "APS2-MP:APS2_OutputTokenCount-Units",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Synthetic Per1K Model (Amazon Bedrock Edition)"
+      }
+    }
+  },
+  "terms": {
+    "OnDemand": {
+      "NNNP8NRRST4TFH6B": {
+        "NNNP8NRRST4TFH6B.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "NNNP8NRRST4TFH6B",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "NNNP8NRRST4TFH6B.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "NNNP8NRRST4TFH6B.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million 1 hour Cache Write Input Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "6.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "6QY9M5NCZ4TMDFGP": {
+        "6QY9M5NCZ4TMDFGP.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "6QY9M5NCZ4TMDFGP",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "6QY9M5NCZ4TMDFGP.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "6QY9M5NCZ4TMDFGP.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Write Tokens - Standard",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "2.7500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "Y3E3QNU3Y5Y455YZ": {
+        "Y3E3QNU3Y5Y455YZ.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "Y3E3QNU3Y5Y455YZ",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "Y3E3QNU3Y5Y455YZ.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "Y3E3QNU3Y5Y455YZ.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Cache Read Input Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.3000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "6KYRYFY2QHTT9CF4": {
+        "6KYRYFY2QHTT9CF4.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "6KYRYFY2QHTT9CF4",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "6KYRYFY2QHTT9CF4.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "6KYRYFY2QHTT9CF4.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Batch Input Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "1.6500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "AAQ8ZB7ZT8Y8PF9G": {
+        "AAQ8ZB7ZT8Y8PF9G.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "AAQ8ZB7ZT8Y8PF9G",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "AAQ8ZB7ZT8Y8PF9G.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "AAQ8ZB7ZT8Y8PF9G.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Write Tokens (1h TTL) - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "4.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "D4CAMBK5MYRK4C8D": {
+        "D4CAMBK5MYRK4C8D.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "D4CAMBK5MYRK4C8D",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "D4CAMBK5MYRK4C8D.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "D4CAMBK5MYRK4C8D.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million batch output tokens",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.6250000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "6MGX52TW73Q4H42B": {
+        "6MGX52TW73Q4H42B.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "6MGX52TW73Q4H42B",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "6MGX52TW73Q4H42B.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "6MGX52TW73Q4H42B.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Input Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "3.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "35CBPVDJZ6CKNBRM": {
+        "35CBPVDJZ6CKNBRM.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "35CBPVDJZ6CKNBRM",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "35CBPVDJZ6CKNBRM.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "35CBPVDJZ6CKNBRM.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Provisioned Throughput Hourly Price (No Commit)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "hour",
+              "pricePerUnit": {
+                "USD": "114.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "327C6BUS6RG294YA": {
+        "327C6BUS6RG294YA.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "327C6BUS6RG294YA",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "327C6BUS6RG294YA.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "327C6BUS6RG294YA.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Read Tokens - Standard",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.1100000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "9VYTTXMXX9P496DY": {
+        "9VYTTXMXX9P496DY.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "9VYTTXMXX9P496DY",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "9VYTTXMXX9P496DY.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "9VYTTXMXX9P496DY.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Write Tokens (1h TTL) - Standard",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "4.4000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "4XD5362TX5X4EBU3": {
+        "4XD5362TX5X4EBU3.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "4XD5362TX5X4EBU3",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "4XD5362TX5X4EBU3.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "4XD5362TX5X4EBU3.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Response Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "16.5000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "B4BK9UVZHYDCC9H3": {
+        "B4BK9UVZHYDCC9H3.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "B4BK9UVZHYDCC9H3",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "B4BK9UVZHYDCC9H3.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "B4BK9UVZHYDCC9H3.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Write Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "2.5000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "SUJY7XXSC848SMBZ": {
+        "SUJY7XXSC848SMBZ.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "SUJY7XXSC848SMBZ",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SUJY7XXSC848SMBZ.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "SUJY7XXSC848SMBZ.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million batch input tokens",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.1250000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "G3EDXNZZZ6665DBF": {
+        "G3EDXNZZZ6665DBF.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "G3EDXNZZZ6665DBF",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "G3EDXNZZZ6665DBF.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "G3EDXNZZZ6665DBF.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Cache Write Input Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "4.1250000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "RZYURRQKRAM7KMM9": {
+        "RZYURRQKRAM7KMM9.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "RZYURRQKRAM7KMM9",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "RZYURRQKRAM7KMM9.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "RZYURRQKRAM7KMM9.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Input Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "10.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "PCX565G8NSREY48M": {
+        "PCX565G8NSREY48M.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "PCX565G8NSREY48M",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "PCX565G8NSREY48M.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "PCX565G8NSREY48M.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Input Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "3.3000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "JAX8BFGZEKJRTSHF": {
+        "JAX8BFGZEKJRTSHF.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "JAX8BFGZEKJRTSHF",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "JAX8BFGZEKJRTSHF.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "JAX8BFGZEKJRTSHF.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Response Tokens",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "1.2500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "T5JV7KPX4UTVRWWK": {
+        "T5JV7KPX4UTVRWWK.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "T5JV7KPX4UTVRWWK",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "T5JV7KPX4UTVRWWK.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "T5JV7KPX4UTVRWWK.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Output Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "50.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "GMQB95G44FZFDK33": {
+        "GMQB95G44FZFDK33.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "GMQB95G44FZFDK33",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "GMQB95G44FZFDK33.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "GMQB95G44FZFDK33.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Input Tokens - Standard",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "2.2000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "9GCB5FSWM4HEJY7Y": {
+        "9GCB5FSWM4HEJY7Y.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "9GCB5FSWM4HEJY7Y",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "9GCB5FSWM4HEJY7Y.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "9GCB5FSWM4HEJY7Y.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Provisioned Throughput Hourly Price (1 Month Commit)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "hour",
+              "pricePerUnit": {
+                "USD": "103.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "RR9MBJMZ4AMPN2PS": {
+        "RR9MBJMZ4AMPN2PS.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "RR9MBJMZ4AMPN2PS",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "RR9MBJMZ4AMPN2PS.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "RR9MBJMZ4AMPN2PS.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Batch Response Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "8.2500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "8N95YTM3ANCFN6HR": {
+        "8N95YTM3ANCFN6HR.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "8N95YTM3ANCFN6HR",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "8N95YTM3ANCFN6HR.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "8N95YTM3ANCFN6HR.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Read Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.2500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "SKE6VXRXYWJA3AC9": {
+        "SKE6VXRXYWJA3AC9.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "SKE6VXRXYWJA3AC9",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SKE6VXRXYWJA3AC9.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "SKE6VXRXYWJA3AC9.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Cache Write Input Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "3.7500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "CGBPCANFMH5URHJM": {
+        "CGBPCANFMH5URHJM.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "CGBPCANFMH5URHJM",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "CGBPCANFMH5URHJM.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "CGBPCANFMH5URHJM.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Batch Input Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "1.5000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "9Y6JHT6ES7AEVKXS": {
+        "9Y6JHT6ES7AEVKXS.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "9Y6JHT6ES7AEVKXS",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "9Y6JHT6ES7AEVKXS.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "9Y6JHT6ES7AEVKXS.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Provisioned Throughput Hourly Price (6 Months Commit)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "hour",
+              "pricePerUnit": {
+                "USD": "57.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "6SKRH2EF9V8MQXKP": {
+        "6SKRH2EF9V8MQXKP.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "6SKRH2EF9V8MQXKP",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "6SKRH2EF9V8MQXKP.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "6SKRH2EF9V8MQXKP.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Cache Read Input Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.3300000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "GVU2R8ZD7MXGCSPS": {
+        "GVU2R8ZD7MXGCSPS.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "GVU2R8ZD7MXGCSPS",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "GVU2R8ZD7MXGCSPS.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "GVU2R8ZD7MXGCSPS.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Input Tokens",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.2500000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "NQDKS34WRTHDDHXU": {
+        "NQDKS34WRTHDDHXU.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "NQDKS34WRTHDDHXU",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "NQDKS34WRTHDDHXU.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "NQDKS34WRTHDDHXU.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Write Tokens (1h TTL) - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "20.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "7RYB6HX2R2D6SRXY": {
+        "7RYB6HX2R2D6SRXY.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "7RYB6HX2R2D6SRXY",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "7RYB6HX2R2D6SRXY.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "7RYB6HX2R2D6SRXY.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Response Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "15.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "4NFQQ9FWJWWGDYZA": {
+        "4NFQQ9FWJWWGDYZA.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "4NFQQ9FWJWWGDYZA",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "4NFQQ9FWJWWGDYZA.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "4NFQQ9FWJWWGDYZA.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million 1 hour Cache Write Input Tokens Regional",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "6.6000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "XTU7R48AVT5EQ73N": {
+        "XTU7R48AVT5EQ73N.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "XTU7R48AVT5EQ73N",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "XTU7R48AVT5EQ73N.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "XTU7R48AVT5EQ73N.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Input Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "2.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "CS8XRJK4AFE5Y8PH": {
+        "CS8XRJK4AFE5Y8PH.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "CS8XRJK4AFE5Y8PH",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "CS8XRJK4AFE5Y8PH.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "CS8XRJK4AFE5Y8PH.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Output Tokens - Standard",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "11.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "YCYZFJXW2R547BD3": {
+        "YCYZFJXW2R547BD3.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "YCYZFJXW2R547BD3",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "YCYZFJXW2R547BD3.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "YCYZFJXW2R547BD3.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Output Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "10.0000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "TM9DC5YZ79XJRFKK": {
+        "TM9DC5YZ79XJRFKK.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "TM9DC5YZ79XJRFKK",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "TM9DC5YZ79XJRFKK.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "TM9DC5YZ79XJRFKK.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Write Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "12.5000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "ZWKVTTW9SNPG9S37": {
+        "ZWKVTTW9SNPG9S37.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "ZWKVTTW9SNPG9S37",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "ZWKVTTW9SNPG9S37.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "ZWKVTTW9SNPG9S37.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Million Batch Response Tokens Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "7.5000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "K2DRDDD3ZH8WAVY6": {
+        "K2DRDDD3ZH8WAVY6.4799GE89SK": {
+          "offerTermCode": "4799GE89SK",
+          "sku": "K2DRDDD3ZH8WAVY6",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "K2DRDDD3ZH8WAVY6.4799GE89SK.6YS6EN2CT7": {
+              "rateCode": "K2DRDDD3ZH8WAVY6.4799GE89SK.6YS6EN2CT7",
+              "description": "AWS Marketplace software usage|ap-southeast-2|Cache Read Tokens - Standard, Global",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.1000000000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "SYNLONG1": {
+        "SYNLONG1.T": {
+          "sku": "SYNLONG1",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SYNLONG1.T.D": {
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "9.9000000000"
+              }
+            }
+          }
+        }
+      },
+      "SYNPRIO1": {
+        "SYNPRIO1.T": {
+          "sku": "SYNPRIO1",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SYNPRIO1.T.D": {
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "99.0000000000"
+              }
+            }
+          }
+        }
+      },
+      "SYNFLEX1": {
+        "SYNFLEX1.T": {
+          "sku": "SYNFLEX1",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SYNFLEX1.T.D": {
+              "unit": "1M tokens",
+              "pricePerUnit": {
+                "USD": "0.5000000000"
+              }
+            }
+          }
+        }
+      },
+      "SYNK0001": {
+        "SYNK0001.T": {
+          "sku": "SYNK0001",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SYNK0001.T.D": {
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0003000000"
+              }
+            }
+          }
+        }
+      },
+      "SYNK0002": {
+        "SYNK0002.T": {
+          "sku": "SYNK0002",
+          "effectiveDate": "2026-11-01T00:00:00Z",
+          "priceDimensions": {
+            "SYNK0002.T.D": {
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0006000000"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
