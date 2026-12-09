@@ -114,13 +114,14 @@ jobs:
             /code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
 
             Then audit for security (OWASP Top 10 + project-specific):
-            - Hardcoded secrets, API keys, credentials
             - Missing Auth.js session checks in Route Handlers (must return 401)
             - Missing `Admin` role check on `POST /api/accounts` and `PATCH`/`DELETE /api/accounts/[id]` (must return 403 before input parsing)
             - Server-only boundary violations: `@aws-sdk/*` or DynamoDB client in client/shared code
-            - Static AWS keys (project uses SSO + AWS_PROFILE — Rule 50)
+            - Code that configures static AWS credentials instead of the SDK default chain (project uses SSO + AWS_PROFILE — Rule 50.1)
             - Secrets in logs or telemetry
             - Vulnerable dependencies introduced by this PR
+
+            Do not scan for committed secrets (keys, tokens, passwords, AWS account IDs): gitleaks owns secret detection, in the Husky hooks and the `quality` job of llm-usage-lens-build.yml (docs/guides/git-hooks.md — Secret detection).
 
             Severity: HIGH = directly exploitable; MEDIUM = exploitable under specific conditions; LOW = best-practice.
 

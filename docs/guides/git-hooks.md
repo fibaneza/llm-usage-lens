@@ -36,7 +36,8 @@ A push that only touches other paths exits immediately without running anything.
    `bedrock-simulator deps` is an on-demand full report (see
    [`.github/ACTIONS.md`](../../.github/ACTIONS.md)). These three steps reach the
    network; offline they print a warning and the push still proceeds.
-4. Secret scan — gitleaks preferred; grep patterns as fallback.
+4. Secret scan — gitleaks (see *Secret detection*); skipped with a notice when
+   gitleaks is not installed.
 
 **Install / remove** (run from `tools/bedrock-simulator/`):
 
@@ -53,44 +54,46 @@ push, before anything reaches the remote.
 
 ## Secret detection
 
-Two layers, in priority order:
+[gitleaks](https://github.com/gitleaks/gitleaks) is the project's **only** secret
+scanner (issue #90, decided 2026-12-09). It scans for credential patterns,
+high-entropy strings and known secret formats with its default ruleset, plus the
+project rules in the repo-root [`.gitleaks.toml`](../../.gitleaks.toml): the
+`aws-account-id` rule (Rule 50.9) and the allowlist of public example values.
+Every scanner below reads that one file, so an exclusion is added once.
 
-### gitleaks (preferred)
+| Where | Command | Scope | Blocks |
+|---|---|---|---|
+| `.husky/pre-commit` | `gitleaks git --pre-commit --staged --redact --verbose --no-banner` | staged changes | the commit |
+| `.husky/pre-push` | `gitleaks git --redact --no-banner --log-opts="<range>"` | commits being pushed | the push |
+| `tools/bedrock-simulator/.hooks/pre-push` (legacy, inactive under Husky) | same as `.husky/pre-push` | commits being pushed | the push |
+| CI — `quality` job of `llm-usage-lens-build.yml` | `gitleaks/gitleaks-action` (pinned by SHA) | the push or the PR's commits | the build |
 
-[gitleaks](https://github.com/gitleaks/gitleaks) scans for high-entropy strings,
-credential patterns, and known secret formats across 300+ regex rules.
+The pre-commit command is the one gitleaks ships in its own
+[`.pre-commit-hooks.yaml`](https://github.com/gitleaks/gitleaks/blob/master/.pre-commit-hooks.yaml).
+`gitleaks protect` and `gitleaks detect` are deprecated since gitleaks 8.19 and
+are not used. `--redact` keeps a found secret out of the terminal and logs
+(Rule 50.6).
 
-```bash
-# Install
-brew install gitleaks          # macOS
-apt-get install gitleaks       # Debian/Ubuntu
-```
+**Install.** The devcontainer installs a pinned gitleaks release, checked
+against the release's checksums file (`.devcontainer/Dockerfile`,
+`GITLEAKS_VERSION`). Elsewhere: `brew install gitleaks`, or a binary from the
+[releases page](https://github.com/gitleaks/gitleaks/releases). Debian's packaged
+gitleaks is too old for `gitleaks git --staged` (it needs 8.19 or later).
 
-The pre-push hook runs per push range so new-branch pushes are handled correctly:
+**When gitleaks is missing** the hooks print a notice and skip the scan; CI's
+gitleaks job still blocks the push or PR (agent decision, issue #90). The grep
+fallback that used to stand in for it, and the simulator hook's separate
+account-ID grep, were removed: they caught a handful of patterns, missed most
+secrets, and duplicated rules that `.gitleaks.toml` already holds.
 
-```sh
-for range in $RANGES; do
-  gitleaks git --no-banner --log-opts="$range"
-done
-```
+**AI reviewers do not scan for secrets.** The Claude review prompts
+(`claude-pr-review.yml`, `claude-code-review.yml`) leave committed secrets to
+gitleaks and keep the code-level checks of Rule 50: static AWS credentials in
+code, and secrets in logs or telemetry.
 
-The pre-commit hook runs `gitleaks protect --staged --no-banner` (scans only
-staged changes, not the full history) for faster feedback on each commit.
-
-### Grep fallback
-
-When gitleaks is not installed the hook falls back to pattern matching the diff:
-
-| Pattern | Catches |
-|---|---|
-| `AKIA[0-9A-Z]{16}` | AWS IAM long-term access key IDs |
-| `ASIA[0-9A-Z]{16}` | AWS STS temporary access key IDs |
-| `-----BEGIN (RSA\|EC\|OPENSSH\|DSA\|PGP) PRIVATE KEY` | Private key blocks |
-| `[Pp]assword\s*=\s*\S{8,}` | Password assignments |
-| `[Ss]ecret\s*[=:]\s*\S{8,}` | Generic secret assignments |
-
-The grep fallback is a safety net — it will miss many real secrets. **Install
-gitleaks.**
+**A false positive** is fixed in `.gitleaks.toml` with an anchored allowlist
+regex for that exact value, never a whole file or path; a `gitleaks:allow`
+comment on the line is the last resort, and the commit says why.
 
 ---
 
@@ -116,8 +119,9 @@ Runs on every `git commit`. Fast — operates only on staged files.
 #!/usr/bin/env sh
 . "$(dirname "$0")/_/husky.sh"
 
-# Scan staged changes for secrets before they enter commit history.
-gitleaks protect --staged --no-banner
+# Scan staged changes for secrets before they enter commit history
+# (the live hook skips with a notice when gitleaks is missing; see Secret detection).
+gitleaks git --pre-commit --staged --redact --verbose --no-banner
 
 # Lint and format staged dashboard files.
 pnpm exec lint-staged
@@ -199,15 +203,16 @@ if git diff --name-only $RANGES 2>/dev/null | grep -q "^tools/bedrock-simulator/
   (cd "$REPO_ROOT/tools/bedrock-simulator" && pnpm test)
 fi
 
-# Secret scan — commits being pushed only, not full history.
+# Secret scan with gitleaks — commits being pushed only, not full history.
 echo "→ secret scan"
 if command -v gitleaks >/dev/null 2>&1; then
   # shellcheck disable=SC2086
   for range in $RANGES; do
-    (cd "$REPO_ROOT" && gitleaks git --no-banner --log-opts="$range")
+    (cd "$REPO_ROOT" && gitleaks git --redact --no-banner --log-opts="$range")
   done
 else
-  echo "  gitleaks not installed; skipping (CI enforces). Install for local coverage."
+  echo "  gitleaks not installed; secret scan skipped (CI enforces)."
+  echo "  Install: https://github.com/gitleaks/gitleaks#installing (the devcontainer has it)."
 fi
 
 echo "→ all checks passed"
