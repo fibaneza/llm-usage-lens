@@ -6,8 +6,11 @@ import {
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { fetchApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 import { apiResponse, syncedFixture } from "@/test/fakes/api-stubs";
 
 import { RefreshButton } from "./RefreshButton";
@@ -268,5 +271,57 @@ describe("RefreshButton - T-RF2 (Design System - Caching Strategy, Refresh)", ()
       expect(button).toHaveAttribute("aria-busy", "true");
     });
     expect(button.querySelector("svg")).not.toHaveClass("animate-spin");
+  });
+});
+
+// Source: implementation-phases - Performance and caching, T-PF3-4; Design
+// System - Caching Strategy, Refresh ("the refresh round sends the header on
+// LiteLLM queries"; the LiteLLM read-cache bypass lands with PERF-3).
+// Contract: during the refresh round the queries under the ["litellm"] key
+// prefix are fetched through fetchApi with `Cache-Control: no-cache`; the
+// ordinary first load and later refetches do not carry it, and queries of
+// other families never do (the server honours it in two places only).
+describe("RefreshButton - T-PF3-4 LiteLLM queries carry no-cache on the refresh round", () => {
+  function LiteLLMMounted() {
+    useQuery({
+      queryKey: queryKeys.litellm.read("models"),
+      queryFn: () =>
+        fetchApi("/api/litellm/models", z.object({ n: z.number() })),
+      staleTime: Infinity,
+    });
+    return null;
+  }
+
+  function setupWithLiteLLM() {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <Mounted keyName="sync-status" path="/api/sync-status" />
+          <Mounted keyName="overview" path="/api/overview" />
+          <LiteLLMMounted />
+          <RefreshButton syncStatus />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("the first load has no header; the refresh round sends no-cache on the LiteLLM query only (plus the sync status)", async () => {
+    setupWithLiteLLM();
+    await settle(3);
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+
+    await waitFor(() => {
+      expect(calls).toHaveLength(3);
+    });
+    const llm = calls.filter((c) => c.path.includes("/api/litellm/models"));
+    expect(llm).toHaveLength(1);
+    expect(llm[0]?.cacheControl).toContain("no-cache");
+    expect(
+      calls.find((c) => c.path.includes("/api/overview"))?.cacheControl,
+    ).toBeNull();
   });
 });

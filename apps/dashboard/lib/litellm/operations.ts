@@ -5,7 +5,7 @@ import type { LiteLLMOperationName } from "@llm-usage-lens/shared";
 import { z } from "zod";
 
 import { env } from "@/env";
-import { inRequestMemo } from "@/lib/api/request-memo";
+import { bypassCacheRequested, inRequestMemo } from "@/lib/api/request-memo";
 import { isSsoEnabled } from "@/lib/auth/sso-mode";
 import { getOperationToggles } from "@/lib/data/litellm/toggles";
 
@@ -21,6 +21,8 @@ import type { LiteLLMActor } from "./gateway";
 import { LiteLLMActorSchema, LiteLLMOperationRefused } from "./gateway";
 import { loadGatewayConfig } from "./gateway-config";
 import { resolveOperationSettings } from "./operation-settings";
+import { evictTeam, evictUser, readThrough } from "./read-cache";
+import type { CachedOperation } from "./read-cache";
 
 // Source: docs/specs/2026-11-10-litellm.md — "Allowlist (the gateway)": one
 // typed function per row with a fixed method and path; a strict Zod input
@@ -158,14 +160,76 @@ function parseResponse<S extends z.ZodType>(
   return result.data as z.output<S>;
 }
 
+type ReadCache = {
+  op: CachedOperation;
+  teams?: (body: unknown) => readonly string[];
+  users?: (body: unknown) => readonly string[];
+  cacheable?: (body: unknown) => boolean;
+};
+
+// Server read cache (LiteLLM spec - Caching, "Server read cache", PERF-3): the
+// raw body of a cached-list operation is kept only for a call inside a GET
+// request-memo scope (the read path). A call outside a scope is a write path:
+// it never reads or fills the cache (LT13, LT14, LT18). The entry is stored
+// before parsing; the gate and parsing still run for every caller.
 async function read<S extends z.ZodType>(
   template: string,
   query: Record<string, string | number | boolean | undefined>,
   schema: S,
+  cache?: ReadCache,
 ): Promise<z.output<S>> {
-  const res = await callAllowlisted({ method: "GET", template, query });
-  return parseResponse(schema, res.body);
+  const upstream = async () =>
+    (await callAllowlisted({ method: "GET", template, query })).body;
+  if (!cache || !inRequestMemo()) {
+    return parseResponse(schema, await upstream());
+  }
+  const body = await readThrough(
+    cache.op,
+    JSON.stringify(["GET", template, query]),
+    upstream,
+    {
+      bypass: bypassCacheRequested(),
+      cacheable: cache.cacheable,
+      teams: cache.teams,
+      users: cache.users,
+    },
+  );
+  return parseResponse(schema, body);
 }
+
+// Eviction tags and write-side eviction. Key tokens are tagged `key:<hash>` in
+// the user namespace so a key write (which knows only the token) evicts the
+// team entries that list that key. `LIST_TAG` marks the team list and the
+// spend report, which any team create or change makes stale.
+const LIST_TAG = "*list";
+const keyTag = (tokenId: string) => `key:${tokenId}`;
+// A team entry is tagged with each member's `member:` tag, so only a write that
+// reaches the user across all of their teams (resetUserSpend, RS2) evicts them.
+const memberTag = (userId: string) => `member:${userId}`;
+function evictAfterWrite(tags: {
+  teams?: readonly (string | undefined)[];
+  users?: readonly (string | undefined)[];
+}) {
+  for (const t of tags.teams ?? []) if (t !== undefined) evictTeam(t);
+  for (const u of tags.users ?? []) if (u !== undefined) evictUser(u);
+}
+const bodyField = (body: unknown, field: string): unknown =>
+  typeof body === "object" && body !== null
+    ? (body as Record<string, unknown>)[field]
+    : undefined;
+const strings = (
+  v: unknown,
+  pick: (row: Record<string, unknown>) => unknown,
+) =>
+  Array.isArray(v)
+    ? v.flatMap((r) => {
+        const x =
+          typeof r === "object" && r !== null
+            ? pick(r as Record<string, unknown>)
+            : undefined;
+        return typeof x === "string" ? [x] : [];
+      })
+    : [];
 
 // In-flight sharing (LiteLLM spec - Caching, "In-flight sharing (PERF-1)"): a
 // read-path call (inside a GET request-memo scope) of a cached-list operation
@@ -415,7 +479,21 @@ export async function getTeam(input: { litellmTeamId: string }) {
   await gate("getTeam");
   const i = z.strictObject({ litellmTeamId: LiteLLMId }).parse(input);
   return shareInFlight("getTeam", i, () =>
-    read("/team/info", { team_id: i.litellmTeamId }, TeamInfoResponse),
+    read("/team/info", { team_id: i.litellmTeamId }, TeamInfoResponse, {
+      op: "getTeam",
+      teams: () => [i.litellmTeamId],
+      users: (body) => {
+        const info = bodyField(body, "team_info");
+        return [
+          ...strings(bodyField(info, "members_with_roles"), (r) =>
+            typeof r.user_id === "string" ? memberTag(r.user_id) : undefined,
+          ),
+          ...strings(bodyField(body, "keys"), (r) =>
+            typeof r.token === "string" ? keyTag(r.token) : undefined,
+          ),
+        ];
+      },
+    }),
   );
 }
 
@@ -430,7 +508,10 @@ export async function confirmTeamExists(input: { litellmTeamId: string }) {
 export async function listProxyTeams() {
   await gate("listProxyTeams");
   return shareInFlight("listProxyTeams", {}, () =>
-    read("/team/list", {}, TeamListResponse),
+    read("/team/list", {}, TeamListResponse, {
+      op: "listProxyTeams",
+      teams: (body) => [LIST_TAG, ...strings(body, (r) => r.team_id)],
+    }),
   );
 }
 
@@ -477,6 +558,12 @@ export async function getTeamDailySpend(input: z.input<typeof TeamDailyInput>) {
         timezone: UTC_OFFSET,
       },
       DailyActivityResponse,
+      {
+        op: "getTeamDailySpend",
+        teams: () =>
+          i.litellmTeamIds ??
+          (i.litellmTeamId === undefined ? [] : [i.litellmTeamId]),
+      },
     ),
   );
 }
@@ -490,7 +577,17 @@ export async function getUser(input: { litellmUserId: string }) {
 export async function findUserByEmail(input: { email: string }) {
   await gate("findUserByEmail");
   const i = z.strictObject({ email: Email }).parse(input);
-  return shareInFlight("findUserByEmail", i, () => findUser(i.email));
+  return shareInFlight("findUserByEmail", i, () =>
+    findUser(i.email, {
+      op: "findUserByEmail",
+      cacheable: (body) =>
+        strings(bodyField(body, "users"), (r) => r.user_id).length > 0,
+      users: (body) => [
+        i.email,
+        ...strings(bodyField(body, "users"), (r) => r.user_id),
+      ],
+    }),
+  );
 }
 
 const SearchUsersInput = z.strictObject({
@@ -531,8 +628,8 @@ export async function searchUsers(input: SearchUsersCall) {
   );
 }
 
-async function findUser(email: string) {
-  return read("/user/list", { user_email: email }, UserListResponse);
+async function findUser(email: string, cache?: ReadCache) {
+  return read("/user/list", { user_email: email }, UserListResponse, cache);
 }
 
 // Paging (LiteLLM spec - Combined usage -> LiteLLM reads used, LT34): the
@@ -560,6 +657,7 @@ export async function getUserDailySpend(input: z.input<typeof UserDailyInput>) {
           page_size: USER_DAILY_PAGE_SIZE,
         },
         DailyActivityResponse,
+        { op: "getUserDailySpend", users: () => [i.litellmUserId] },
       );
       results.push(...body.results);
       metadata = body.metadata;
@@ -644,7 +742,9 @@ export async function listSpendLogs(input: z.input<typeof ListSpendLogsInput>) {
 export async function listProxyModels() {
   await gate("listProxyModels");
   return shareInFlight("listProxyModels", {}, () =>
-    read("/models", { return_wildcard_routes: false }, ModelsResponse),
+    read("/models", { return_wildcard_routes: false }, ModelsResponse, {
+      op: "listProxyModels",
+    }),
   );
 }
 
@@ -708,6 +808,7 @@ export async function getGlobalSpendReport(
       "/global/spend/report",
       { start_date: i.startDate, end_date: i.endDate, group_by: "team" },
       GlobalSpendResponse,
+      { op: "getGlobalSpendReport", teams: () => [LIST_TAG] },
     ),
   );
 }
@@ -751,6 +852,7 @@ export async function createTeam(
       metadata: metadata(i.dashboardTeamId),
     },
   });
+  evictAfterWrite({ teams: [LIST_TAG, r.team_id] });
   return { litellmTeamId: r.team_id };
 }
 
@@ -779,6 +881,7 @@ export async function setTeamBudget(
       soft_budget: i.softBudget,
     },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId] });
 }
 
 const SetTeamLimitsInput = atLeastOne(
@@ -812,6 +915,7 @@ export async function setTeamLimits(
       team_member_tpm_limit: i.teamMemberTpmLimit,
     },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId] });
 }
 
 const SetTeamModelsInput = z.strictObject({
@@ -829,6 +933,7 @@ export async function setTeamModels(
   await write("/team/update", actor, TeamIdResponse, {
     body: { team_id: i.litellmTeamId, models: i.models },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId] });
 }
 
 // Enterprise users are created by LiteLLM at SSO sign-in; the dashboard never
@@ -868,6 +973,7 @@ export async function createUser(
       send_invite_email: false,
     },
   });
+  evictAfterWrite({ users: [created.user_id, i.email] });
   return { litellmUserId: created.user_id, created: true };
 }
 
@@ -913,6 +1019,10 @@ export async function addTeamMember(
       budget_duration: i.budgetDuration,
     },
   });
+  evictAfterWrite({
+    teams: [i.litellmTeamId],
+    users: [litellmUserId, i.email],
+  });
   return { litellmUserId };
 }
 
@@ -931,6 +1041,7 @@ export async function removeTeamMember(
   await write("/team/member_delete", actor, Ack, {
     body: { team_id: i.litellmTeamId, user_id: i.litellmUserId },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId], users: [i.litellmUserId] });
 }
 
 const SetMemberBudgetInput = atLeastOne(
@@ -958,6 +1069,7 @@ export async function setMemberBudget(
       budget_duration: i.budgetDuration,
     },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId], users: [i.litellmUserId] });
 }
 
 const SetMemberLimitsInput = atLeastOne(
@@ -985,6 +1097,7 @@ export async function setMemberLimits(
       tpm_limit: i.tpmLimit,
     },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId], users: [i.litellmUserId] });
 }
 
 export async function resetMemberSpend(
@@ -997,6 +1110,10 @@ export async function resetMemberSpend(
   await write("/team/{team_id}/member/{user_id}/reset_spend", actor, Ack, {
     params: { team_id: i.litellmTeamId, user_id: i.litellmUserId },
     body: { reset_to: 0 },
+  });
+  evictAfterWrite({
+    teams: [i.litellmTeamId, LIST_TAG],
+    users: [i.litellmUserId],
   });
 }
 
@@ -1019,6 +1136,11 @@ export async function resetUserSpend(
   const { actor } = Context.parse(ctx);
   const body = ResetUserSpendBody.parse({ user_id: i.litellmUserId, spend: 0 });
   await write("/user/update", actor, Ack, { body });
+  // The user's entries across every team (RS2), and the spend report.
+  evictAfterWrite({
+    teams: [LIST_TAG],
+    users: [i.litellmUserId, memberTag(i.litellmUserId)],
+  });
 }
 
 export async function resetMemberBudget(
@@ -1037,6 +1159,7 @@ export async function resetMemberBudget(
       body: {},
     },
   );
+  evictAfterWrite({ teams: [i.litellmTeamId], users: [i.litellmUserId] });
   return {
     budgetId: r.budget_id ?? null,
     previousBudgetId: r.previous_budget_id ?? null,
@@ -1089,6 +1212,10 @@ async function setMemberKeysBlocked(
   for (const key of tokens) {
     await write(template, actor, Ack, { body: { key } });
   }
+  evictAfterWrite({
+    teams: [i.litellmTeamId],
+    users: [i.litellmUserId, ...tokens.map(keyTag)],
+  });
   return { tokenIds: tokens };
 }
 
@@ -1131,7 +1258,7 @@ async function generateKey(
   // Set by the L7 reveal only: marks the key's metadata (Key requests, flow 5).
   source?: "key-request",
 ) {
-  return write("/key/generate", actor, KeyIssuedResponse, {
+  const issued = await write("/key/generate", actor, KeyIssuedResponse, {
     body: {
       team_id: i.litellmTeamId,
       user_id: i.litellmUserId,
@@ -1149,6 +1276,8 @@ async function generateKey(
       }),
     },
   });
+  evictAfterWrite({ teams: [i.litellmTeamId], users: [i.litellmUserId] });
+  return issued;
 }
 
 export async function generateMemberKey(
@@ -1199,12 +1328,14 @@ export async function updateMemberKey(
       key_alias: i.keyAlias,
     },
   });
+  evictAfterWrite({ users: [keyTag(i.tokenId)] });
 }
 
 const TokenInput = z.strictObject({ tokenId: TokenId });
 
 async function blockToken(tokenId: string, actor: LiteLLMActor) {
   await write("/key/block", actor, Ack, { body: { key: tokenId } });
+  evictAfterWrite({ users: [keyTag(tokenId)] });
 }
 
 export async function blockKey(
@@ -1225,6 +1356,7 @@ export async function unblockKey(
   const i = TokenInput.parse(input);
   const { actor } = Context.parse(ctx);
   await write("/key/unblock", actor, Ack, { body: { key: i.tokenId } });
+  evictAfterWrite({ users: [keyTag(i.tokenId)] });
 }
 
 export async function deleteKey(
@@ -1236,6 +1368,7 @@ export async function deleteKey(
   const { actor } = Context.parse(ctx);
   // Exactly one key per call.
   await write("/key/delete", actor, Ack, { body: { keys: [i.tokenId] } });
+  evictAfterWrite({ users: [keyTag(i.tokenId)] });
 }
 
 // The old key's remaining lifetime as a whole-day (else hour, else minute)
@@ -1283,10 +1416,21 @@ export async function rotateKey(
   const { actor } = Context.parse(ctx);
   if (liteLLMEdition(env.APP_ENV) === "enterprise") {
     // Exactly `{ grace_period }`: never new_key, ids or allowed_routes.
-    return write("/key/{key}/regenerate", actor, KeyIssuedResponse, {
-      params: { key: i.tokenId },
-      body: i.gracePeriod === undefined ? {} : { grace_period: i.gracePeriod },
+    const rotated = await write(
+      "/key/{key}/regenerate",
+      actor,
+      KeyIssuedResponse,
+      {
+        params: { key: i.tokenId },
+        body:
+          i.gracePeriod === undefined ? {} : { grace_period: i.gracePeriod },
+      },
+    );
+    evictAfterWrite({
+      teams: [i.litellmTeamId],
+      users: [i.litellmUserId, keyTag(i.tokenId)],
     });
+    return rotated;
   }
   // OSS: a new key with the old key's models, limits, expiry and blocked
   // state (never its alias, which LiteLLM requires to be unique), then block

@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { fetchApi } from "@/lib/query/fetch-api";
+import { fetchApi, withRefreshRound } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 
@@ -55,11 +55,13 @@ export function RefreshButton({ syncStatus }: { syncStatus: boolean }) {
           }),
         staleTime: 0,
       });
-      void queryClient.invalidateQueries({
-        predicate: (q) => q.queryKey[0] !== SYNC_STATUS_KEY,
-      });
+      void withRefreshRound(() =>
+        queryClient.invalidateQueries({
+          predicate: (q) => q.queryKey[0] !== SYNC_STATUS_KEY,
+        }),
+      );
     } else {
-      void queryClient.invalidateQueries();
+      void withRefreshRound(() => queryClient.invalidateQueries());
     }
     startTransition(() => {
       router.refresh();

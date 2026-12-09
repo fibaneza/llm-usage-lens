@@ -65,6 +65,7 @@ export class BadRequestError extends ZodError {
 }
 
 // Access Control spec — Enforcement: every /api/* response is private, no-store.
+const NO_CACHE_RE = /(^|,)\s*no-cache\s*(,|$)/i;
 const NO_STORE = "private, no-store";
 
 export type RouteContext = {
@@ -330,6 +331,12 @@ export function withRoute(
       };
       // One memo scope per GET request (Design System - Caching Strategy,
       // "Server, one request"); writes run live.
-      return request.method === "GET" ? runWithRequestMemo(run) : run();
+      return request.method === "GET"
+        ? runWithRequestMemo(run, {
+            bypassCache: NO_CACHE_RE.test(
+              request.headers.get("cache-control") ?? "",
+            ),
+          })
+        : run();
     });
 }
