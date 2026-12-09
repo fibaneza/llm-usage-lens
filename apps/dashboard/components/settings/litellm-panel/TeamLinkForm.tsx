@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { mutateApi } from "@/lib/query/fetch-api";
+import { mutateApi, withRefreshRound } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 import { TeamLinkPicker } from "./TeamLinkPicker";
@@ -47,9 +47,11 @@ export function TeamLinkForm({
         TeamLinkSchema,
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.litellm.teamLinks,
-      });
+      await withRefreshRound(() =>
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.litellm.teamLinks,
+        }),
+      );
       setTeamId("");
       setLitellmTeamId("");
     },

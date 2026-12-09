@@ -228,3 +228,33 @@ describe("T-PF3-5 caps: 500 entries, 32 MB, 1 MB per body, least recently used f
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("T-PF3-3 an eviction during an in-flight read (W1; LiteLLM spec - Server read cache)", () => {
+  it("a fetch begun before evictTeam and settled after it is returned but not stored", async () => {
+    let release: (v: string) => void = () => {};
+    const held = new Promise<string>((r) => (release = r));
+    const first = readThrough("getTeam", "k", () => held, { teams: ["t1"] });
+    evictTeam("t1");
+    release("pre-write");
+    await expect(first).resolves.toBe("pre-write");
+    const next = counted("post-write");
+    await expect(
+      readThrough("getTeam", "k", next, { teams: ["t1"] }),
+    ).resolves.toBe("post-write");
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("an eviction of an unrelated team does not stop the store", async () => {
+    let release: (v: string) => void = () => {};
+    const held = new Promise<string>((r) => (release = r));
+    const first = readThrough("getTeam", "k2", () => held, { teams: ["t1"] });
+    evictTeam("other");
+    release("body");
+    await first;
+    const next = counted("again");
+    await expect(
+      readThrough("getTeam", "k2", next, { teams: ["t1"] }),
+    ).resolves.toBe("body");
+    expect(next).not.toHaveBeenCalled();
+  });
+});

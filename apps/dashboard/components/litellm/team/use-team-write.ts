@@ -4,7 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 
-import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
+import {
+  ApiRequestError,
+  mutateApi,
+  withRefreshRound,
+} from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 export type TeamRead = "detail" | "members" | "keys";
@@ -57,15 +61,17 @@ export function useTeamWrite(teamId: string) {
   }
 
   async function refreshReads(id: string, reads: readonly TeamRead[]) {
-    await Promise.all(
-      reads.map((read) =>
-        client.invalidateQueries({
-          queryKey:
-            read === "detail"
-              ? queryKeys.litellm.team(id)
-              : queryKeys.litellm.team(id, read),
-          exact: true,
-        }),
+    await withRefreshRound(() =>
+      Promise.all(
+        reads.map((read) =>
+          client.invalidateQueries({
+            queryKey:
+              read === "detail"
+                ? queryKeys.litellm.team(id)
+                : queryKeys.litellm.team(id, read),
+            exact: true,
+          }),
+        ),
       ),
     );
   }

@@ -25,7 +25,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ApiRequestError, fetchApi, mutateApi } from "@/lib/query/fetch-api";
+import {
+  ApiRequestError,
+  fetchApi,
+  mutateApi,
+  withRefreshRound,
+} from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { queryKeys } from "@/lib/query/keys";
 
@@ -80,9 +85,11 @@ export function LiteLLMTeamMembersPanel({
         undefined,
         WriteDataSchema,
       );
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.litellm.proxyTeamMembers(litellmTeamId),
-      });
+      await withRefreshRound(() =>
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.litellm.proxyTeamMembers(litellmTeamId),
+        }),
+      );
     } catch (caught) {
       if (!(caught instanceof ApiRequestError)) throw caught;
       setError(caught.message);

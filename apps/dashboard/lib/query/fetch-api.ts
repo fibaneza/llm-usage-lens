@@ -38,16 +38,18 @@ async function parseApiResponse<S extends z.ZodType>(
 
 // The refresh round (RefreshButton; Design System - Caching Strategy, Refresh):
 // while it is open, a GET of a LiteLLM route carries `Cache-Control: no-cache`
-// so the server read cache is bypassed (PERF-3). Normal loads never send it.
-let refreshRoundOpen = false;
+// so the server read cache is bypassed (PERF-3). Only the refresh round and the
+// refetch after a LiteLLM write send it; a counter keeps overlapping rounds
+// from closing each other.
+let openRounds = 0;
 const LITELLM_API_PREFIX = "/api/litellm";
 
 export async function withRefreshRound<T>(run: () => Promise<T>): Promise<T> {
-  refreshRoundOpen = true;
+  openRounds += 1;
   try {
     return await run();
   } finally {
-    refreshRoundOpen = false;
+    openRounds -= 1;
   }
 }
 
@@ -57,7 +59,7 @@ export async function fetchApi<S extends z.ZodType>(
   init?: { headers?: Record<string, string> },
 ): Promise<z.output<S>> {
   const request =
-    refreshRoundOpen && path.startsWith(LITELLM_API_PREFIX)
+    openRounds > 0 && path.startsWith(LITELLM_API_PREFIX)
       ? { headers: { ...init?.headers, "Cache-Control": "no-cache" } }
       : init?.headers
         ? init

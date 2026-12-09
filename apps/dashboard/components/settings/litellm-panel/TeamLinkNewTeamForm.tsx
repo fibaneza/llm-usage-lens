@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { mutateApi } from "@/lib/query/fetch-api";
+import { mutateApi, withRefreshRound } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 import type { AppTeamChoices } from "./TeamLinkForm";
@@ -41,9 +41,11 @@ export function TeamLinkNewTeamForm({
         CreatedTeamSchema,
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.litellm.teamLinks,
-      });
+      await withRefreshRound(() =>
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.litellm.teamLinks,
+        }),
+      );
       setTeamId("");
       setAlias("");
     },

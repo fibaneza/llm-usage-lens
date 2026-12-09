@@ -4,7 +4,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
-import { mutateApi } from "@/lib/query/fetch-api";
+import { mutateApi, withRefreshRound } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 const UnlinkResultSchema = z.object({ teamId: z.string() });
@@ -30,7 +30,11 @@ export function TeamLinkRow({
         UnlinkResultSchema,
       ),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.litellm.teamLinks }),
+      withRefreshRound(() =>
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.litellm.teamLinks,
+        }),
+      ),
   });
   return (
     <li className="flex flex-col gap-1 py-1 text-sm">

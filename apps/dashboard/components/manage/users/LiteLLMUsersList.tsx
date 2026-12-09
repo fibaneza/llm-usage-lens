@@ -53,7 +53,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ApiRequestError, fetchApi } from "@/lib/query/fetch-api";
+import {
+  ApiRequestError,
+  fetchApi,
+  withRefreshRound,
+} from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 // Source: Design System - Management improvements, LiteLLM users tab (D16a)
@@ -270,9 +274,11 @@ function RowsView({
     (enabledOperations.includes("resetMemberSpend") ||
       enabledOperations.includes("resetUserSpend"));
   const refresh = () =>
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.litellm.usersList,
-    });
+    void withRefreshRound(() =>
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.litellm.usersList,
+      }),
+    );
 
   const cells = (row: ViewRow) => {
     const user = row.litellmUser;

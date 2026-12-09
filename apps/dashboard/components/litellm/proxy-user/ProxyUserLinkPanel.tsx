@@ -9,7 +9,7 @@ import { Panel } from "@/components/display/Panel";
 import { Unavailable } from "@/components/litellm/LiteLLMSection";
 import { ResetMemberSpendDialog } from "@/components/litellm/ResetMemberSpendDialog";
 import { LiteLLMLinkCell } from "@/components/manage/users/LiteLLMLinkCell";
-import { fetchApi } from "@/lib/query/fetch-api";
+import { fetchApi, withRefreshRound } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 import { useProxyUser } from "./use-proxy-user";
@@ -55,7 +55,9 @@ function UnlinkControl({
       canCreate={false}
       showState={false}
       onChanged={() => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.litellm.all });
+        void withRefreshRound(() =>
+          queryClient.invalidateQueries({ queryKey: queryKeys.litellm.all }),
+        );
         void queryClient.invalidateQueries({
           queryKey: queryKeys.identity(person.oid),
         });

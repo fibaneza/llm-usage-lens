@@ -19,7 +19,11 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
+import {
+  ApiRequestError,
+  mutateApi,
+  withRefreshRound,
+} from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 export type DeleteTeamTarget = {
@@ -67,7 +71,9 @@ export function DeleteTeamPanel({ team }: { team: DeleteTeamTarget }) {
     }
     setOpen(false);
     void queryClient.invalidateQueries({ queryKey: queryKeys.access.all });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.litellm.me });
+    void withRefreshRound(() =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.litellm.me }),
+    );
     router.refresh();
     router.push("/dashboard/manage/team");
   };

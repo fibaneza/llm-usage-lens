@@ -4,6 +4,7 @@ import { KeyRequestListResponseSchema } from "@llm-usage-lens/shared";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useLiteLLMQueryState } from "../use-litellm-query";
+import { withRefreshRound } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
 
 export const KEY_REQUESTS_PATH = "/api/litellm/key-requests";
@@ -29,7 +30,9 @@ export function useTeamKeyRequests(teamId: string) {
 export function useRefreshKeyRequests() {
   const client = useQueryClient();
   return () =>
-    client.invalidateQueries({ queryKey: queryKeys.litellm.keyRequests });
+    withRefreshRound(() =>
+      client.invalidateQueries({ queryKey: queryKeys.litellm.keyRequests }),
+    );
 }
 
 export const requestActionPath = (

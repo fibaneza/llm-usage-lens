@@ -171,7 +171,8 @@ type ReadCache = {
 // raw body of a cached-list operation is kept only for a call inside a GET
 // request-memo scope (the read path). A call outside a scope is a write path:
 // it never reads or fills the cache (LT13, LT14, LT18). The entry is stored
-// before parsing; the gate and parsing still run for every caller.
+// only after it parses (a contract_drift body is never stored); the gate and
+// parsing still run for every caller.
 async function read<S extends z.ZodType>(
   template: string,
   query: Record<string, string | number | boolean | undefined>,
@@ -189,7 +190,8 @@ async function read<S extends z.ZodType>(
     upstream,
     {
       bypass: bypassCacheRequested(),
-      cacheable: cache.cacheable,
+      cacheable: (b) =>
+        schema.safeParse(b).success && (cache.cacheable?.(b) ?? true),
       teams: cache.teams,
       users: cache.users,
     },
@@ -1209,13 +1211,21 @@ async function setMemberKeysBlocked(
   const { actor } = Context.parse(ctx);
   const template = name === "disableMember" ? "/key/block" : "/key/unblock";
   const tokens = await memberKeyTokens(i.litellmTeamId, i.litellmUserId);
-  for (const key of tokens) {
-    await write(template, actor, Ack, { body: { key } });
+  const written: string[] = [];
+  try {
+    for (const key of tokens) {
+      await write(template, actor, Ack, { body: { key } });
+      written.push(key);
+    }
+  } finally {
+    // A later key write may throw: the tokens already written are evicted.
+    if (written.length > 0) {
+      evictAfterWrite({
+        teams: [i.litellmTeamId],
+        users: [i.litellmUserId, ...written.map(keyTag)],
+      });
+    }
   }
-  evictAfterWrite({
-    teams: [i.litellmTeamId],
-    users: [i.litellmUserId, ...tokens.map(keyTag)],
-  });
   return { tokenIds: tokens };
 }
 

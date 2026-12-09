@@ -39,8 +39,9 @@ import {
 //    scope (a POST handler, a script: a write path) neither reads nor fills it.
 //  - `runWithRequestMemo(fn, { bypassCache: true })` marks the scope as a GET
 //    carrying `Cache-Control: no-cache`; withRoute sets it from the request.
-//  - The entry is the raw upstream body, stored before schema parsing and
-//    keyed by route template, parameters and query; the toggle/edition gate
+//  - The entry is the raw upstream body, stored only after it passes the
+//    operation's schema (B1: a contract_drift body is never cached), keyed by
+//    route template, parameters and query; the toggle/edition gate
 //    and input parsing still run for every call.
 //  - A write that resolves evicts the entries of its team and user; one that
 //    throws evicts nothing.
@@ -404,5 +405,54 @@ describe("T-PF3-6 (SEC) write paths never read from the cache - LT13, LT14, LT18
       team_info: { spend: number };
     };
     expect(live.team_info.spend).toBe(99);
+  });
+});
+
+describe("T-PF3-2 a body that fails the schema is never cached (B1)", () => {
+  it("a drifted 2xx is not stored: the next read goes upstream and a valid body is then cached", async () => {
+    let drift = true;
+    const base = gatewayHandler();
+    const r = await rig({
+      handler: (c, n) =>
+        drift && c.path === "/team/list"
+          ? { status: 200, body: { unexpected: "shape" } }
+          : base(c, n),
+    });
+    await expect(r.read(() => r.ops.listProxyTeams!())).rejects.toBeTruthy();
+    expect(r.upstream("GET", "/team/list")).toBe(1);
+    drift = false;
+    await r.read(() => r.ops.listProxyTeams!());
+    expect(r.upstream("GET", "/team/list")).toBe(2);
+    await r.read(() => r.ops.listProxyTeams!());
+    expect(r.upstream("GET", "/team/list")).toBe(2);
+  });
+});
+
+describe("T-PF3-3 a read in flight across a write is not stored (W1)", () => {
+  it("a read-path fetch that started before a write and settled after its eviction is not cached", async () => {
+    const r = await rig();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((res) => (release = res));
+    let hold = true;
+    const real = r.fake.fetch;
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await real(input, init); // the pre-write body
+        if (hold && String(input).includes("/team/info")) {
+          hold = false;
+          await gate;
+        }
+        return res;
+      },
+    );
+    const held = r.read(() => r.ops.getTeam!({ litellmTeamId: TEAM_ID }));
+    await vi.waitFor(() => expect(r.upstream("GET", "/team/info")).toBe(1));
+    await r.ops.setTeamBudget!({ litellmTeamId: TEAM_ID, maxBudget: 50 }, CTX);
+    release();
+    await held;
+    const before = r.upstream("GET", "/team/info");
+    await r.read(() => r.ops.getTeam!({ litellmTeamId: TEAM_ID }));
+    expect(r.upstream("GET", "/team/info")).toBe(before + 1);
   });
 });
