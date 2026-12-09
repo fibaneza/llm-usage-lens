@@ -1,4 +1,7 @@
-import { BedrockPriceTableSchema } from "@llm-usage-lens/shared";
+import {
+  BEDROCK_PRICES_AP_SOUTHEAST_2,
+  BedrockPriceTableSchema,
+} from "@llm-usage-lens/shared";
 import { describe, expect, it } from "vitest";
 
 import { estimateTodayCost } from "./fallback";
@@ -184,5 +187,68 @@ describe("estimateTodayCost (Today's cost fallback; Price table - Lookup; T-CL7)
     );
     expect(result.priced).toBe(false);
     expect(result).not.toHaveProperty("cost");
+  });
+});
+
+// System Architecture - Price table, unit PR1: T-PR4 and PR1-D1. Uses the
+// committed production entries; the expected costs are hand-computed from
+// the user-confirmed numbers (USD per 1M tokens).
+describe("estimateTodayCost with the committed entries (Price table - PR1-D1; T-PR4)", () => {
+  const HOUR = "2026-12-09T03:00:00Z";
+  const ids = [
+    "anthropic.claude-opus-5-5",
+    "anthropic.claude-sonnet-5-5",
+    "anthropic.claude-haiku-5-5",
+  ];
+
+  it.each(ids)(
+    "%s is priced, not priceMissing, after its effectiveFrom",
+    (modelId) => {
+      const result = estimateTodayCost(
+        [row(HOUR, { modelId, inputTokens: 1_000, outputTokens: 1_000 })],
+        BEDROCK_PRICES_AP_SOUTHEAST_2,
+      );
+      expect(result.priced).toBe(true);
+    },
+  );
+
+  it("prices Sonnet 5.5 exactly: 1M in, 1M out, 1M cache write, 1M cache read", () => {
+    const result = estimateTodayCost(
+      [
+        row(HOUR, {
+          modelId: "anthropic.claude-sonnet-5-5",
+          inputTokens: 1_000_000,
+          outputTokens: 1_000_000,
+          cacheWriteTokens: 1_000_000,
+          cacheReadTokens: 1_000_000,
+        }),
+      ],
+      BEDROCK_PRICES_AP_SOUTHEAST_2,
+    );
+    expect(result.priced && result.cost).toBeCloseTo(2.2 + 11 + 2.75 + 0.11, 9);
+    expect(result.priced && result.priceEffectiveFrom).toEqual([
+      "2026-11-01T00:00:00Z",
+    ]);
+  });
+
+  it("is priceMissing for a model with no entry (Titan embeddings)", () => {
+    const result = estimateTodayCost(
+      [row(HOUR, { modelId: TITAN, inputTokens: 1_000 })],
+      BEDROCK_PRICES_AP_SOUTHEAST_2,
+    );
+    expect(result).toEqual({ priced: false, priceMissing: true });
+  });
+
+  it("is priceMissing for an hour before the entries took effect (PR1-D3)", () => {
+    const result = estimateTodayCost(
+      [
+        row("2026-10-31T23:00:00Z", {
+          modelId: "anthropic.claude-sonnet-5-5",
+          inputTokens: 1_000,
+        }),
+      ],
+      BEDROCK_PRICES_AP_SOUTHEAST_2,
+    );
+    expect(result).toEqual({ priced: false, priceMissing: true });
   });
 });

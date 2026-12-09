@@ -1319,7 +1319,7 @@ Tier 1, the collector's deploy prerequisites:
   Verify: T-P1B1–T-P1B6 (Data Model — *Access Patterns*, PERF-1b)
 - [x] **PM1** "Price missing" instead of `$0.00` (`feature/price-missing-marker`) — T-PM1–T-PM6 green (CI green on `main` at `b186a0b`, 2026-12-09)
   Verify: T-PM1–T-PM6 (Design System — *Price missing*; Data Model — *Price fields in the schema*)
-- [ ] **PR1** Sydney price entries and their generator (`feature/phase-6-sydney-prices`; after CL4; the numbers are confirmed by the user)
+- [x] **PR1** Sydney price entries and their generator (`feature/phase-6-sydney-prices`; after CL4; the numbers are confirmed by the user. *Amended 2026-12-09 (user): runs before CL4, for the Claude 5.5 models; System Architecture PR1-D1*)
   Verify: T-PR1–T-PR4 (System Architecture — *Price table (effective-dated)* → *Entries and their source*)
 - [x] **CL6** The collector reads the account registry by `Query` (`feature/phase-6-collector-registry-query`; after PERF-1b and CL5) *(built 2026-12-09: T-CL31–T-CL33 pass locally; decisions CL6-D1–CL6-D5 in System Architecture — *Collector code layout*)*
   Verify: T-CL31–T-CL33 (System Architecture — *Collector code layout*; Platform — *Data isolation*)

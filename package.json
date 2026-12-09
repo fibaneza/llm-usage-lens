@@ -25,6 +25,7 @@
     "db:create-table": "tsx scripts/create-table.ts",
     "db:backfill-account-registry": "tsx scripts/backfill-account-registry.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "prices:generate": "tsx scripts/generate-bedrock-prices.ts",
     "db:clean-test-tables": "tsx scripts/clean-test-tables.ts",
     "db:seed:empty": "tsx scripts/seed-empty.ts",
     "db:seed:large": "tsx scripts/seed-large.ts",
