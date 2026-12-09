@@ -96,6 +96,19 @@ const BaseSchema = z
         }),
       ])
       .optional(),
+    // Platform spec - Inputs (unit CL5): the collector's Cost Explorer role
+    // in the management account and its CloudTrail Lake event data store, an
+    // optional pair. Both absent builds no CollectorStack. The store id enters
+    // the Lake query text, so it is limited to letters, digits, "-" and "_"
+    // (the collector's loadConfig applies the same pattern).
+    costExplorerRoleArn: z
+      .string()
+      .regex(/^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]+$/)
+      .optional(),
+    eventDataStoreId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .optional(),
   })
   .superRefine((v, ctx) => {
     if ((v.entraClientId === undefined) !== (v.entraIssuer === undefined)) {
@@ -103,6 +116,16 @@ const BaseSchema = z
         code: "custom",
         message:
           "entraClientId and entraIssuer must be set together or not at all",
+      });
+    }
+    if (
+      (v.costExplorerRoleArn === undefined) !==
+      (v.eventDataStoreId === undefined)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "costExplorerRoleArn and eventDataStoreId must be set together or not at all",
       });
     }
     if (v.entraClientId === undefined && v.masterUsername === undefined) {
@@ -123,7 +146,13 @@ const CreateSchema = z.object({
   companyCidrs: list(1).pipe(z.array(CidrSchema)),
 });
 
+export type CollectorInputs = {
+  costExplorerRoleArn: string;
+  eventDataStoreId: string;
+};
+
 export type AppInputs = z.infer<typeof BaseSchema> & {
+  collector?: CollectorInputs;
   loadBalancer:
     | {
         mode: "import";
@@ -143,6 +172,8 @@ export function parseAppInputs(context: Record<string, unknown>): AppInputs {
     "dynamodbVpcEndpointId",
     "litellmAllowedHosts",
     "litellmUserSyncSchedule",
+    "costExplorerRoleArn",
+    "eventDataStoreId",
   ];
   const cleaned = Object.fromEntries(
     Object.entries(context).filter(
@@ -159,5 +190,13 @@ export function parseAppInputs(context: Record<string, unknown>): AppInputs {
     context.listenerArn !== undefined
       ? ({ mode: "import", ...ImportSchema.parse(cleaned) } as const)
       : ({ mode: "create", ...CreateSchema.parse(cleaned) } as const);
-  return { ...base, loadBalancer };
+  const collector =
+    base.costExplorerRoleArn !== undefined &&
+    base.eventDataStoreId !== undefined
+      ? {
+          costExplorerRoleArn: base.costExplorerRoleArn,
+          eventDataStoreId: base.eventDataStoreId,
+        }
+      : undefined;
+  return { ...base, loadBalancer, ...(collector ? { collector } : {}) };
 }

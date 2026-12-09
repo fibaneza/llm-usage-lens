@@ -18,7 +18,10 @@ const outdir = mkdtempSync(join(tmpdir(), "collector-bundle-"));
 afterAll(() => rmSync(outdir, { recursive: true, force: true }));
 
 function bundle(): string {
-  const app = new App({ outdir });
+  const app = new App({
+    outdir,
+    context: { "aws:cdk:enable-asset-metadata": true },
+  });
   const stack = new CollectorStack(app, "Collector", {
     appEnv: "dev",
     costExplorerRoleArn: "arn:aws:iam::111122223333:role/CostExplorerReadRole",
@@ -52,7 +55,17 @@ describe("CollectorStack bundle (T-CL30)", () => {
     expect(code).not.toMatch(/from\s*["']@llm-usage-lens\//);
   });
 
+  // The SDK requires left are the optional SigV4a signers
+  // (signature-v4-crt, signature-v4a), loaded in a try/catch only for SigV4a;
+  // the collector signs with SigV4.
   it("bundles the AWS SDK it uses instead of relying on the runtime's copy", () => {
-    expect(code).not.toMatch(/require\(["']@aws-sdk\//);
+    const sdkRequires = new Set(
+      code.match(/require\(["']@aws-sdk\/[^"']+["']\)/g) ?? [],
+    );
+    expect(
+      [...sdkRequires].filter(
+        (r) => !/@aws-sdk\/signature-v4(-crt|a)["']/.test(r),
+      ),
+    ).toEqual([]);
   });
 });
