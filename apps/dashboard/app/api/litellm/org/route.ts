@@ -10,7 +10,7 @@ import {
   withRoute,
 } from "@/lib/api/respond";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { listAllTeamMemberOids } from "@/lib/data/access/team-member-lookup";
 import { listTeamLinks } from "@/lib/data/litellm/team-links";
@@ -67,7 +67,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
   return liteLLMResponse(async () => {
     const [enabled, accounts, links] = await Promise.all([
       enabledOperations(),
-      Promise.all([getAllAccounts(), listAppTeams()]).then(([a, t]) =>
+      Promise.all([getAllAccountsCached(), listAppTeams()]).then(([a, t]) =>
         buildTeamDirectory(a, t),
       ),
       listTeamLinks(),

@@ -4,6 +4,7 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { GSI1_NAME, TeamLinkSchema } from "@llm-usage-lens/shared";
 import type { TeamLink } from "@llm-usage-lens/shared";
 
+import { memo } from "@/lib/api/request-memo";
 import { getDocumentClient, getTableName } from "@/lib/dynamodb";
 
 import type { AccessResult, AuditContext } from "../access/result";
@@ -35,28 +36,32 @@ function toLink(item: Record<string, unknown>): TeamLink {
   });
 }
 
-export async function getTeamLink(teamId: string): Promise<TeamLink | null> {
-  const item = await getItem(teamLinkPk(teamId), LITELLM_TEAMLINK_META_SK);
-  return item ? toLink(item) : null;
+export function getTeamLink(teamId: string): Promise<TeamLink | null> {
+  return memo(`litellm:teamlink:${teamId}`, async () => {
+    const item = await getItem(teamLinkPk(teamId), LITELLM_TEAMLINK_META_SK);
+    return item ? toLink(item) : null;
+  });
 }
 
-export async function listTeamLinks(): Promise<TeamLink[]> {
-  const links: TeamLink[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const page = await getDocumentClient().send(
-      new QueryCommand({
-        TableName: getTableName(),
-        IndexName: GSI1_NAME,
-        KeyConditionExpression: "gsi1pk = :pk",
-        ExpressionAttributeValues: { ":pk": LITELLM_TEAMLINKS_GSI1PK },
-        ExclusiveStartKey: startKey,
-      }),
-    );
-    for (const item of page.Items ?? []) links.push(toLink(item));
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
-  return links;
+export function listTeamLinks(): Promise<TeamLink[]> {
+  return memo("litellm:teamlinks", async () => {
+    const links: TeamLink[] = [];
+    let startKey: Record<string, unknown> | undefined;
+    do {
+      const page = await getDocumentClient().send(
+        new QueryCommand({
+          TableName: getTableName(),
+          IndexName: GSI1_NAME,
+          KeyConditionExpression: "gsi1pk = :pk",
+          ExpressionAttributeValues: { ":pk": LITELLM_TEAMLINKS_GSI1PK },
+          ExclusiveStartKey: startKey,
+        }),
+      );
+      for (const item of page.Items ?? []) links.push(toLink(item));
+      startKey = page.LastEvaluatedKey;
+    } while (startKey);
+    return links;
+  });
 }
 
 // `version: null` creates the link; otherwise it must equal the stored

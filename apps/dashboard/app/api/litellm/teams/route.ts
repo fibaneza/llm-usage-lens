@@ -11,7 +11,7 @@ import {
   withRoute,
 } from "@/lib/api/respond";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { getTeamLink, putTeamLink } from "@/lib/data/litellm/team-links";
 import { LiteLLMOperationRefused } from "@/lib/litellm/gateway";
@@ -57,7 +57,7 @@ export const POST = withRoute(
     const { teamId, ...fields } = await parseJsonBody(request, BodySchema);
     if (
       !buildTeamDirectory(
-        ...(await Promise.all([getAllAccounts(), listAppTeams()])),
+        ...(await Promise.all([getAllAccountsCached(), listAppTeams()])),
       ).some((a) => a.teamId === teamId)
     ) {
       return jsonError(404, "NOT_FOUND", NOT_FOUND_MESSAGE);

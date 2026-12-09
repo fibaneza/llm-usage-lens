@@ -28,7 +28,7 @@ import { listIdentitiesBounded } from "@/lib/data/access/identities";
 import { listPendingFor } from "@/lib/data/access/pending";
 import { cursorSecret } from "@/lib/api/access-route";
 import { leadOidsOfTeam } from "@/lib/data/access/team-lead";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { mapOidMembers, mapTeamMembers } from "@/lib/data/litellm/team-members";
 import {
@@ -170,7 +170,7 @@ async function mayWriteMembers(
   const actor = await loadManager(session);
   if (!actor) return false;
   const meta = buildTeamDirectory(
-    ...(await Promise.all([getAllAccounts(), listAppTeams()])),
+    ...(await Promise.all([getAllAccountsCached(), listAppTeams()])),
   ).find((a) => a.teamId === teamId);
   return (
     meta !== undefined &&

@@ -1,7 +1,11 @@
 import "server-only";
 
 import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
-import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  BatchGetCommand,
+  GetCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { auditCategory } from "@llm-usage-lens/shared";
 import type {
   AuditAction,
@@ -35,6 +39,43 @@ export async function getItem(
     }),
   );
   return res.Item ?? null;
+}
+
+const BATCH_GET_SIZE = 100;
+// A bounded resend loop: DynamoDB returns UnprocessedKeys under throttling, and
+// a loop that never ends would hide it (Rule 60.17).
+const BATCH_GET_MAX_ATTEMPTS = 8;
+
+// Items that exist for `keys`: duplicates read once, absent keys omitted, one
+// BatchGetItem per 100 keys, unprocessed keys resent (T-PF1-4).
+export async function batchGetItems(
+  keys: ReadonlyArray<{ PK: string; SK: string }>,
+): Promise<Record<string, unknown>[]> {
+  const unique = [
+    ...new Map(keys.map((k) => [`${k.PK}\u0000${k.SK}`, k])).values(),
+  ];
+  const found: Record<string, unknown>[] = [];
+  const table = getTableName();
+  for (let i = 0; i < unique.length; i += BATCH_GET_SIZE) {
+    let pending: Array<{ PK: string; SK: string }> | undefined = unique
+      .slice(i, i + BATCH_GET_SIZE)
+      .map(({ PK, SK }) => ({ PK, SK }));
+    let attempts = 0;
+    while (pending && pending.length > 0) {
+      attempts += 1;
+      if (attempts > BATCH_GET_MAX_ATTEMPTS) {
+        throw new Error("BatchGetItem left keys unprocessed");
+      }
+      const res = await getDocumentClient().send(
+        new BatchGetCommand({ RequestItems: { [table]: { Keys: pending } } }),
+      );
+      found.push(...(res.Responses?.[table] ?? []));
+      pending = res.UnprocessedKeys?.[table]?.Keys as
+        | Array<{ PK: string; SK: string }>
+        | undefined;
+    }
+  }
+  return found;
 }
 
 export type AuditSpec = {

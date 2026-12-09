@@ -22,7 +22,7 @@ import {
   getUsageKeysClaimedWith,
 } from "@/lib/data/access/identity-links";
 import { personNamesOf } from "@/lib/data/access/identities";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listTeamLinks } from "@/lib/data/litellm/team-links";
 import { LiteLLMError } from "@/lib/litellm/client";
 import { combinedVisibility, computePerson } from "@/lib/litellm/combined";
@@ -62,7 +62,7 @@ async function linkData(
 ) {
   const [links, accounts, appTeams, owner] = await Promise.all([
     listTeamLinks(),
-    getAllAccounts(),
+    getAllAccountsCached(),
     listAppTeams(),
     getLiteLLMUserOwner(litellmUserId),
   ]);

@@ -18,6 +18,7 @@ import {
 import type { PolicySession, ResolveScopeInput } from "@/lib/auth/policy";
 import { isMatrixWriter } from "@/lib/auth/write-policy";
 import type { WriteActor } from "@/lib/auth/write-policy";
+import { memo } from "@/lib/api/request-memo";
 import { getDocumentClient, getTableName } from "@/lib/dynamodb";
 
 import { getAffiliation } from "./affiliations";
@@ -57,8 +58,16 @@ async function queryByIdent<S extends z.ZodType>(
 // The global roles an oid holds through in-app grants (Access Control spec -
 // Roles). Read per request; never cached.
 export async function loadGrantedRoles(oid: string): Promise<string[]> {
-  const grants = await queryByIdent(oid, "ROLEGRANT#", RoleGrantSchema);
+  const grants = await loadRoleGrants(oid);
   return grants.map((grant) => grant.role);
+}
+
+// Memoised within one GET request only (Design System - Caching Strategy,
+// "Server, one request"); a write or a second request reads again.
+function loadRoleGrants(oid: string): Promise<RoleGrant[]> {
+  return memo(`rolegrants:${oid}`, () =>
+    queryByIdent(oid, "ROLEGRANT#", RoleGrantSchema),
+  );
 }
 
 export type AuthorizationRequest = {
@@ -95,11 +104,7 @@ export async function loadAuthorization(
   const identityLinkRead = getIdentityLink(oid);
   // Stored grants are unioned with the claim on every request (Access Control
   // spec - Enforcement item 1, "Effective global roles"); never skipped.
-  const roleGrants: RoleGrant[] = await queryByIdent(
-    oid,
-    "ROLEGRANT#",
-    RoleGrantSchema,
-  );
+  const roleGrants: RoleGrant[] = await loadRoleGrants(oid);
   const roles = globalRolesOf(session, appEnv, roleGrants);
   const approval = await approvalRead;
   const perUserApproved = appEnv !== "prod" || approval !== null;
@@ -112,21 +117,25 @@ export async function loadAuthorization(
     };
   }
 
-  const [affiliation, adminScopes, identityLink] = await Promise.all([
-    getAffiliation(oid),
-    queryByIdent(oid, "ADMINSCOPE#", AdminScopeSchema) as Promise<AdminScope[]>,
-    identityLinkRead,
-  ]);
+  // The visibility read does not depend on the others (T-PF1-3).
+  const [affiliation, adminScopes, identityLink, visibility] =
+    await Promise.all([
+      getAffiliation(oid),
+      queryByIdent(oid, "ADMINSCOPE#", AdminScopeSchema) as Promise<
+        AdminScope[]
+      >,
+      identityLinkRead,
+      getVisibility({
+        teamIds: request.teamIds,
+        departmentIds: request.departmentIds,
+      }),
+    ]);
   const identityItem = adminScopes.some((s) => s.source === "sso")
     ? await getItem(identPk(oid), META_SK)
     : null;
   const identity = identityItem
     ? IdentityRecordSchema.parse(identityItem)
     : null;
-  const visibility = await getVisibility({
-    teamIds: request.teamIds,
-    departmentIds: request.departmentIds,
-  });
   return {
     ...base,
     roleGrants,
@@ -155,7 +164,7 @@ export async function loadWriteActor(request: {
 
   const claimRoles = globalRolesOf(session, appEnv, []);
   if (claimRoles === null) return null;
-  const grants = await queryByIdent(oid, "ROLEGRANT#", RoleGrantSchema);
+  const grants = await loadRoleGrants(oid);
   const roles = globalRolesOf(session, appEnv, grants) ?? claimRoles;
   if (isMatrixWriter(roles)) {
     return { oid, roles, teamScopes: none, departmentScopes: none };

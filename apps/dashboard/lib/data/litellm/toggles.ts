@@ -6,6 +6,7 @@ import type {
   OperationToggles,
 } from "@llm-usage-lens/shared";
 
+import { memo } from "@/lib/api/request-memo";
 import { getTableName } from "@/lib/dynamodb";
 
 import type { AccessResult, AuditContext } from "../access/result";
@@ -19,14 +20,16 @@ import { LITELLM_CONFIG_PK, LITELLM_TOGGLES_SK } from "./keys";
 // one; "reset to defaults" clears the saved values except those of operations
 // the file sets, Admin, audited and versioned like any toggle write).
 
-export async function getOperationToggles(): Promise<OperationToggles | null> {
-  const item = await getItem(LITELLM_CONFIG_PK, LITELLM_TOGGLES_SK);
-  if (!item) return null;
-  return OperationTogglesSchema.parse({
-    version: item.version,
-    toggles: item.toggles,
-    keyRequestMaxExpiryDays: item.keyRequestMaxExpiryDays,
-    updatedAt: item.updatedAt,
+export function getOperationToggles(): Promise<OperationToggles | null> {
+  return memo("litellm:toggles", async () => {
+    const item = await getItem(LITELLM_CONFIG_PK, LITELLM_TOGGLES_SK);
+    if (!item) return null;
+    return OperationTogglesSchema.parse({
+      version: item.version,
+      toggles: item.toggles,
+      keyRequestMaxExpiryDays: item.keyRequestMaxExpiryDays,
+      updatedAt: item.updatedAt,
+    });
   });
 }
 

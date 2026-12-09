@@ -37,7 +37,7 @@ import {
 import { identityPut, noSignInPersonItems } from "./password-user-items";
 import type { AccessResult, AuditContext } from "./result";
 import { configuredTenant } from "./sso-binding";
-import { commitAudited, getItem } from "./store";
+import { batchGetItems, commitAudited, getItem } from "./store";
 import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Membership, admin scopes
@@ -439,9 +439,9 @@ export async function hasMemberTeam(oid: string): Promise<boolean> {
 // Reads the identity directory page by page (every page; Rule 20.6) and hands
 // each identity the bindable predicate accepts to `visit`, which returns true
 // to stop. Read per request, never cached (Rule 60.10).
-async function visitBindable(
+async function visitBindablePages(
   key: string,
-  visit: (identity: IdentityRecord) => Promise<boolean>,
+  visitPage: (identities: IdentityRecord[]) => Promise<boolean>,
 ): Promise<void> {
   const tenant = configuredTenant() ?? null;
   const localUser = await findLocalUserRef(key);
@@ -456,13 +456,26 @@ async function visitBindable(
         ExclusiveStartKey: startKey,
       }),
     );
-    for (const item of page.Items ?? []) {
-      const identity = IdentityRecordSchema.parse(item);
-      if (!isBindableIdentity(identity, key, tenant, localUser)) continue;
-      if (await visit(identity)) return;
-    }
+    const bindable = (page.Items ?? [])
+      .map((item) => IdentityRecordSchema.parse(item))
+      .filter((identity) =>
+        isBindableIdentity(identity, key, tenant, localUser),
+      );
+    if (bindable.length > 0 && (await visitPage(bindable))) return;
     startKey = page.LastEvaluatedKey;
   } while (startKey);
+}
+
+async function visitBindable(
+  key: string,
+  visit: (identity: IdentityRecord) => Promise<boolean>,
+): Promise<void> {
+  await visitBindablePages(key, async (identities) => {
+    for (const identity of identities) {
+      if (await visit(identity)) return true;
+    }
+    return false;
+  });
 }
 
 // The first MAX_CANDIDATES bindable identities that have no member team.
@@ -470,10 +483,25 @@ async function collectCandidates(
   key: string,
 ): Promise<InviteCandidateIdentity[]> {
   const found: InviteCandidateIdentity[] = [];
-  await visitBindable(key, async (identity) => {
-    if (await hasMemberTeam(identity.oid)) return false;
-    found.push(toCandidate(identity));
-    return found.length === MAX_CANDIDATES;
+  // One BatchGetItem per page of bindable identities, not a read per
+  // candidate (T-PF1-4).
+  await visitBindablePages(key, async (identities) => {
+    const affiliated = new Set(
+      (
+        await batchGetItems(
+          identities.map((identity) => ({
+            PK: identPk(identity.oid),
+            SK: AFFILIATION_SK,
+          })),
+        )
+      ).map((item) => String(item.PK)),
+    );
+    for (const identity of identities) {
+      if (affiliated.has(identPk(identity.oid))) continue;
+      found.push(toCandidate(identity));
+      if (found.length === MAX_CANDIDATES) return true;
+    }
+    return false;
   });
   const held = await findHeldPerson(key);
   if (

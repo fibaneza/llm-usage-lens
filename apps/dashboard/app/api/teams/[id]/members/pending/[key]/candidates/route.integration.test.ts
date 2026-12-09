@@ -41,6 +41,7 @@ import {
   seedNoSignInPerson,
   seedRecordWithoutIdentity,
 } from "@/test/support/no-sign-in-support";
+import { partitionOf, recordCommands } from "@/test/support/command-log";
 import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { GET } from "./route";
@@ -616,5 +617,64 @@ describe("held person candidates (T-APH-1; D-AP2-1)", () => {
     for (const leak of ["enabled", "status", "passwordHash", "expectedUpn"]) {
       expect(text).not.toContain(leak);
     }
+  });
+});
+
+// Source: implementation-phases - Performance and caching, T-PF1-4 (the
+// candidates' identity items are read with BatchGetItem, at most one command
+// per 100 keys, not one GetItem per candidate); closes the LD26 follow-up.
+describe("candidate identity reads are batched (T-PF1-4)", () => {
+  const MORE = [1, 2, 3].map(
+    (n) => `00000000-0000-4000-8000-${String(700 + n).padStart(12, "0")}`,
+  );
+  const candidateOids = [JANE_OID, ...MORE];
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  beforeEach(async () => {
+    for (const [i, oid] of MORE.entries()) {
+      await seedSignedIn(oid, { upn: `m${i}@company.com`, email: KEY });
+    }
+    signInAs("admin");
+  });
+
+  const perCandidateGets = (
+    commands: Awaited<ReturnType<typeof recordCommands>>["commands"],
+  ) =>
+    commands.filter(
+      (c) =>
+        c.name === "GetCommand" &&
+        candidateOids.some((oid) => partitionOf(c) === `IDENT#${oid}`),
+    );
+  const batches = (
+    commands: Awaited<ReturnType<typeof recordCommands>>["commands"],
+  ) => commands.filter((c) => c.name === "BatchGetCommand");
+
+  it("reads the affiliation of every candidate with BatchGetItem and no GetItem per candidate", async () => {
+    const { result, commands } = await recordCommands(() =>
+      read("team-a", KEY),
+    );
+    const rows = await items(result);
+    expect(rows.map((r) => r.oid).sort()).toEqual([...candidateOids].sort());
+    expect(perCandidateGets(commands)).toEqual([]);
+    expect(batches(commands).length).toBeGreaterThanOrEqual(1);
+    // 4 candidates: one command per 100 keys, per kind of item read.
+    expect(batches(commands).length).toBeLessThanOrEqual(2);
+  });
+
+  it("reads the candidates' identity links with BatchGetItem too, and the litellm-link signal is unchanged", async () => {
+    await seedLiteLLMConnection();
+    installLiteLLM([{ id: LL_USER, email: KEY }]);
+    await linkIdentityToLiteLLMUser(JANE_OID, LL_USER);
+    const { result, commands } = await recordCommands(() =>
+      read("team-a", KEY),
+    );
+    const rows = await items(result);
+    expect(rows.find((r) => r.oid === JANE_OID)).toMatchObject({
+      exact: true,
+      signal: "litellm-link",
+    });
+    expect(perCandidateGets(commands)).toEqual([]);
+    expect(batches(commands).length).toBeLessThanOrEqual(2);
   });
 });

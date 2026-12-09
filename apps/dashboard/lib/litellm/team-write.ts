@@ -20,7 +20,7 @@ import {
 } from "@/lib/api/respond";
 import { INTERNAL_ADMIN_ROLE } from "@/lib/auth/roles";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { getTeamLink } from "@/lib/data/litellm/team-links";
 
@@ -105,7 +105,7 @@ async function runTeamWrite<B>(
 
   const teamId = parseInput(params.teamId, IdParamSchema);
   const meta = buildTeamDirectory(
-    ...(await Promise.all([getAllAccounts(), listAppTeams()])),
+    ...(await Promise.all([getAllAccountsCached(), listAppTeams()])),
   ).find((a) => a.teamId === teamId);
   const scopeRefusal = await refuse({
     operation: "member",

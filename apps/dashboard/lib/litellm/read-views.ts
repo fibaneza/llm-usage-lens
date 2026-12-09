@@ -18,7 +18,7 @@ import {
   INTERNAL_ORG_ADMIN_ROLE,
 } from "@/lib/auth/roles";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { getOperationToggles } from "@/lib/data/litellm/toggles";
 import { getTeamLink, listTeamLinks } from "@/lib/data/litellm/team-links";
@@ -109,7 +109,7 @@ export async function resolveLiteLLMTeam(
   teamId: string,
 ): Promise<LiteLLMTeamRef> {
   const meta = buildTeamDirectory(
-    ...(await Promise.all([getAllAccounts(), listAppTeams()])),
+    ...(await Promise.all([getAllAccountsCached(), listAppTeams()])),
   ).find((a) => a.teamId === teamId);
   const scope = await scopeFor(session, [], {});
   if (!meta || !canReadTeamViews(scope, teamId, meta.departmentId)) {
@@ -145,7 +145,7 @@ export async function viewableTeams(session: Session): Promise<{
   linkedLiteLLMTeamIds: Set<string>;
 }> {
   const [accounts, links, scope, roles] = await Promise.all([
-    Promise.all([getAllAccounts(), listAppTeams()]).then(([a, t]) =>
+    Promise.all([getAllAccountsCached(), listAppTeams()]).then(([a, t]) =>
       buildTeamDirectory(a, t),
     ),
     listTeamLinks(),
@@ -211,7 +211,7 @@ export async function isOrgWideReader(session: Session): Promise<boolean> {
 export async function teamAccess(session: Session): Promise<TeamAccess> {
   const [roles, accounts, links, scope] = await Promise.all([
     globalRolesFor(session),
-    Promise.all([getAllAccounts(), listAppTeams()]).then(([a, t]) =>
+    Promise.all([getAllAccountsCached(), listAppTeams()]).then(([a, t]) =>
       buildTeamDirectory(a, t),
     ),
     listTeamLinks(),

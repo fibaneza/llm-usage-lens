@@ -13,7 +13,7 @@ import {
   parseSearchParams,
   withRoute,
 } from "@/lib/api/respond";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { getTeamLink } from "@/lib/data/litellm/team-links";
 import { isLiteLLMConfigured } from "@/lib/litellm/client";
 import { combinedVisibility, computeTeam } from "@/lib/litellm/combined";
@@ -42,7 +42,7 @@ export const GET = withRoute(async (request, { params }, session) => {
   }
   const teamId = parseInput((await params).teamId, IdParamSchema);
   const { dateFrom, dateTo } = parseSearchParams(request, DateRangeQuerySchema);
-  const meta = (await getAllAccounts()).find((a) => a.teamId === teamId);
+  const meta = (await getAllAccountsCached()).find((a) => a.teamId === teamId);
   if (!meta) throw new NotFoundError(NOT_FOUND_MESSAGE);
   return liteLLMResponse(async () => {
     const [gateway, configured, enabled, link] = await Promise.all([

@@ -14,7 +14,7 @@ import {
   mayAttempt,
 } from "@/lib/auth/write-policy";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { listTeamLinks } from "@/lib/data/litellm/team-links";
 import { LiteLLMError, isLiteLLMConfigured } from "@/lib/litellm/client";
@@ -65,7 +65,7 @@ export const GET = withRoute(async (_request, { params }, session) => {
     }
     const [access, accounts, appTeams, links] = await Promise.all([
       teamAccess(session),
-      getAllAccounts(),
+      getAllAccountsCached(),
       listAppTeams(),
       listTeamLinks(),
     ]);

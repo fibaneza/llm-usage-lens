@@ -1,6 +1,5 @@
 import "server-only";
 
-import { BatchGetCommand } from "@aws-sdk/lib-dynamodb";
 import {
   DEFAULT_DEPARTMENT_VISIBILITY,
   DEFAULT_TEAM_VISIBILITY,
@@ -12,42 +11,18 @@ import type {
   TeamVisibility,
 } from "@llm-usage-lens/shared";
 
-import { getDocumentClient, getTableName } from "@/lib/dynamodb";
+import { getTableName } from "@/lib/dynamodb";
 
 import { visibilityPk } from "./keys";
 import type { ScopeType } from "./keys";
 import type { AccessResult, AuditContext } from "./result";
-import { commitAudited, getItem } from "./store";
+import { batchGetItems, commitAudited, getItem } from "./store";
 import { withLiveTeam } from "./team-guard";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Visibility" (defaults
 // apply when no item exists: team visible/own, department hidden/own; the
 // default carries version 0) and "Data model additions" (VIS#…/META).
 const META_SK = "META";
-const BATCH_SIZE = 100;
-
-async function batchGetVisibility(
-  keys: ReadonlyArray<{ PK: string; SK: string }>,
-): Promise<Record<string, unknown>[]> {
-  const found: Record<string, unknown>[] = [];
-  const table = getTableName();
-  for (let i = 0; i < keys.length; i += BATCH_SIZE) {
-    let pending: Array<{ PK: string; SK: string }> | undefined = keys.slice(
-      i,
-      i + BATCH_SIZE,
-    );
-    while (pending && pending.length > 0) {
-      const res = await getDocumentClient().send(
-        new BatchGetCommand({ RequestItems: { [table]: { Keys: pending } } }),
-      );
-      found.push(...(res.Responses?.[table] ?? []));
-      pending = res.UnprocessedKeys?.[table]?.Keys as
-        | Array<{ PK: string; SK: string }>
-        | undefined;
-    }
-  }
-  return found;
-}
 
 export async function getVisibility(input: {
   teamIds: readonly string[];
@@ -58,7 +33,7 @@ export async function getVisibility(input: {
 }> {
   const teamIds = [...new Set(input.teamIds)];
   const departmentIds = [...new Set(input.departmentIds)];
-  const items = await batchGetVisibility([
+  const items = await batchGetItems([
     ...teamIds.map((id) => ({ PK: visibilityPk("team", id), SK: META_SK })),
     ...departmentIds.map((id) => ({
       PK: visibilityPk("department", id),

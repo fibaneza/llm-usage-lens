@@ -5,6 +5,7 @@ import type { LiteLLMOperationName } from "@llm-usage-lens/shared";
 import { z } from "zod";
 
 import { env } from "@/env";
+import { inRequestMemo } from "@/lib/api/request-memo";
 import { isSsoEnabled } from "@/lib/auth/sso-mode";
 import { getOperationToggles } from "@/lib/data/litellm/toggles";
 
@@ -164,6 +165,31 @@ async function read<S extends z.ZodType>(
 ): Promise<z.output<S>> {
   const res = await callAllowlisted({ method: "GET", template, query });
   return parseResponse(schema, res.body);
+}
+
+// In-flight sharing (LiteLLM spec - Caching, "In-flight sharing (PERF-1)"): a
+// read-path call (inside a GET request-memo scope) of a cached-list operation
+// joins an identical call already in flight and nothing is kept after it
+// settles. A write-path call (no scope) neither registers nor joins. The gate
+// and input parsing run before this for every caller.
+const inFlight = new Map<string, Promise<unknown>>();
+
+function shareInFlight<T>(
+  name: string,
+  args: unknown,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (!inRequestMemo()) return run();
+  const key = `${name}:${JSON.stringify(args)}`;
+  const joined = inFlight.get(key);
+  if (joined) return joined as Promise<T>;
+  const pending = run();
+  inFlight.set(key, pending);
+  const clear = () => {
+    if (inFlight.get(key) === pending) inFlight.delete(key);
+  };
+  pending.then(clear, clear);
+  return pending;
 }
 
 async function write<S extends z.ZodType>(
@@ -387,7 +413,9 @@ const KeyIssuedResponse = z
 export async function getTeam(input: { litellmTeamId: string }) {
   await gate("getTeam");
   const i = z.strictObject({ litellmTeamId: LiteLLMId }).parse(input);
-  return read("/team/info", { team_id: i.litellmTeamId }, TeamInfoResponse);
+  return shareInFlight("getTeam", i, () =>
+    read("/team/info", { team_id: i.litellmTeamId }, TeamInfoResponse),
+  );
 }
 
 // Linking confirms the team exists with a read that bypasses the `getTeam`
@@ -400,7 +428,9 @@ export async function confirmTeamExists(input: { litellmTeamId: string }) {
 
 export async function listProxyTeams() {
   await gate("listProxyTeams");
-  return read("/team/list", {}, TeamListResponse);
+  return shareInFlight("listProxyTeams", {}, () =>
+    read("/team/list", {}, TeamListResponse),
+  );
 }
 
 const TeamDailyInput = withRange(
@@ -436,15 +466,17 @@ const UTC_OFFSET = 0;
 export async function getTeamDailySpend(input: z.input<typeof TeamDailyInput>) {
   await gate("getTeamDailySpend");
   const i = TeamDailyInput.parse(input);
-  return read(
-    "/team/daily/activity/aggregated",
-    {
-      team_ids: i.litellmTeamIds?.join(",") ?? i.litellmTeamId,
-      start_date: i.startDate,
-      end_date: i.endDate,
-      timezone: UTC_OFFSET,
-    },
-    DailyActivityResponse,
+  return shareInFlight("getTeamDailySpend", i, () =>
+    read(
+      "/team/daily/activity/aggregated",
+      {
+        team_ids: i.litellmTeamIds?.join(",") ?? i.litellmTeamId,
+        start_date: i.startDate,
+        end_date: i.endDate,
+        timezone: UTC_OFFSET,
+      },
+      DailyActivityResponse,
+    ),
   );
 }
 
@@ -457,7 +489,7 @@ export async function getUser(input: { litellmUserId: string }) {
 export async function findUserByEmail(input: { email: string }) {
   await gate("findUserByEmail");
   const i = z.strictObject({ email: Email }).parse(input);
-  return findUser(i.email);
+  return shareInFlight("findUserByEmail", i, () => findUser(i.email));
 }
 
 const SearchUsersInput = z.strictObject({
@@ -512,26 +544,28 @@ export const USER_DAILY_PAGE_CAP = 10;
 export async function getUserDailySpend(input: z.input<typeof UserDailyInput>) {
   await gate("getUserDailySpend");
   const i = UserDailyInput.parse(input);
-  const results: z.output<typeof DailyActivityResponse>["results"] = [];
-  let metadata: z.output<typeof DailyActivityResponse>["metadata"] = {};
-  for (let page = 1; page <= USER_DAILY_PAGE_CAP; page += 1) {
-    const body = await read(
-      "/user/daily/activity",
-      {
-        user_id: i.litellmUserId,
-        start_date: i.startDate,
-        end_date: i.endDate,
-        timezone: UTC_OFFSET,
-        page,
-        page_size: USER_DAILY_PAGE_SIZE,
-      },
-      DailyActivityResponse,
-    );
-    results.push(...body.results);
-    metadata = body.metadata;
-    if (metadata.has_more !== true) return { results, metadata };
-  }
-  throw new LiteLLMError("upstream_error");
+  return shareInFlight("getUserDailySpend", i, async () => {
+    const results: z.output<typeof DailyActivityResponse>["results"] = [];
+    let metadata: z.output<typeof DailyActivityResponse>["metadata"] = {};
+    for (let page = 1; page <= USER_DAILY_PAGE_CAP; page += 1) {
+      const body = await read(
+        "/user/daily/activity",
+        {
+          user_id: i.litellmUserId,
+          start_date: i.startDate,
+          end_date: i.endDate,
+          timezone: UTC_OFFSET,
+          page,
+          page_size: USER_DAILY_PAGE_SIZE,
+        },
+        DailyActivityResponse,
+      );
+      results.push(...body.results);
+      metadata = body.metadata;
+      if (metadata.has_more !== true) return { results, metadata };
+    }
+    throw new LiteLLMError("upstream_error");
+  });
 }
 
 const ListKeysInput = z
@@ -608,7 +642,9 @@ export async function listSpendLogs(input: z.input<typeof ListSpendLogsInput>) {
 
 export async function listProxyModels() {
   await gate("listProxyModels");
-  return read("/models", { return_wildcard_routes: false }, ModelsResponse);
+  return shareInFlight("listProxyModels", {}, () =>
+    read("/models", { return_wildcard_routes: false }, ModelsResponse),
+  );
 }
 
 const AUDIT_TABLES = [
@@ -666,10 +702,12 @@ export async function getGlobalSpendReport(
 ) {
   await gate("getGlobalSpendReport");
   const i = GlobalSpendInput.parse(input);
-  return read(
-    "/global/spend/report",
-    { start_date: i.startDate, end_date: i.endDate, group_by: "team" },
-    GlobalSpendResponse,
+  return shareInFlight("getGlobalSpendReport", i, () =>
+    read(
+      "/global/spend/report",
+      { start_date: i.startDate, end_date: i.endDate, group_by: "team" },
+      GlobalSpendResponse,
+    ),
   );
 }
 

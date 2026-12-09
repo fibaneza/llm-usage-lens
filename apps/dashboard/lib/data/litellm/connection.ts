@@ -3,6 +3,7 @@ import "server-only";
 import { LiteLLMConnectionSchema } from "@llm-usage-lens/shared";
 import type { LiteLLMConnection } from "@llm-usage-lens/shared";
 
+import { memo } from "@/lib/api/request-memo";
 import { getTableName } from "@/lib/dynamodb";
 
 import type { AccessResult, AuditContext } from "../access/result";
@@ -15,13 +16,15 @@ import { LITELLM_CONFIG_PK, LITELLM_CONNECTION_SK } from "./keys";
 // the service key is never stored) and "Security architecture" item 7
 // (versioned, audited as litellm.connection.update in the same transaction).
 
-export async function getLiteLLMConnection(): Promise<LiteLLMConnection | null> {
-  const item = await getItem(LITELLM_CONFIG_PK, LITELLM_CONNECTION_SK);
-  if (!item) return null;
-  return LiteLLMConnectionSchema.parse({
-    baseUrl: item.baseUrl,
-    version: item.version,
-    updatedAt: item.updatedAt,
+export function getLiteLLMConnection(): Promise<LiteLLMConnection | null> {
+  return memo("litellm:connection", async () => {
+    const item = await getItem(LITELLM_CONFIG_PK, LITELLM_CONNECTION_SK);
+    if (!item) return null;
+    return LiteLLMConnectionSchema.parse({
+      baseUrl: item.baseUrl,
+      version: item.version,
+      updatedAt: item.updatedAt,
+    });
   });
 }
 

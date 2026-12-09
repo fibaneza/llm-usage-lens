@@ -12,7 +12,7 @@ import {
   withRoute,
 } from "@/lib/api/respond";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listAppTeams } from "@/lib/data/access/app-teams";
 import { leadNamesOfTeam } from "@/lib/data/access/team-lead";
 import { listTeamLinks } from "@/lib/data/litellm/team-links";
@@ -56,7 +56,7 @@ async function linkedAppTeam(litellmTeamId: string) {
   );
   if (!link) return null;
   const [accounts, teams] = await Promise.all([
-    getAllAccounts(),
+    getAllAccountsCached(),
     listAppTeams(),
   ]);
   const team = buildTeamDirectory(accounts, teams).find(

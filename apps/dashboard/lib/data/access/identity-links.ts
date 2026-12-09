@@ -3,6 +3,7 @@ import "server-only";
 import { IdentityLinkSchema, runBounded } from "@llm-usage-lens/shared";
 import type { IdentityLink } from "@llm-usage-lens/shared";
 
+import { memo } from "@/lib/api/request-memo";
 import { getTableName } from "@/lib/dynamodb";
 
 import {
@@ -17,18 +18,34 @@ import {
 import type { AccessResult, AuditContext } from "./result";
 import type { AuditSpec } from "./store";
 import type { TransactItem } from "./audit";
-import { commitAudited, getItem, recordAuditedRead } from "./store";
+import {
+  batchGetItems,
+  commitAudited,
+  getItem,
+  recordAuditedRead,
+} from "./store";
 
 const CLAIM_READ_CONCURRENCY = 10;
 
 // Source: docs/specs/2026-11-10-access-control.md — "Data model additions"
 // (IdentityLink; a usage key is unique to one person, claimed in the same
 // TransactWriteItems); contract R2 §4 (duplicate claim = CONFLICT).
-export async function getIdentityLink(
-  oid: string,
-): Promise<IdentityLink | null> {
-  const item = await getItem(identPk(oid), LINK_SK);
-  return item ? IdentityLinkSchema.parse(item) : null;
+export function getIdentityLink(oid: string): Promise<IdentityLink | null> {
+  return memo(`identity-link:${oid}`, async () => {
+    const item = await getItem(identPk(oid), LINK_SK);
+    return item ? IdentityLinkSchema.parse(item) : null;
+  });
+}
+
+// The identity links of `oids` in one BatchGetItem pass (T-PF1-4); absent ones
+// are omitted.
+export async function getIdentityLinks(
+  oids: readonly string[],
+): Promise<IdentityLink[]> {
+  const items = await batchGetItems(
+    oids.map((oid) => ({ PK: identPk(oid), SK: LINK_SK })),
+  );
+  return items.map((item) => IdentityLinkSchema.parse(item));
 }
 
 // The subset of `keys` that some person already claims (USAGEKEY# owner item).

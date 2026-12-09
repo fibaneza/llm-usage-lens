@@ -13,6 +13,7 @@ import type { Session } from "next-auth";
 import type { ZodType, z } from "zod";
 
 import { auth } from "@/auth";
+import { runWithRequestMemo } from "@/lib/api/request-memo";
 import { unauthenticatedResponse } from "@/lib/api/unauthenticated";
 import { hasRecentAuth } from "@/lib/auth/recent-auth";
 import {
@@ -247,76 +248,88 @@ export function withRoute(
   options: RouteOptions = {},
 ) {
   return (request: Request, ctx: RouteContext): Promise<Response> =>
-    tracer.startActiveSpan("api.route", async (span) => {
-      try {
-        const session = await auth();
-        if (typeof session?.user?.oid !== "string" || session.user.oid === "") {
-          return unauthenticatedResponse();
-        }
-        if (
-          options.requireAdmin &&
-          !(await holdsAnyRole(session, [INTERNAL_ADMIN_ROLE]))
-        ) {
-          if (options.denied) {
-            await recordDeniedWrite(
-              request,
-              session.user?.oid ?? "unknown",
-              options.denied,
+    tracer.startActiveSpan("api.route", (span) => {
+      const run = async (): Promise<Response> => {
+        try {
+          const session = await auth();
+          if (
+            typeof session?.user?.oid !== "string" ||
+            session.user.oid === ""
+          ) {
+            return unauthenticatedResponse();
+          }
+          if (
+            options.requireAdmin &&
+            !(await holdsAnyRole(session, [INTERNAL_ADMIN_ROLE]))
+          ) {
+            if (options.denied) {
+              await recordDeniedWrite(
+                request,
+                session.user?.oid ?? "unknown",
+                options.denied,
+              );
+            }
+            return jsonError(
+              403,
+              "FORBIDDEN",
+              `${INTERNAL_ADMIN_ROLE} role required`,
             );
           }
-          return jsonError(
-            403,
-            "FORBIDDEN",
-            `${INTERNAL_ADMIN_ROLE} role required`,
-          );
-        }
-        if (options.permit && !(await options.permit(request, session))) {
-          if (options.denied) {
-            await recordDeniedWrite(request, session.user.oid, options.denied);
+          if (options.permit && !(await options.permit(request, session))) {
+            if (options.denied) {
+              await recordDeniedWrite(
+                request,
+                session.user.oid,
+                options.denied,
+              );
+            }
+            return jsonError(403, "FORBIDDEN", "Insufficient permission");
           }
-          return jsonError(403, "FORBIDDEN", "Insufficient permission");
+          if (
+            options.requireAdminOrAuditor &&
+            !(await holdsAnyRole(session, [
+              INTERNAL_ADMIN_ROLE,
+              INTERNAL_AUDITOR_ROLE,
+            ]))
+          ) {
+            return jsonError(
+              403,
+              "FORBIDDEN",
+              `${INTERNAL_ADMIN_ROLE} or ${INTERNAL_AUDITOR_ROLE} role required`,
+            );
+          }
+          if (WRITE_METHODS.has(request.method) && !isSameOrigin(request)) {
+            return jsonError(403, "FORBIDDEN", "Cross-origin request rejected");
+          }
+          if (
+            options.requireRecentAuth &&
+            !hasRecentAuth(session.user.authTime, Math.floor(Date.now() / 1000))
+          ) {
+            // No attributes: nothing personal in telemetry (Rule 50.6).
+            span.addEvent("reauth.required");
+            return jsonError(
+              403,
+              "REAUTH_REQUIRED",
+              "Re-authentication required",
+            );
+          }
+          return await handler(request, ctx, session);
+        } catch (error) {
+          if (isBadRequestError(error)) {
+            return jsonError(400, "BAD_REQUEST", error.firstMessage);
+          }
+          if (error instanceof NotFoundError) {
+            return jsonError(404, "NOT_FOUND", error.message);
+          }
+          span.recordException(error instanceof Error ? error : String(error));
+          span.setStatus({ code: SpanStatusCode.ERROR });
+          return jsonError(500, "INTERNAL", "Internal server error");
+        } finally {
+          span.end();
         }
-        if (
-          options.requireAdminOrAuditor &&
-          !(await holdsAnyRole(session, [
-            INTERNAL_ADMIN_ROLE,
-            INTERNAL_AUDITOR_ROLE,
-          ]))
-        ) {
-          return jsonError(
-            403,
-            "FORBIDDEN",
-            `${INTERNAL_ADMIN_ROLE} or ${INTERNAL_AUDITOR_ROLE} role required`,
-          );
-        }
-        if (WRITE_METHODS.has(request.method) && !isSameOrigin(request)) {
-          return jsonError(403, "FORBIDDEN", "Cross-origin request rejected");
-        }
-        if (
-          options.requireRecentAuth &&
-          !hasRecentAuth(session.user.authTime, Math.floor(Date.now() / 1000))
-        ) {
-          // No attributes: nothing personal in telemetry (Rule 50.6).
-          span.addEvent("reauth.required");
-          return jsonError(
-            403,
-            "REAUTH_REQUIRED",
-            "Re-authentication required",
-          );
-        }
-        return await handler(request, ctx, session);
-      } catch (error) {
-        if (isBadRequestError(error)) {
-          return jsonError(400, "BAD_REQUEST", error.firstMessage);
-        }
-        if (error instanceof NotFoundError) {
-          return jsonError(404, "NOT_FOUND", error.message);
-        }
-        span.recordException(error instanceof Error ? error : String(error));
-        span.setStatus({ code: SpanStatusCode.ERROR });
-        return jsonError(500, "INTERNAL", "Internal server error");
-      } finally {
-        span.end();
-      }
+      };
+      // One memo scope per GET request (Design System - Caching Strategy,
+      // "Server, one request"); writes run live.
+      return request.method === "GET" ? runWithRequestMemo(run) : run();
     });
 }

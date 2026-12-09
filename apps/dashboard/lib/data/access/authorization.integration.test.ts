@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { globalRolesOf, resolveScope } from "@/lib/auth/policy";
 import { INTERNAL_VIEWER_ROLE } from "@/lib/auth/roles";
@@ -9,6 +9,7 @@ import {
   ctxAt,
   ok,
 } from "@/test/support/access-test-support";
+import { getDocumentClient } from "@/lib/dynamodb";
 import { clearTable, ensureTestTable } from "@/test/support/test-support";
 
 import { loadAuthorization, loadWriteActor } from "./authorization";
@@ -234,5 +235,66 @@ describe("loadAuthorization for a person added by hand and not signed in yet (T-
       ...(actor?.teamScopes ?? []),
       ...(actor?.departmentScopes ?? []),
     ]).toEqual([]);
+  });
+});
+
+// T-PF1-3 (implementation-phases - Performance and caching): the visibility
+// read starts without waiting for the affiliation and admin-scope reads.
+// Ordering is observed on the document client; the affiliation and admin-scope
+// reads are held back by a few macrotasks (no wall-clock wait, Rule 60.24).
+describe("loadAuthorization read order (T-PF1-3)", () => {
+  it("starts the visibility read before the affiliation and admin-scope reads finish, and still returns the visibility", async () => {
+    const events: string[] = [];
+    const client = getDocumentClient();
+    const original = client.send.bind(client) as (
+      c: unknown,
+    ) => Promise<unknown>;
+    const spy = vi.spyOn(client, "send").mockImplementation(((
+      command: object,
+    ) => {
+      const name = command.constructor.name;
+      const input = (command as { input: Record<string, unknown> }).input;
+      const values = input.ExpressionAttributeValues as
+        | Record<string, unknown>
+        | undefined;
+      const label =
+        name === "BatchGetCommand"
+          ? "visibility"
+          : name === "GetCommand" &&
+              (input.Key as { SK?: string }).SK === "AFFILIATION"
+            ? "affiliation"
+            : name === "QueryCommand" && values?.[":sk"] === "ADMINSCOPE#"
+              ? "adminscope"
+              : null;
+      if (label === null) return original(command);
+      events.push(`start:${label}`);
+      return (async () => {
+        if (label !== "visibility") {
+          for (let i = 0; i < 5; i += 1) {
+            await new Promise<void>((r) => setImmediate(r));
+          }
+        }
+        try {
+          return await original(command);
+        } finally {
+          events.push(`end:${label}`);
+        }
+      })();
+    }) as unknown as typeof client.send);
+    try {
+      const loaded = await loadAuthorization({
+        appEnv: "dev",
+        session: sessionWith([INTERNAL_VIEWER_ROLE]),
+        teamIds: ["team-a"],
+        departmentIds: [],
+      });
+      expect(loaded.visibility.teams.get("team-a")?.version).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+    const visibilityStart = events.indexOf("start:visibility");
+    expect(visibilityStart).toBeGreaterThanOrEqual(0);
+    expect(visibilityStart).toBeLessThan(events.indexOf("end:affiliation"));
+    expect(visibilityStart).toBeLessThan(events.indexOf("end:adminscope"));
   });
 });
