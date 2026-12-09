@@ -174,6 +174,7 @@ async function read<S extends z.ZodType>(
 // and input parsing run before this for every caller.
 const inFlight = new Map<string, Promise<unknown>>();
 
+// Joiners share one result object: callers must not mutate it.
 function shareInFlight<T>(
   name: string,
   args: unknown,

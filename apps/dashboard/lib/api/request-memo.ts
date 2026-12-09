@@ -15,6 +15,7 @@ export function inRequestMemo(): boolean {
   return scope.getStore() !== undefined;
 }
 
+// Callers share one result per key in a request: never mutate it.
 export function memo<T>(key: string, read: () => Promise<T>): Promise<T> {
   const store = scope.getStore();
   if (!store) return read();

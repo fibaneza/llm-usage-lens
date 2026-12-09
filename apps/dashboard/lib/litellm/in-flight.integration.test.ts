@@ -42,8 +42,8 @@ import {
 //    in-flight call, keyed by operation + arguments. A write-path call neither
 //    registers nor joins. The entry is removed when the call settles, resolved
 //    or rejected.
-//  - The toggle / edition gate (and the connection read) still run for every
-//    caller; only the upstream request is shared.
+//  - The toggle / edition gate still runs for every caller; the connection
+//    is read by the call that goes upstream, and a joiner shares it.
 const KEY = "sk-fake-key-000";
 const D1 = "2026-11-01";
 const D2 = "2026-11-14";
