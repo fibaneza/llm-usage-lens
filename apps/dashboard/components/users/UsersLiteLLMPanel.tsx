@@ -7,7 +7,10 @@ import { useState } from "react";
 
 import { formatUsd } from "@/components/charts/chart-data";
 import { EmptyState } from "@/components/display/EmptyState";
-import { Unavailable } from "@/components/litellm/LiteLLMSection";
+import {
+  NotConfigured,
+  Unavailable,
+} from "@/components/litellm/LiteLLMSection";
 import { useLiteLLMQuery } from "@/components/litellm/use-litellm-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +38,7 @@ export function UsersLiteLLMPanel() {
   );
 
   if (result.status === "unavailable") return <Unavailable />;
+  if (result.data.configured === false) return <NotConfigured />;
   const { hasMore } = result.data;
   const users = result.data.users.flatMap((row) =>
     row.litellmUser ? [{ key: row.key, ...row.litellmUser }] : [],

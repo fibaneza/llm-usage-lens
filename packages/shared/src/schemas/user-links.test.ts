@@ -11,6 +11,7 @@ import {
   LiteLLMLinkPutBodySchema,
   LiteLLMLinkResultSchema,
   USER_LINKS_PAGE_SIZE,
+  UsersListResponseSchema,
 } from "./user-links";
 
 // Source: docs/specs/2026-11-10-access-control.md - "LiteLLM user links" (D16:
@@ -260,5 +261,24 @@ describe("CreateLiteLLMUserBodySchema (LiteLLM spec createUser: only the oid)", 
       user_role: "proxy_admin",
     });
     rejects(CreateLiteLLMUserBodySchema)({ oid: "" });
+  });
+});
+
+// LD37 extended 2026-12-09 (unit LNC1): the list answer says whether LiteLLM is
+// configured; a body without the field reads as configured.
+describe("UsersListResponseSchema configured (LD37 ext. 2026-12-09, LNC1)", () => {
+  const body = {
+    users: [],
+    page: 1,
+    pageSize: 25,
+    hasMore: false,
+    enabledOperations: [],
+  };
+
+  it("carries configured: false when sent, true when the field is absent", () => {
+    expect(
+      UsersListResponseSchema.parse({ ...body, configured: false }).configured,
+    ).toBe(false);
+    expect(UsersListResponseSchema.parse(body).configured).toBe(true);
   });
 });

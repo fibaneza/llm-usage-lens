@@ -21,7 +21,11 @@ import {
 import { useFocusReturn } from "@/components/litellm/team/icon-actions";
 import { EmptyState } from "@/components/display/EmptyState";
 import { SectionBoundary } from "@/components/display/SectionBoundary";
-import { Empty, Unavailable } from "@/components/litellm/LiteLLMSection";
+import {
+  Empty,
+  NotConfigured,
+  Unavailable,
+} from "@/components/litellm/LiteLLMSection";
 import {
   useLiteLLMQueryState,
   useUrlRange,
@@ -514,6 +518,7 @@ function ListView({
   const notice = queryNotice(query, refused);
   if (notice) return notice;
   if (query.data?.status !== "ok") return null;
+  if (query.data.data.configured === false) return <NotConfigured />;
   const { users, hasMore, enabledOperations, mayLink } = query.data.data;
   if (users.length === 0 && page === 1)
     return <EmptyState size="sm" title="No users found" />;
@@ -546,6 +551,7 @@ function SearchView({ ownOid, term }: ViewProps) {
   const notice = queryNotice(query, refused);
   if (notice) return notice;
   if (query.data?.status !== "ok") return null;
+  if (query.data.data.configured === false) return <NotConfigured />;
   const { users, enabledOperations, mayLink, callerLitellmUserId } =
     query.data.data;
   if (users.length === 0)

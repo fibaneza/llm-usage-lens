@@ -369,6 +369,8 @@ export const LiteLLMUserSearchResponseSchema = z.object({
   // The caller's own stored LiteLLM user link, so the search can hide a reset
   // on the caller's row (LF1 D-LF1 d); null when unlinked. The server decides.
   callerLitellmUserId: z.string().nullable().default(null),
+  // LD37 (ext. 2026-12-09, LNC1): false when LiteLLM has no stored connection.
+  configured: z.boolean().default(true),
 });
 
 export const LiteLLMUserDetailResponseSchema = z.object({

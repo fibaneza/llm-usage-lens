@@ -341,6 +341,65 @@ describe("LiteLLMUsersList (D16a)", () => {
   });
 });
 
+// LD37 extended 2026-12-09 (unit LNC1): not configured is a state of its own.
+describe("LiteLLMUsersList not configured (LD37 ext. 2026-12-09, LNC1)", () => {
+  const notConfigured = (path: "list" | "search") => {
+    stub();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        const isSearch = url.searchParams.has("q");
+        if (
+          url.pathname === "/api/litellm/users" &&
+          isSearch === (path === "search")
+        ) {
+          return Promise.resolve(
+            apiResponse({
+              data: {
+                configured: false,
+                users: [],
+                page: 1,
+                pageSize: 25,
+                enabledOperations: [],
+                ...(path === "list"
+                  ? { hasMore: false }
+                  : { callerLitellmUserId: null }),
+              },
+            }),
+          );
+        }
+        return base(input, init);
+      }),
+    );
+  };
+
+  it("LNC1: the all-users list says 'LiteLLM not configured', not unavailable or an empty-list text", async () => {
+    notConfigured("list");
+    renderWithProviders(<LiteLLMUsersList />);
+    expect(
+      await screen.findByText("LiteLLM not configured"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("LiteLLM unavailable")).toBeNull();
+    expect(screen.queryByText(/no (litellm )?users/i)).toBeNull();
+  });
+
+  it("LNC1: a search says 'LiteLLM not configured', not unavailable or an empty-list text", async () => {
+    notConfigured("search");
+    renderWithProviders(<LiteLLMUsersList />);
+    await screen.findByText("Ada Lovelace");
+    await userEvent
+      .setup()
+      .type(screen.getByRole("searchbox", { name: /search users/i }), "ad");
+    expect(
+      await screen.findByText("LiteLLM not configured", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("LiteLLM unavailable")).toBeNull();
+    expect(screen.queryByText(/no (litellm )?users/i)).toBeNull();
+  });
+});
+
 describe("LiteLLMUsersList link controls (D16)", () => {
   it("mayLink true shows Unlink and the none-state actions", async () => {
     stub({ mayLink: true });

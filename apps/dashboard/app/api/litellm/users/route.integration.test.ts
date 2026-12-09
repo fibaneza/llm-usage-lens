@@ -30,12 +30,14 @@ import {
   expectError,
   expectNoSentinels,
   installFake,
+  seedViews,
   setToggles,
   setupViewsSuite,
   signInWithRoles,
   stubLiteLLMEnv,
   useEnv,
 } from "@/test/fakes/fake-litellm-views";
+import { clearTable } from "@/test/support/test-support";
 import { CALLERS, signInAs } from "@/test/fixtures/scope-fixtures";
 import type { CallerName } from "@/test/fixtures/scope-fixtures";
 
@@ -1626,5 +1628,67 @@ describe("GET /api/litellm/users?team= sorts the members of one team in memory (
     const { res } = await get("?team=team-a&sort=spend&dir=desc");
     await expectError(res, 400, "BAD_REQUEST");
     expect(state.fake.calls).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Not configured is a state (LD37 extended 2026-12-09, unit LNC1): all three
+// modes answer 200 configured:false, no rows, no LiteLLM call; a configured
+// answer carries configured:true; the refusals before it keep their order.
+// ---------------------------------------------------------------------------
+describe("GET /api/litellm/users not configured (LD37 ext. 2026-12-09, LNC1)", () => {
+  beforeEach(async () => {
+    await clearTable();
+    await seedViews({ connection: false });
+    await seedMemberPeople();
+    installMemberWritesFake(state);
+  });
+
+  it.each([
+    ["list", "", { hasMore: false }],
+    ["team", "?team=team-a", { hasMore: false }],
+    ["search", "?q=company", { callerLitellmUserId: null }],
+  ] as const)(
+    "%s mode is 200 configured:false with no rows and no LiteLLM call",
+    async (_mode, query, extra) => {
+      signInAs("admin");
+      const { res, body } = await get(query);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(body.data).toMatchObject({
+        configured: false,
+        users: [],
+        page: 1,
+        pageSize: 25,
+        ...extra,
+      });
+      expect(body.data.enabledOperations).toEqual(expect.any(Array));
+      expect(typeof body.data.mayLink).toBe("boolean");
+      expect(state.fake.calls).toHaveLength(0);
+    },
+  );
+
+  it("a switched-off operation is still 403 OPERATION_DISABLED before the not-configured answer (LD19)", async () => {
+    await setToggles({ searchUsers: false });
+    signInAs("admin");
+    await expectError((await get("")).res, 403, "OPERATION_DISABLED");
+    await expectError((await get("?q=company")).res, 403, "OPERATION_DISABLED");
+    expect(state.fake.calls).toHaveLength(0);
+  });
+
+  it("an unknown team is still 404 before the not-configured answer", async () => {
+    signInAs("admin");
+    await expectError((await get("?team=no-such-team")).res, 404, "NOT_FOUND");
+  });
+});
+
+describe("GET /api/litellm/users configured answers carry configured:true (LD37 ext. 2026-12-09, LNC1)", () => {
+  it.each([
+    ["list", ""],
+    ["search", "?q=company"],
+  ] as const)("%s mode", async (_mode, query) => {
+    signInAs("admin");
+    const { body } = await get(query);
+    expect(body.data.configured).toBe(true);
   });
 });
