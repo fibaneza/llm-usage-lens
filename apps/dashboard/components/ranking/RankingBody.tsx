@@ -8,11 +8,12 @@ import { TableSkeleton } from "@/components/display/TableSkeleton";
 import { useRanking } from "@/hooks/useRanking";
 import { type DateRange, previousRange } from "@/lib/date-range";
 import { sectionData } from "@/lib/query/section-data";
+import { RANKING_LIMIT } from "@/lib/ranking-search-params";
 
 import { RankingTable } from "./RankingTable";
 
 // The API caps a page at 100 rows; sorting, search and paging are client-side.
-export const RANKING_LIMIT = "100";
+export { RANKING_LIMIT };
 
 type RankingBodyProps = {
   range: DateRange;

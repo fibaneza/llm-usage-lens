@@ -1,4 +1,3 @@
-import { RANKING_LIMIT } from "@/components/ranking/RankingBody";
 import { resolveUrlRange } from "@/lib/date-range";
 import type { DateRangePreset } from "@/lib/date-range";
 import {
@@ -9,7 +8,10 @@ import {
   teamsQueryOptions,
   usersQueryOptions,
 } from "@/lib/query/options";
-import { RANKING_DEFAULT_TAB } from "@/lib/ranking-search-params";
+import {
+  RANKING_DEFAULT_TAB,
+  RANKING_LIMIT,
+} from "@/lib/ranking-search-params";
 
 // Source: Design System — Caching Strategy, "Prefetch on intent" (PERF-2): a
 // sidebar link prefetches the one query its page needs first, with the same

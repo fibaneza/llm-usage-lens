@@ -9,6 +9,8 @@ import { parseAsStringLiteral } from "nuqs";
 // through the tabs; the model filter keeps the default replace (Design System —
 // Ranking Page, RTH1).
 export const RANKING_DEFAULT_TAB = "departments";
+// The Ranking page and the sidebar prefetch ask for the same limit (T-PF2-5).
+export const RANKING_LIMIT = "100";
 
 export const rankingSearchParams = {
   tab: parseAsStringLiteral(RANKING_TABS)
