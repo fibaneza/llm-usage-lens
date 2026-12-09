@@ -83,10 +83,26 @@ Default to a plan-first workflow, then parallel execution where it pays off.
    minutes read usage, project it to the end of the run, and widen only if the
    5-hour window stays under 80% and the weekly under 85%. Show me the
    projection before widening past 10 agents.
-6. **Route models.** Opus for design, review verdicts and hard debugging.
-   Sonnet for code and tests. Haiku for running a gate and summarising,
-   formatting and bookkeeping. Set and name the model on every dispatch. If a
-   task fails its gate, retry once one tier up, never at the same tier.
+6. **Route models.** Pick the cheapest model that does the unit of work well
+   (full table in Rule 70, *Model routing*). Set the model on every dispatch
+   and say which one in your progress output.
+
+   | Unit of work | Model |
+   |---|---|
+   | Brainstorming, specs, plans, architecture, spec decisions (`planner`, `/start-phase`, `/spec`) | Opus |
+   | Merge verdicts: `quality-reviewer`, `spec-guardian`, `ecc:security-reviewer` | Opus, never lower |
+   | Hard debugging: same failure twice, a flaky integration test, an e2e race on the shared table | Opus |
+   | Tests and code from a plan task, orchestration, UI review (`tdd-test-engineer`, `typescript-developer`, `playwright-ui-reviewer`, `ecc:typescript-reviewer`; `/build-feature`, `/ui-review`) | Sonnet |
+   | Running gates, summarising logs, `/phase-status`, formatting, lookups (`/lint`, `/seed`) | Haiku |
+
+   - Main session: start planning sessions on Opus and build sessions on
+     Sonnet. Do not run everything on Opus; it costs about 2x Sonnet and 40x
+     Haiku.
+   - Escalate on failure: Haiku to Sonnet on a wrong or uncertain result,
+     Sonnet to Opus after the same task fails twice. Retry once one tier up,
+     never at the same tier. Escalations count as retries; stop and ask me
+     after 3.
+   - Never downgrade a merge verdict below Opus to save tokens.
 7. **Coordinator rules.** The coordinator owns the plan, ownership map, agent
    ledger and merges, and writes no feature code. Workers never merge into
    `main`, never edit files outside their brief and never ask me questions; a
