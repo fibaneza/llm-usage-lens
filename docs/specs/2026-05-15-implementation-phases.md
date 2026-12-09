@@ -785,12 +785,12 @@ the `auth.signin.error` record; `withRoute` treats a session without
 ### L7 — Self-service key requests (`feature/phase-l7-litellm-key-requests`)
 
 - [x] `KeyRequest` entity and routes; request (models ⊆ team, limits ≤ member, required expiry ≤ ceiling), approve and reject, requester-only "Create and reveal once"; 7-day expiry; ≤ 3 open per person; toggle off by default. Its one review includes a security-scope review (Rule 70.12)
-- [ ] Verify: T-L7-1–T-L7-10 (LiteLLM — *Key requests (L7)*): the approver never receives the value; rejected and expired requests cannot be revealed; LT18 at reveal (privileged requester → `409`); audit per step
+- [x] Verify: T-L7-1–T-L7-10 (LiteLLM — *Key requests (L7)*): the approver never receives the value; rejected and expired requests cannot be revealed; LT18 at reveal (privileged requester → `409`); audit per step *(ticked: CI green on `main` at `b186a0b`, 2026-12-09; T-L7-1–T-L7-10 each cited by a test)*
 
 ### L8 — Monthly statement (`feature/phase-l8-finance-statement`)
 
-- [ ] `/api/finance/statement` CSV (LiteLLM — *Monthly statement (L8)*; shared contract §9); downloads audited. Its one review includes a security-scope review
-- [ ] Verify: T-L8-1–T-L8-8: totals equal the combined rules; scope filtering; provisional flag for unfinalised months
+- [x] `/api/finance/statement` CSV (LiteLLM — *Monthly statement (L8)*; shared contract §9); downloads audited. Its one review includes a security-scope review *(built `a76df03`)*
+- [x] Verify: T-L8-1–T-L8-8: totals equal the combined rules; scope filtering; provisional flag for unfinalised months *(ticked: CI green on `main` at `b186a0b`, 2026-12-09; T-L8-1–T-L8-8 each cited by a test)*
 
 ---
 
@@ -1176,13 +1176,13 @@ branch and one squash commit per unit (Rule 30.4). E2E specs are
 written and listed; they run in CI (user, 2026-11-30).
 User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lake store; Q-56-4 the simulator stays in us-east-1 for now (moved before the first live check); Q-56-5 yes, one local run of `e2e/accessibility.spec.ts` for P5L only (every other e2e: CI).
 
-- [ ] **P5L** Label in Name on the shell, then axe 4.14 (`feature/phase-5-label-in-name`; one local run of `e2e/accessibility.spec.ts`, user Q-56-5, 2026-12-01)
+- [x] **P5L** Label in Name on the shell, then axe 4.14 (`feature/phase-5-label-in-name`; one local run of `e2e/accessibility.spec.ts`, user Q-56-5, 2026-12-01) *(CI green on `main` at `b186a0b`, 2026-12-09)*
   Verify: T-P5L1–T-P5L4 (Design System — *Accessible names on the shell*)
-- [ ] **P5T** Sydney time display, app-wide (`feature/phase-5-sydney-time`)
+- [x] **P5T** Sydney time display, app-wide (`feature/phase-5-sydney-time`) *(CI green on `main` at `b186a0b`, 2026-12-09)*
   Verify: T-P5T1–T-P5T5 (Rule 20.15; Design System — *Time display*)
-- [ ] **P5S1** Section states: Usage pages (`feature/phase-5-section-states-usage`)
+- [x] **P5S1** Section states: Usage pages (`feature/phase-5-section-states-usage`) *(CI green on `main` at `b186a0b`, 2026-12-09)*
   Verify: T-P5S1–T-P5S6 for its pages (Design System — *Section states*)
-- [ ] **P5S2** Section states: Management, Settings, Account (`feature/phase-5-section-states-manage`)
+- [x] **P5S2** Section states: Management, Settings, Account (`feature/phase-5-section-states-manage`) *(CI green on `main` at `b186a0b`, 2026-12-09)*
   Verify: T-P5S1–T-P5S6 for its pages
 - [ ] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit)
 - [x] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`; built on `feature/phase-6-collector-package`, 2026-12-01)
@@ -1315,7 +1315,7 @@ locally, each alone, inside the lock.
 Tier 1, the collector's deploy prerequisites:
 - [x] **PERF-1b** Account registry index, dashboard side (`feature/phase-5-perf-1b-account-index`) *(built 2026-12-02; the deployed-table backfill is open, Data Model — PB-D6)*
   Verify: T-P1B1–T-P1B6 (Data Model — *Access Patterns*, PERF-1b)
-- [ ] **PM1** "Price missing" instead of `$0.00` (`feature/price-missing-marker`) — built: T-PM1–T-PM5 green; **T-PM6 e2e pending CI**
+- [x] **PM1** "Price missing" instead of `$0.00` (`feature/price-missing-marker`) — T-PM1–T-PM6 green (CI green on `main` at `b186a0b`, 2026-12-09)
   Verify: T-PM1–T-PM6 (Design System — *Price missing*; Data Model — *Price fields in the schema*)
 - [ ] **PR1** Sydney price entries and their generator (`feature/phase-6-sydney-prices`; after CL4; the numbers are confirmed by the user)
   Verify: T-PR1–T-PR4 (System Architecture — *Price table (effective-dated)* → *Entries and their source*)
@@ -1323,22 +1323,22 @@ Tier 1, the collector's deploy prerequisites:
   Verify: T-CL31–T-CL33 (System Architecture — *Collector code layout*; Platform — *Data isolation*)
 
 Tier 2, the LiteLLM units:
-- [ ] **L7** and **L8**: their own sections above (*LiteLLM units*); spec
-  LiteLLM — *Key requests (L7)* and *Monthly statement (L8)*.
+- [x] **L7** and **L8**: their own sections above (*LiteLLM units*); spec
+  LiteLLM — *Key requests (L7)* and *Monthly statement (L8)*. *(Both built and ticked in their sections: CI green on `main` at `b186a0b`, 2026-12-09.)*
 
 Tier 3, the rest of Phase 5:
-- [ ] **P5C** `CommandMenu` with real data (`feature/phase-5-command-menu-data`)
-  Verify: T-P5C1–T-P5C6 (Design System — *CommandMenu with real data*). *Built 2026-12-08: T-P5C1–T-P5C5 pass; T-P5C6 (`e2e/command-menu.spec.ts`) is written and listed, and runs in CI after the push (no local e2e).*
-- [ ] **P5A** Accessibility audit (`feature/phase-5-accessibility-audit`)
-  Verify: T-P5A1–T-P5A7 (Design System — *Accessibility audit*)
-- [ ] **P5R** Responsive checks and reduced motion (`feature/phase-5-responsive-checks`)
+- [x] **P5C** `CommandMenu` with real data (`feature/phase-5-command-menu-data`)
+  Verify: T-P5C1–T-P5C6 (Design System — *CommandMenu with real data*). *Built 2026-12-08: T-P5C1–T-P5C5 pass; T-P5C6 (`e2e/command-menu.spec.ts`) is written and listed, and runs in CI after the push (no local e2e).* *Ticked: CI green on `main` at `b186a0b`, 2026-12-09.*
+- [x] **P5A** Accessibility audit (`feature/phase-5-accessibility-audit`)
+  Verify: T-P5A1–T-P5A7 (Design System — *Accessibility audit*) *Ticked: CI green on `main` at `b186a0b`, 2026-12-09.*
+- [x] **P5R** Responsive checks and reduced motion (`feature/phase-5-responsive-checks`)
   Verify: T-P5R1–T-P5R5 (Design System — *Responsive checks*)
-  Built 2026-12-08 (local full e2e green from a clean worktree); the box stays open until CI on `main` is green.
-- [ ] **P5J** The Playwright journeys (`test/phase-5-journeys`)
+  Built 2026-12-08 (local full e2e green from a clean worktree); ticked: CI green on `main` at `b186a0b`, 2026-12-09.
+- [x] **P5J** The Playwright journeys (`test/phase-5-journeys`)
   Verify: T-P5J1–T-P5J7 (Design System — *Journeys*)
-  Built 2026-12-09: five `e2e/journey-*.spec.ts` files (T-P5J1, T-P5J3–T-P5J6), each passed alone locally in the lock; T-P5J2 is covered by `overview.spec.ts` (coverage table, T-P5J7). The box stays open until CI on `main` is green.
-- [ ] **P5W** Compact workspace: close-out (`chore/phase-5-compact-workspace-close`; last; the user validates the UI in person)
-  Verify: the Slice A *Verify* line and every Slice B bullet matched to code or to a superseding spec line (Design System — *Compact workspace close-out*)
+  Built 2026-12-09: five `e2e/journey-*.spec.ts` files (T-P5J1, T-P5J3–T-P5J6), each passed alone locally in the lock; T-P5J2 is covered by `overview.spec.ts` (coverage table, T-P5J7). Ticked: CI green on `main` at `b186a0b`, 2026-12-09.
+- [x] **P5W** Compact workspace: close-out (`chore/phase-5-compact-workspace-close`; last; the user validates the UI in person)
+  Verify: the Slice A *Verify* line and every Slice B bullet matched to code or to a superseding spec line (Design System — *Compact workspace close-out*) *Ticked: CI green on `main` at `b186a0b`, 2026-12-09; the user's in-person validation stays open under the compact-workspace task (Phase 5).*
 
 Not part of this round: the deploy and the *One-Time AWS Setup*; the
 backfill on a deployed table; PERF-0, PERF-1, PERF-2, PERF-3, PERF-4; the
@@ -1493,7 +1493,7 @@ up building inside a unit; it never merges or skips the review.
 
 ### Tasks
 
-- [ ] **WCAG 2.5.3 Label in Name on the shared shell, then axe 4.14** (coordinator, 2026-11-18, found by SEC1; queued for unit C2). `@axe-core/playwright` is held at `~4.11.3` because axe 4.14 newly enforces `label-content-name-mismatch` on the sidebar brand link (visible organisation name, accessible name "LLM Usage Lens — go to overview"), the user menu (visible initials, "Open user menu"), the date presets (visible "7D/30D/90D", "Last N days") and Search. Fix: each `aria-label` starts with the control's visible text; then raise `@axe-core/playwright` to 4.14 and keep the full e2e axe-clean. The hold is not a security fix (SEC1's dependency audit is unaffected). *Unit P5L (Round 5, 2026-12-01). The list of controls is taken again from axe 4.14, because unit FX2 changed the brand line after this was written.*
+- [x] **WCAG 2.5.3 Label in Name on the shared shell, then axe 4.14** (coordinator, 2026-11-18, found by SEC1; queued for unit C2). `@axe-core/playwright` is held at `~4.11.3` because axe 4.14 newly enforces `label-content-name-mismatch` on the sidebar brand link (visible organisation name, accessible name "LLM Usage Lens — go to overview"), the user menu (visible initials, "Open user menu"), the date presets (visible "7D/30D/90D", "Last N days") and Search. Fix: each `aria-label` starts with the control's visible text; then raise `@axe-core/playwright` to 4.14 and keep the full e2e axe-clean. The hold is not a security fix (SEC1's dependency audit is unaffected). *Unit P5L (Round 5, 2026-12-01). The list of controls is taken again from axe 4.14, because unit FX2 changed the brand line after this was written.* *(Ticked: CI green on `main` at `b186a0b`, 2026-12-09.)*
 - [ ] **Dev-only advisory accepted: `picomatch` ReDoS** (high, CVE-2026-112366, vulnerable `<=4.0.7`; coordinator, 2026-11-18, SEC1). No patched release exists (4.0.7 is the latest); it reaches only dev tooling (Vite through Vitest, lint-staged), and `pnpm audit --prod` is clean. Re-check trigger: a `picomatch` release above 4.0.7, or any `pnpm audit --prod` finding — then upgrade (or override) and tick this.
 
 - [x] UI refresh — fluid workspace (user direction 2026-11-11; delivered 85609ea; Design System — *Layout*). It may run before the rest of Phase 5, on `feature/ui-fluid-workspace`, at the user's direction; one branch, one squash commit
@@ -1513,7 +1513,8 @@ up building inside a unit; it never merges or skips the review.
     - [x] Pages: Overview (compact KPI row, Panels), Ranking (tabs in the header, one toolbar row), Departments (table) and detail (breadcrumb, KPI strip), Teams and detail, Services and Users (search, Columns, Export)
     - [x] Every existing URL, accessible name, nuqs name, query key and role gate unchanged (the U1 "nothing lost" checklist; *2026-12-08, unit P5W: that scratch file no longer exists; the tracked proof is the route registry `apps/dashboard/test/route-registry.ts`, the per-role navigation and `404` suites and `e2e/role-landing.spec.ts`*)
     - [x] Verify (split 2026-12-08, unit P5W), the parts tests prove: axe clean on every page per role (`e2e/accessibility.spec.ts`, T-P5A6); no horizontal scroll at 375 / 768 / 1024 / 1440 (T-P5R1) and 1920 on the nav pages (`e2e/responsive.spec.ts` nav loop); keyboard walk of the sidebar, tabs and dialogs (T-P5A2)
-    - [ ] Verify, the open part: CI green on `main` after P5W lands (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, Vitest, `pnpm build:ci` and the full e2e: jobs `quality`, `test`, `build`, `e2e`; Rule 30, *Branching* 3); before/after screenshots (the "after" set is taken during the user's in-person check); the user's validation
+    - [x] Verify, the CI part (split 2026-12-09): CI green on `main` after P5W lands (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, Vitest, `pnpm build:ci` and the full e2e: jobs `quality`, `test`, `build`, `e2e`; Rule 30, *Branching* 3) *(green at `b186a0b`, 2026-12-09)*
+    - [ ] Verify, the open part: before/after screenshots (the "after" set is taken during the user's in-person check); the user's validation
   - [x] **Slice B (built; was "not built" until 2026-12-08, unit P5W)** — the sidebar groups and Management routes change navigation, landing and some behaviour, so "presentation only" does not apply to this slice:
     - [x] **B1 — shell and navigation** (split 2026-11-17, coordinator, at the user's request: B1 runs before LiteLLM unit L4 and unit D land; B2 waits for both; branch `feature/ui-slice-b1-shell`):
       - [x] Sidebar groups Usage / Management / Administration with Settings out of the footer; Usage labels "Cost by department / team / service / user" and matching page titles; Usage holds My usage, last, for every signed-in caller (user, 2026-11-17: moved from Management); Management holds, until B2, the existing LiteLLM item
@@ -1541,7 +1542,7 @@ up building inside a unit; it never merges or skips the review.
       - **Depends on Phase 4R.5** (navigation data, role filter, landing pages) and **LiteLLM unit L4** (Team page writes); until each lands, the dependent part waits
       - **Decided 2026-11-17 (coordinator, under the user's delegation):** a lead has no "AWS-billed cost" tile (least privilege; AWS billing is account-level) and loses the Bedrock/AWS cost view of its teams (Access Control — *Navigation and landing by role*); the tile is not built
       - Tests (Rule 60.24a): one per-role navigation suite (each item absent and its route `404` for a role that may not see it); one e2e journey per role (admin, lead, user); axe clean and no horizontal scroll at 375 / 768 / 1024 / 1440
-- [ ] Add `ErrorBoundary` per section on every page (one chart failing doesn't crash the page) (workflow pilot candidate, one agent per page — *Workflow pilots*). *Units P5S1 and P5S2 (Round 5).*
+- [x] Add `ErrorBoundary` per section on every page (one chart failing doesn't crash the page) (workflow pilot candidate, one agent per page — *Workflow pilots*). *Units P5S1 and P5S2 (Round 5).* *(CI green on `main` at `b186a0b`, 2026-12-09)*
 - [x] Accessibility audit *Unit P5A (Round 6).*
   > Smoke-level a11y is enforced continuously before Phase 5:
   > `apps/dashboard/e2e/accessibility.spec.ts` fails the suite on any
@@ -1555,7 +1556,7 @@ up building inside a unit; it never merges or skips the review.
   - aria-labels: icon-only buttons, charts, status indicators
   - Focus rings: 2-4px, visible on all interactive elements, at least 3:1 against the adjacent background, and kept in forced-colors mode (`--color-focus-ring`, Design System — *Interaction & States*; `outline-hidden`, not `outline-none`; decided 2026-11-06 from the run 6 audit) — this includes the shadcn primitives under `components/ui/`, patched locally and re-applied after any `shadcn add` (as for `Sidebar`)
   - Screen reader: meaningful alt text, aria-live regions for dynamic updates (except `SyncCountdown`, a `timer` with implicit `aria-live="off"` — Design System *Component Inventory*)
-- [ ] Responsive testing at all breakpoints (375 / 768 / 1024 / 1440) *Unit P5R (Round 6).*
+- [x] Responsive testing at all breakpoints (375 / 768 / 1024 / 1440) *Unit P5R (Round 6).* *(CI green on `main` at `b186a0b`, 2026-12-09)*
   > The no-horizontal-scroll check runs continuously before Phase 5
   > (`apps/dashboard/e2e/responsive.spec.ts`, all four breakpoints, every
   > nav page); this phase adds the visual checks below.
@@ -1565,7 +1566,7 @@ up building inside a unit; it never merges or skips the review.
   - Charts resize correctly via `ResponsiveContainer`
   - Sidebar behavior correct per breakpoint
   - Touch targets: minimum 44x44px on mobile
-- [ ] Empty states for all pages and sections (verify with `seed-empty.ts`). *Units P5S1 and P5S2 (Round 5).*
+- [x] Empty states for all pages and sections (verify with `seed-empty.ts`). *Units P5S1 and P5S2 (Round 5).* *(CI green on `main` at `b186a0b`, 2026-12-09; T-P5S6 runs `e2e/empty-states.spec.ts` on an empty table. The manual walk of every page on `db:seed:empty` stays open in Round 5.)*
 - [ ] Performance and caching (user direction 2026-11-17: **specified only — no unit starts until the user says so** *(PERF-R started 2026-11-25; PERF-1b started 2026-12-01 as Round 6 unit PERF-1b; the others still wait)*). Sources: Design System — *Caching Strategy* and *Component Inventory* (`RefreshButton`), Data Model — *Access Patterns* (account list), LiteLLM spec — *Caching*, Platform — *Runtime*. Each unit is one branch and one squash commit (Rule 30.4) through the Rule 70 loop, in this order; call counts are the regression guard and timings are reported, never asserted (Rule 60.24). The units keep Rule 30's order: they are Phase 5 work and start after the LiteLLM units (L8). An earlier start needs the user's direction recorded as a dated exception in Rule 30, like the two UI-refresh exceptions; two are recorded: PERF-R as unit RF1, and PERF-1b (Round 6, 2026-12-01) (2026-11-25, Rule 30)
   - [ ] **PERF-0 — Baseline** (`feature/phase-5-perf-0-baseline`; the spec amendments landed separately on `docs/perf-caching-spec`, 2026-11-17). A call-budget test helper that counts DynamoDB commands and LiteLLM gateway calls per route, and `scripts/perf-baseline.ts`, which times each read route against a production build seeded with `db:seed:large` and `db:seed:ranking` and writes a table to `temp/`. Includes the former "performance testing with large dataset" checks: tables paginate at scale, charts render without lag, no memory issue at 50 accounts × 90 days, and the per-day rollup entries stay in Next's cache in the built container (`cacheMaxMemorySize` set in `next.config.ts` if they do not)
   - [ ] **PERF-1 — Server: remove repeated reads** (no new staleness beyond the existing 1-hour account cache, no security change). Request memo in `withRoute` for `GET`; LiteLLM read and write paths read the account list through `getAllAccountsCached`, as the Phase 4R write routes already do (the account registry is not authorization data; residual risk recorded in Data Model — *Access Patterns*); `getVisibility` joins the parallel reads in `loadAuthorization`; add-member candidates use `BatchGetItem` (closes the LD26 follow-up); identical concurrent read-path LiteLLM `GET`s of the cacheable operations share one in-flight call, and a write path never joins one (LiteLLM spec — *Caching*). Security-scoped review (it touches `lib/api/respond.ts` and the authorization reads)
@@ -1577,10 +1578,10 @@ up building inside a unit; it never merges or skips the review.
   - [ ] **PERF-5 — Shared cache (Valkey)**: not built unless a trigger in `docs/future-improvements.md` — *Shared cache (Valkey)* is met
   - Decided with this task (user, 2026-11-17): the dashboard does not read LiteLLM's database (LiteLLM spec — *Network* stands); query data is not persisted in browser storage; `/api/*` stays `private, no-store`; DAX and CloudFront stay unused (Design System — *Technology decisions*)
   - Verify: the call-budget tests pass with the lowered budgets of each unit; back-to-back callers with different scopes get different rows from one cache entry (T14); a write followed by a read returns the new value; no write-path read comes from a cache or joins an in-flight read, except the account list (`getAllAccountsCached`, which is not authorization data); a second `no-cache` request for one key inside 10 seconds makes no upstream call; the LiteLLM read cache never exceeds its cap; a refresh with no new sync performs no rollup `Query`; after PERF-1b, an account written before it is still listed before and after the backfill
-- [ ] Verify `prefers-reduced-motion` is respected (animations disabled/reduced)
-- [ ] App-wide AEDT display (LiteLLM spec — LD20, decided 2026-11-15): render timestamps in `Australia/Sydney` with the zone label on every page (`SyncStatusBadge`, `format-last-run.ts`, tables); day buckets stay UTC (Rule 20.1); amend Rule 20 and the Design System *Component inventory* first. *Unit P5T (Round 5); Rule 20.15 and the Design System text landed with PC0.*
-- [ ] Populate `CommandMenu` with real data (departments, teams, users, services) *Unit P5C (Round 6).*
-- [ ] E2E tests with Playwright *Unit P5J (Round 6).*
+- [x] Verify `prefers-reduced-motion` is respected (animations disabled/reduced) *(T-P5R5, unit P5R; CI green on `main` at `b186a0b`, 2026-12-09)*
+- [x] App-wide AEDT display (LiteLLM spec — LD20, decided 2026-11-15): render timestamps in `Australia/Sydney` with the zone label on every page (`SyncStatusBadge`, `format-last-run.ts`, tables); day buckets stay UTC (Rule 20.1); amend Rule 20 and the Design System *Component inventory* first. *Unit P5T (Round 5); Rule 20.15 and the Design System text landed with PC0.* *(CI green on `main` at `b186a0b`, 2026-12-09)*
+- [x] Populate `CommandMenu` with real data (departments, teams, users, services) *Unit P5C (Round 6).* *(CI green on `main` at `b186a0b`, 2026-12-09)*
+- [x] E2E tests with Playwright *Unit P5J (Round 6).* *(CI green on `main` at `b186a0b`, 2026-12-09)*
   > The Playwright harness itself lands **before** Phase 5: the agent loop
   > (Rule 70) ships a headless smoke spec with every UI component or page
   > addition/modification, in `apps/dashboard/e2e/` against
