@@ -57,6 +57,7 @@ import { formatSydneyDate } from "@/lib/sydney-time";
 // decide every write again.
 const EnabledOperationsSchema = z.object({
   enabledOperations: z.array(z.string()),
+  configured: z.boolean().default(true),
 });
 
 // Create and link follows the LiteLLM edition and the createUser toggle: the
@@ -69,6 +70,7 @@ function useCanCreate(): boolean {
   );
   return (
     query.data?.status === "ok" &&
+    query.data.data.configured &&
     query.data.data.enabledOperations.includes("createUser")
   );
 }

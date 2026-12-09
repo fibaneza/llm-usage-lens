@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -1523,5 +1523,52 @@ describe("UsersPeoplePanel email cell truncation (RV-D7, D5)", () => {
     expect(email).toHaveAttribute("title", "ada@example.com");
     expect(cell).not.toHaveClass("truncate");
     expect(cell.className).not.toMatch(/max-w-/);
+  });
+});
+
+// LD37 ext. 2026-12-09 / LNC1: the derived canCreate (prop absent) is false
+// when the list answer says configured:false, even if it lists createUser.
+describe("UsersPeoplePanel derived canCreate when not configured (LD37 ext. 2026-12-09, LNC1)", () => {
+  it("a configured:false list answer listing createUser offers no Create LiteLLM user", async () => {
+    stub([NONE]);
+    const base = globalThis.fetch;
+    const capabilityCalls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/litellm/users") {
+          capabilityCalls.push(url.search);
+          return Promise.resolve(
+            apiResponse({
+              data: {
+                configured: false,
+                users: [],
+                page: 1,
+                pageSize: 1,
+                hasMore: false,
+                mayLink: true,
+                enabledOperations: ["createUser"],
+              },
+            }),
+          );
+        }
+        return base(input, init);
+      }),
+    );
+    renderWithProviders(
+      <UsersPeoplePanel
+        steps={STEPS.admin}
+        ownOid="oid-me"
+        authMethod="entra"
+        stepUp={stepUp}
+      />,
+    );
+    await screen.findByText("Cy Young");
+    await waitFor(() => expect(capabilityCalls.length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(
+      screen.queryByRole("button", { name: "Create LiteLLM user" }),
+    ).toBeNull();
   });
 });

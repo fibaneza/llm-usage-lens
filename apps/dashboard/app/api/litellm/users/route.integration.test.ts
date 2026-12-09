@@ -1685,10 +1685,47 @@ describe("GET /api/litellm/users not configured (LD37 ext. 2026-12-09, LNC1)", (
 describe("GET /api/litellm/users configured answers carry configured:true (LD37 ext. 2026-12-09, LNC1)", () => {
   it.each([
     ["list", ""],
+    ["team", "?team=team-a"],
     ["search", "?q=company"],
   ] as const)("%s mode", async (_mode, query) => {
     signInAs("admin");
     const { body } = await get(query);
     expect(body.data.configured).toBe(true);
+  });
+});
+
+// Order pinned (LD37 ext. 2026-12-09, LNC1): the refusals come before the
+// not-configured answer, which comes before any LiteLLM call.
+describe("GET /api/litellm/users refusals keep their order before not-configured (LD37 ext. 2026-12-09, LNC1)", () => {
+  beforeEach(async () => {
+    await clearTable();
+    await seedViews({ connection: false });
+    await seedMemberPeople();
+    installMemberWritesFake(state);
+  });
+
+  it("sort=spend while per-user cost is hidden is 400 before the not-configured answer (LD23)", async () => {
+    await enterProd();
+    signInAs("admin");
+    const { res } = await get("?sort=spend&dir=asc");
+    await expectError(res, 400, "BAD_REQUEST");
+    expect(state.fake.calls).toHaveLength(0);
+  });
+
+  it("a team above 200 members is 422 TOO_MANY_MEMBERS before the not-configured answer (LD34)", async () => {
+    const ids = Array.from(
+      { length: 201 },
+      (_, n) =>
+        `00000000-0000-4000-8000-0000000008${String(n).padStart(3, "0")}`,
+    );
+    for (let i = 0; i < ids.length; i += 25) {
+      await Promise.all(
+        ids.slice(i, i + 25).map((id) => seedMember(id, "team-u")),
+      );
+    }
+    signInAs("admin");
+    const { res } = await get("?team=team-u");
+    await expectError(res, 422, "TOO_MANY_MEMBERS");
+    expect(state.fake.calls).toHaveLength(0);
   });
 });
