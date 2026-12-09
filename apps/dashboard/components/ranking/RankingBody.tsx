@@ -12,7 +12,7 @@ import { sectionData } from "@/lib/query/section-data";
 import { RankingTable } from "./RankingTable";
 
 // The API caps a page at 100 rows; sorting, search and paging are client-side.
-const RANKING_LIMIT = "100";
+export const RANKING_LIMIT = "100";
 
 type RankingBodyProps = {
   range: DateRange;
@@ -75,7 +75,9 @@ export function RankingBody({
       <RankingTable
         current={rows}
         previous={
-          previousQuery.isPlaceholderData ? undefined : previousQuery.data?.rows
+          previousQuery.isPlaceholderData || rankingQuery.isPlaceholderData
+            ? undefined
+            : previousQuery.data?.rows
         }
         modelFilter={modelFilter}
         bodyOverride={bodyOverride}

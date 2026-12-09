@@ -20,6 +20,12 @@ import {
 } from "@/test/support/usage-empty-states";
 
 import { DepartmentDetailContent } from "./DepartmentDetailContent";
+import {
+  costFor,
+  expectNoDeltaWhileCurrentHeld,
+  FIRST,
+} from "@/test/support/range-switch";
+import { DepartmentDetailBody } from "./DepartmentDetailBody";
 
 // Source: implementation-phases Phase 4.4 (four sections: header with
 // DeltaBadge, sortable teams table via UsageTable, cost over time stacked by
@@ -778,5 +784,23 @@ describe("DepartmentDetailContent -- Design System -- Department Detail Page (DT
         .getByRole("link", { name: "Platform" })
         .getAttribute("href"),
     ).toBe("/dashboard/teams/team-a");
+  });
+});
+
+// Source: implementation-phases Performance and caching, T-PF2-3 (blocker B2);
+// Design System — Caching Strategy, "PERF-2 agent decisions".
+describe("DepartmentDetailBody -- placeholder data (T-PF2-3)", () => {
+  it("T-PF2-3: shows no delta while the current range is placeholder and only the previous range has resolved", async () => {
+    stubApi({
+      departmentDetail: (url) =>
+        apiResponse(
+          departmentDetailBody(departmentDetailFixture({ cost: costFor(url) })),
+        ),
+    });
+    const ui = (range: typeof FIRST) => (
+      <DepartmentDetailBody id="dept-eng" range={range} urlRange={{}} />
+    );
+    const view = renderWithProviders(ui(FIRST));
+    await expectNoDeltaWhileCurrentHeld(view, ui, "/api/departments/");
   });
 });

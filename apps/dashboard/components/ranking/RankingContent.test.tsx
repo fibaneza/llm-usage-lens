@@ -27,6 +27,13 @@ import {
 } from "@/test/support/usage-empty-states";
 
 import { RankingContent } from "./RankingContent";
+import {
+  costFor,
+  expectNoDeltaWhileCurrentHeld,
+  FIRST,
+} from "@/test/support/range-switch";
+import { primaryQueryFor } from "@/lib/query/prefetch";
+import { RankingBody } from "./RankingBody";
 
 // Source: implementation-phases Phase 4.2 (tasks and Verify: "all 4 tabs load,
 // sorting works, model filter updates results, CSV exports correctly"); Design
@@ -1708,5 +1715,57 @@ describe("RankingContent — price missing (PM-D1, PM-D2, PM-D6, T-PM3, T-PM4)",
     const [head = []] = await exportedLines(blobs);
 
     expect(head).not.toContain("Models without a price");
+  });
+});
+
+// Source: implementation-phases Performance and caching, T-PF2-3 (blocker B2);
+// Design System — Caching Strategy, "PERF-2 agent decisions".
+describe("RankingBody -- placeholder data (T-PF2-3)", () => {
+  it("T-PF2-3: shows no Trend badge while the current range is placeholder and only the previous range has resolved", async () => {
+    stubApi({
+      ranking: (url) =>
+        apiResponse(
+          rankingBody("departments", [
+            rankingRowFixture({
+              id: "dept-eng",
+              name: "Engineering",
+              cost: costFor(url),
+            }),
+          ]),
+        ),
+    });
+    const ui = (range: typeof FIRST) => (
+      <RankingBody
+        range={range}
+        tab="departments"
+        model={null}
+        modelFilter={null}
+      />
+    );
+    const view = renderWithProviders(ui(FIRST));
+    await expectNoDeltaWhileCurrentHeld(view, ui, "/api/ranking");
+  });
+});
+
+// Reviewer W2 / T-PF2-5: with no tab in the URL, the page's first ranking
+// request is exactly the one the sidebar prefetch warms.
+describe("RankingContent -- default request equals the prefetch key (T-PF2-5)", () => {
+  it("T-PF2-5: the page's default request carries the prefetch's tab and limit", async () => {
+    const api = stubApi({
+      ranking: () => apiResponse(rankingBody("departments", [])),
+    });
+    renderWithProviders(<RankingContent />, URL_PARAMS);
+    await waitFor(() =>
+      expect(api.rankingRequests().length).toBeGreaterThan(0),
+    );
+
+    const prefetched = primaryQueryFor(
+      "/dashboard/ranking",
+      new URLSearchParams(RANGE),
+    )?.queryKey[2] as Record<string, string>;
+    const sent = api
+      .rankingRequests()
+      .find((u) => u.searchParams.get("dateFrom") === RANGE.dateFrom);
+    expect(Object.fromEntries(sent?.searchParams ?? [])).toEqual(prefetched);
   });
 });

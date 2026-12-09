@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  MEMBER_SORT_KEYS,
+  MEMBER_SORT_COLUMNS,
   sortMembers,
   type SortableMember,
 } from "./member-sort";
@@ -13,7 +13,7 @@ import {
 // always ascending; stable) and T-TMV5 (one row per class).
 //
 // Contract for components/litellm/team/member-sort.ts (pure, no React):
-//   MEMBER_SORT_KEYS = ["member", "role", "joined", "spend", "budget"]
+//   MEMBER_SORT_COLUMNS = ["member", "role", "joined", "spend", "budget"]
 //   sortMembers(rows, key, dir) -> new array, rows never mutated; a null or
 //   unknown key returns the input order. A row is SortableMember:
 //   { id, name, role?: "lead" | "member", joinedAt?: ISO instant,
@@ -32,7 +32,7 @@ const order = (
 
 describe("sortMembers (T-TMV5, TMV-D4, OS-D3)", () => {
   it("lists the five sortable columns, never Actions (TMV-D4)", () => {
-    expect([...MEMBER_SORT_KEYS]).toEqual([
+    expect([...MEMBER_SORT_COLUMNS]).toEqual([
       "member",
       "role",
       "joined",

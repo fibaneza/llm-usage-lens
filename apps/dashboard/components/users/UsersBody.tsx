@@ -44,11 +44,15 @@ export function UsersBody({ range, urlRange }: UsersBodyProps) {
   if (rows.length === 0) {
     return (
       <UpdatingRegion updating={updating}>
-        <EmptyState
-          icon={Users}
-          title={`No users with usage between ${range.dateFrom} and ${range.dateTo}`}
-          description="Try a wider date range."
-        />
+        {updating ? (
+          <Skeleton className="h-40 w-full" />
+        ) : (
+          <EmptyState
+            icon={Users}
+            title={`No users with usage between ${range.dateFrom} and ${range.dateTo}`}
+            description="Try a wider date range."
+          />
+        )}
       </UpdatingRegion>
     );
   }
@@ -71,6 +75,7 @@ export function UsersBody({ range, urlRange }: UsersBodyProps) {
         }
         toolbarActions={({ rows: visibleRows, visibleColumnIds }) => (
           <ExportButton
+            disabled={updating}
             filename={`users-${range.dateFrom}-${range.dateTo}.csv`}
             columns={visibleColumnIds.flatMap((id) => csvColumns[id] ?? [])}
             rows={visibleRows}

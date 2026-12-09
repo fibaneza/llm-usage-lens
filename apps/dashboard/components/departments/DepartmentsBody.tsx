@@ -38,7 +38,10 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
   const departments = sectionData(departmentsQuery);
   const previous = useDepartments(rangeParams(previousRange(range)));
   // The previous period never feeds Change while its own request is pending.
-  const previousData = previous.isPlaceholderData ? undefined : previous.data;
+  const previousData =
+    previous.isPlaceholderData || departmentsQuery.isPlaceholderData
+      ? undefined
+      : previous.data;
   const columns = useMemo(() => departmentsColumns(urlRange), [urlRange]);
   const data = useMemo<DepartmentTableRow[]>(() => {
     const previousCosts = new Map(
@@ -68,11 +71,15 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
   if (departments.departments.length === 0) {
     return (
       <UpdatingRegion updating={updating}>
-        <EmptyState
-          icon={Building2}
-          title={`No departments with usage between ${range.dateFrom} and ${range.dateTo}`}
-          description="Try a wider date range."
-        />
+        {updating ? (
+          <Skeleton className="h-40 w-full" />
+        ) : (
+          <EmptyState
+            icon={Building2}
+            title={`No departments with usage between ${range.dateFrom} and ${range.dateTo}`}
+            description="Try a wider date range."
+          />
+        )}
       </UpdatingRegion>
     );
   }
@@ -94,6 +101,7 @@ export function DepartmentsBody({ range, urlRange }: DepartmentsBodyProps) {
         }
         toolbarActions={({ rows, visibleColumnIds }) => (
           <ExportButton
+            disabled={updating}
             filename={`departments-${range.dateFrom}-${range.dateTo}.csv`}
             columns={withPriceMissingColumn(
               visibleColumnIds.flatMap(

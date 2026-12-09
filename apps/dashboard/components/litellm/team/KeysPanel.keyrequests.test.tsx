@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import { queryKeys } from "@/lib/query/keys";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { LiteLLMSection } from "../LiteLLMSection";
@@ -324,7 +325,7 @@ describe("KeysPanel: the Approve and Reject dialogs (flow 9; T-L7-9)", () => {
   it("the open dialog survives a refetch that adds another request above it (dialog state lives outside the row)", async () => {
     let items = [request()];
     const api = stub({ items: () => items });
-    renderKeys();
+    const { client } = renderKeys();
     const u = user();
     await u.click(await screen.findByRole("button", { name: /^approve/i }));
     const dialog = await screen.findByRole("alertdialog");
@@ -342,7 +343,8 @@ describe("KeysPanel: the Approve and Reject dialogs (flow 9; T-L7-9)", () => {
       request(),
     ];
     const before = api.listCalls().length;
-    window.dispatchEvent(new Event("visibilitychange"));
+    // PERF-2: 60 s staleTime means focus no longer refetches; invalidate.
+    await client.invalidateQueries({ queryKey: queryKeys.litellm.all });
     await waitFor(() => expect(api.listCalls().length).toBeGreaterThan(before));
     await screen.findByText(/Bob Newcomer/);
     const still = screen.getByRole("alertdialog");

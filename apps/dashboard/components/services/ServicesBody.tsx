@@ -45,11 +45,15 @@ export function ServicesBody({ range, urlRange }: ServicesBodyProps) {
   if (rows.length === 0) {
     return (
       <UpdatingRegion updating={updating}>
-        <EmptyState
-          icon={Layers}
-          title={`No services with usage between ${range.dateFrom} and ${range.dateTo}`}
-          description="Try a wider date range."
-        />
+        {updating ? (
+          <Skeleton className="h-40 w-full" />
+        ) : (
+          <EmptyState
+            icon={Layers}
+            title={`No services with usage between ${range.dateFrom} and ${range.dateTo}`}
+            description="Try a wider date range."
+          />
+        )}
       </UpdatingRegion>
     );
   }
@@ -79,6 +83,7 @@ export function ServicesBody({ range, urlRange }: ServicesBodyProps) {
         }
         toolbarActions={({ rows: visibleRows, visibleColumnIds }) => (
           <ExportButton
+            disabled={updating}
             filename={`services-${range.dateFrom}-${range.dateTo}.csv`}
             columns={visibleColumnIds.flatMap((id) => csvColumns[id] ?? [])}
             rows={visibleRows}

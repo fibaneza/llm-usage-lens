@@ -77,19 +77,23 @@ export function TeamsBody({
         <div className="flex min-h-8 flex-wrap items-center gap-2">
           {filter}
         </div>
-        <EmptyState
-          icon={Users}
-          title={
-            department
-              ? "No results"
-              : `No teams with usage between ${range.dateFrom} and ${range.dateTo}`
-          }
-          description={
-            department
-              ? "Nothing matches this department. Try another one."
-              : "Try a wider date range."
-          }
-        />
+        {updating ? (
+          <Skeleton className="h-40 w-full" />
+        ) : (
+          <EmptyState
+            icon={Users}
+            title={
+              department
+                ? "No results"
+                : `No teams with usage between ${range.dateFrom} and ${range.dateTo}`
+            }
+            description={
+              department
+                ? "Nothing matches this department. Try another one."
+                : "Try a wider date range."
+            }
+          />
+        )}
       </UpdatingRegion>
     );
   }
@@ -112,6 +116,7 @@ export function TeamsBody({
         }
         toolbarActions={({ rows, visibleColumnIds }) => (
           <ExportButton
+            disabled={updating}
             filename={`teams-${range.dateFrom}-${range.dateTo}.csv`}
             columns={withPriceMissingColumn(
               visibleColumnIds.flatMap((id) => TEAMS_CSV_COLUMNS[id] ?? []),

@@ -25,6 +25,12 @@ import {
 } from "@/test/support/usage-empty-states";
 
 import { DepartmentsContent } from "./DepartmentsContent";
+import {
+  costFor,
+  expectNoDeltaWhileCurrentHeld,
+  FIRST,
+} from "@/test/support/range-switch";
+import { DepartmentsBody } from "./DepartmentsBody";
 
 // Source: implementation-phases Phase 4.3 (tasks and Verify: "links navigate
 // to detail pages"; "Tests: empty state when no departments"); Data Model --
@@ -1054,3 +1060,82 @@ describe("DepartmentsContent — price missing (PM-D2, PM-D6, T-PM4)", () => {
     expect(eng?.[head.indexOf("Models without a price")]).toBe("1");
   });
 });
+
+// Source: implementation-phases Performance and caching, T-PF2-3 (blocker B2);
+// Design System — Caching Strategy, "PERF-2 agent decisions" (a badge needs
+// neither period to be placeholder data).
+describe("DepartmentsBody -- placeholder data (T-PF2-3)", () => {
+  it("T-PF2-3: shows no Change badge while the current range is placeholder and only the previous range has resolved", async () => {
+    stubApi({
+      departments: (url) =>
+        apiResponse(
+          departmentsBody([
+            departmentRowFixture({
+              departmentId: "dept-eng",
+              departmentName: "Engineering",
+              cost: costFor(url),
+            }),
+          ]),
+        ),
+    });
+    const ui = (range: typeof FIRST) => (
+      <DepartmentsBody range={range} urlRange={{}} />
+    );
+    const view = renderWithProviders(ui(FIRST));
+    await expectNoDeltaWhileCurrentHeld(view, ui, "/api/departments");
+  });
+
+  // Design System -- Caching Strategy, PERF-2 agent decisions (reviewer W1).
+  it("T-PF2-3: while placeholder, Export CSV is disabled", async () => {
+    stubApi({
+      departments: () =>
+        apiResponse(
+          departmentsBody([
+            departmentRowFixture({
+              departmentId: "dept-eng",
+              departmentName: "Engineering",
+            }),
+          ]),
+        ),
+    });
+    const ui = (range: typeof FIRST) => (
+      <DepartmentsBody range={range} urlRange={{}} />
+    );
+    const view = renderWithProviders(ui(FIRST));
+    await screen.findByRole("link", { name: "Engineering" });
+    expect(screen.getByRole("button", { name: /export/i })).toBeEnabled();
+
+    const hold = holdFetch(
+      (url) =>
+        url.pathname === "/api/departments" &&
+        url.searchParams.get("dateFrom") === SECOND_FROM,
+    );
+    view.rerender(ui({ dateFrom: SECOND_FROM, dateTo: "2026-02-20" }));
+    await hold.arrived;
+    expect(screen.getByRole("button", { name: /export/i })).toBeDisabled();
+    hold.release();
+  });
+
+  it("T-PF2-3: while placeholder, the empty state does not claim the old data's emptiness for the new range", async () => {
+    stubApi({ departments: () => apiResponse(departmentsBody([])) });
+    const ui = (range: typeof FIRST) => (
+      <DepartmentsBody range={range} urlRange={{}} />
+    );
+    const view = renderWithProviders(ui(FIRST));
+    await screen.findByText(/No departments with usage between 2026-01-11/);
+
+    const hold = holdFetch(
+      (url) =>
+        url.pathname === "/api/departments" &&
+        url.searchParams.get("dateFrom") === SECOND_FROM,
+    );
+    view.rerender(ui({ dateFrom: SECOND_FROM, dateTo: "2026-02-20" }));
+    await hold.arrived;
+    expect(
+      screen.queryByText(/No departments with usage between 2026-02-11/),
+    ).toBeNull();
+    hold.release();
+    await screen.findByText(/No departments with usage between 2026-02-11/);
+  });
+});
+const SECOND_FROM = "2026-02-11";

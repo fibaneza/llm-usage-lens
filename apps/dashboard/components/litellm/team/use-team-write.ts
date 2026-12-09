@@ -5,6 +5,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { ApiRequestError, mutateApi } from "@/lib/query/fetch-api";
+import { queryKeys } from "@/lib/query/keys";
 
 export type TeamRead = "detail" | "members" | "keys";
 
@@ -61,8 +62,8 @@ export function useTeamWrite(teamId: string) {
         client.invalidateQueries({
           queryKey:
             read === "detail"
-              ? ["litellm", "team", id]
-              : ["litellm", "team", id, read],
+              ? queryKeys.litellm.team(id)
+              : queryKeys.litellm.team(id, read),
           exact: true,
         }),
       ),

@@ -1,5 +1,5 @@
-import { screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithQueryClient } from "@/test/support/render-providers";
 
@@ -250,5 +250,57 @@ describe("DashboardLayout authorization read failure (review round 2, D2)", () =
         name,
       ).not.toBeInTheDocument();
     }
+  });
+});
+
+// Source: implementation-phases Performance and caching, T-PF2-4 (reviewer W3);
+// Design System -- Caching Strategy, PERF-2: SyncInvalidator is mounted only for
+// callers who see the sync status, so no one else gets the extra request.
+describe("DashboardLayout sync-status request (T-PF2-4)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubFetch() {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({ data: { state: "never-synced" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return () =>
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes("/api/sync-status"),
+      );
+  }
+
+  it("T-PF2-4: a non-global layout makes no /api/sync-status request", async () => {
+    const syncCalls = stubFetch();
+    authMock.mockResolvedValue({ user: { oid: "u", roles: [] } });
+    scopeForMock.mockResolvedValue({
+      ...GLOBAL_SCOPE,
+      global: false,
+      teamScopes: new Set(["team-a"]),
+    });
+    manageMock.mockResolvedValue(FLAGS_LEAD);
+
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
+    await screen.findByText("page body");
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(syncCalls()).toHaveLength(0);
+  });
+
+  it("T-PF2-4: a global layout does read the sync status (the control for the case above)", async () => {
+    const syncCalls = stubFetch();
+    authMock.mockResolvedValue({ user: { oid: "u", roles: [] } });
+    scopeForMock.mockResolvedValue(GLOBAL_SCOPE);
+    manageMock.mockResolvedValue(FLAGS_ADMIN);
+
+    renderWithQueryClient(
+      await DashboardLayout({ children: <p>page body</p> }),
+    );
+
+    await waitFor(() => expect(syncCalls().length).toBeGreaterThan(0));
   });
 });

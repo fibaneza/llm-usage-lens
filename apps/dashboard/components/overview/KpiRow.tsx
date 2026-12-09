@@ -7,6 +7,7 @@ import { formatUsd } from "@/components/charts/chart-data";
 import { DeltaBadge } from "@/components/display/DeltaBadge";
 import { IncompleteNote } from "@/components/display/IncompleteNote";
 import { MetricCard } from "@/components/display/MetricCard";
+import { UpdatingRegion } from "@/components/display/UpdatingRegion";
 import { KpiSkeleton } from "@/components/display/KpiSkeleton";
 import { useOverview } from "@/hooks/useOverview";
 import { type DateRange, previousRange } from "@/lib/date-range";
@@ -59,9 +60,9 @@ export function KpiRow({ range }: KpiRowProps) {
       : MODEL_META[overview.mostUsedModel].displayName;
 
   return (
-    <div
+    <UpdatingRegion
+      updating={overviewQuery.isPlaceholderData}
       className={KPI_GRID}
-      aria-busy={overviewQuery.isPlaceholderData ? "true" : undefined}
     >
       <MetricCard
         title="Total Cost"
@@ -72,7 +73,8 @@ export function KpiRow({ range }: KpiRowProps) {
             <DeltaBadge
               current={overview.totalCost}
               previous={
-                previousOverview.isPlaceholderData
+                previousOverview.isPlaceholderData ||
+                overviewQuery.isPlaceholderData
                   ? null
                   : (previousOverview.data?.totalCost ?? null)
               }
@@ -109,6 +111,6 @@ export function KpiRow({ range }: KpiRowProps) {
         value={countFormatter.format(overview.activeAccounts)}
         icon={Building2}
       />
-    </div>
+    </UpdatingRegion>
   );
 }

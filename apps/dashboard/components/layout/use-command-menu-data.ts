@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  DepartmentsResponseSchema,
-  OrgUnitsSchema,
-  ServicesResponseSchema,
-  TeamsResponseSchema,
-  UsersResponseSchema,
-} from "@llm-usage-lens/shared";
+import { OrgUnitsSchema } from "@llm-usage-lens/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
 import { useMemo, useState } from "react";
@@ -17,6 +11,12 @@ import { dateRangeSearchParams } from "@/lib/date-range-search-params";
 import { navGroupsFor, type NavScope } from "@/lib/nav";
 import { fetchApi } from "@/lib/query/fetch-api";
 import { queryKeys } from "@/lib/query/keys";
+import {
+  departmentsQueryOptions,
+  servicesQueryOptions,
+  teamsQueryOptions,
+  usersQueryOptions,
+} from "@/lib/query/options";
 
 export type EntityGroupKey = "departments" | "teams" | "services" | "users";
 
@@ -57,27 +57,21 @@ export function useCommandMenuData(scope: NavScope, open: boolean) {
   );
   const global = hrefs.has(DEPARTMENTS_HREF);
   const lead = !global && hrefs.has(MANAGE_TEAM_HREF);
-  const qs = new URLSearchParams(params).toString();
 
   const departments = useQuery({
-    queryKey: queryKeys.rollups.departments(params),
-    queryFn: () =>
-      fetchApi(`/api/departments?${qs}`, DepartmentsResponseSchema),
+    ...departmentsQueryOptions(params),
     enabled: (opened || open) && global,
   });
   const teams = useQuery({
-    queryKey: queryKeys.rollups.teams(params),
-    queryFn: () => fetchApi(`/api/teams?${qs}`, TeamsResponseSchema),
+    ...teamsQueryOptions(params),
     enabled: (opened || open) && global,
   });
   const services = useQuery({
-    queryKey: queryKeys.rollups.services(params),
-    queryFn: () => fetchApi(`/api/services?${qs}`, ServicesResponseSchema),
+    ...servicesQueryOptions(params),
     enabled: (opened || open) && global,
   });
   const users = useQuery({
-    queryKey: queryKeys.rollups.users(params),
-    queryFn: () => fetchApi(`/api/users?${qs}`, UsersResponseSchema),
+    ...usersQueryOptions(params),
     enabled: (opened || open) && global,
   });
   const orgUnits = useQuery({

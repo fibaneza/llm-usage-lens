@@ -8,9 +8,11 @@ import { parseAsStringLiteral } from "nuqs";
 // in the shareable link. A tab change pushes a history entry so Back steps
 // through the tabs; the model filter keeps the default replace (Design System —
 // Ranking Page, RTH1).
+export const RANKING_DEFAULT_TAB = "departments";
+
 export const rankingSearchParams = {
   tab: parseAsStringLiteral(RANKING_TABS)
-    .withDefault("departments")
+    .withDefault(RANKING_DEFAULT_TAB)
     .withOptions({ clearOnDefault: false, history: "push" }),
   model: parseAsStringLiteral(MODEL_KEYS),
 };

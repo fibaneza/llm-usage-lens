@@ -47,6 +47,15 @@ describe("query keys come from lib/query/keys.ts (T-PF2-1)", () => {
     expect(offenders(/queryKey\s*:\s*\[/g)).toEqual([]);
   });
 
+  // Reviewer B4: a literal that starts on the next line or sits in a
+  // conditional (`queryKey: cond ? ["a"] : ["b"]`) escapes the check above.
+  // The scan spans newlines up to the end of the property (a `,` or `}` that
+  // is not inside the literal), so any array literal that starts with a string
+  // in the value is caught.
+  it("T-PF2-1: no queryKey value contains an array literal, across lines or in a conditional", () => {
+    expect(offenders(/queryKey\s*:[^,}]*?\[\s*["'`]/g)).toEqual([]);
+  });
+
   it("T-PF2-1: no queryKey is a local variable or module constant (the key is a factory call)", () => {
     // `queryKey: key`, `queryKey: RULES_KEY`; a call or member access such as
     // `queryKey: queryKeys.access.all` has a `.` or `(` after the name.

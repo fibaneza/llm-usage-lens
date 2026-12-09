@@ -20,7 +20,7 @@ export function renderWithProviders(
     // Spy on URL writes (nuqs) to assert what a control persisted.
     onUrlUpdate?: OnUrlUpdateFunction;
   } = {},
-): RenderResult {
+): ReturnType<typeof render> & { client: QueryClient } {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -36,7 +36,7 @@ export function renderWithProviders(
       </QueryClientProvider>
     );
   }
-  return render(ui, { wrapper: Wrapper });
+  return Object.assign(render(ui, { wrapper: Wrapper }), { client });
 }
 
 // Test-only: a bare TanStack Query provider for components that read the client

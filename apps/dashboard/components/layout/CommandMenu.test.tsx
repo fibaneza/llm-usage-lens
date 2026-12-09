@@ -11,6 +11,7 @@ import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NavScope } from "@/lib/nav";
+import { queryKeys } from "@/lib/query/keys";
 import { CommandMenu } from "./CommandMenu";
 
 const mockPush = vi.fn<(href: string) => void>();
@@ -524,9 +525,9 @@ describe("CommandMenu with real data (P5C)", () => {
     const user = await openMenu(READER);
     await group("Teams");
 
-    for (const key of ["departments", "teams", "services", "users"]) {
+    for (const key of ["departments", "teams", "services", "users"] as const) {
       expect(requested).toContain(`/api/${key}?${RANGE}`);
-      expect(client.getQueryData([key, PARAMS])).toBeDefined();
+      expect(client.getQueryData(queryKeys.rollups[key](PARAMS))).toBeDefined();
     }
     expect(requested).toHaveLength(4);
 
@@ -535,6 +536,29 @@ describe("CommandMenu with real data (P5C)", () => {
     await user.keyboard("{Meta>}k{/Meta}");
     await screen.findByRole("dialog");
     expect(requested).toHaveLength(4);
+  });
+
+  // T-PF2-2 (reviewer B3); Design System -- Caching Strategy: rollup reads stay
+  // fresh for 10 min. The test client has no provider defaults, so the menu's
+  // reads must carry the stale time themselves (the shared options factories).
+  it("the menu's four rollup reads use the 10 min rollup stale time (T-PF2-2)", async () => {
+    stubFetch(
+      listsHandler({
+        departments: [dept("dept-eng", "Engineering")],
+        teams: [team("team-a", "Alpha")],
+        services: [service("chat")],
+        users: [person("ada@example.com")],
+      }),
+    );
+    await openMenu(READER);
+    await group("Teams");
+
+    for (const key of ["departments", "teams", "services", "users"] as const) {
+      const query = client
+        .getQueryCache()
+        .find({ queryKey: queryKeys.rollups[key](PARAMS) });
+      expect(query?.observers[0]?.options.staleTime, key).toBe(10 * 60_000);
+    }
   });
 
   // P5C-D1 / Rule 40.5: the menu's own range falls back like the pages' do.
@@ -550,7 +574,7 @@ describe("CommandMenu with real data (P5C)", () => {
     const params = Object.fromEntries(
       new URL(asked ?? "", "http://x").searchParams,
     );
-    expect(client.getQueryData(["teams", params])).toBeDefined();
+    expect(client.getQueryData(queryKeys.rollups.teams(params))).toBeDefined();
   });
 
   // Rule 40.5 / Design System - Caching Strategy: nothing in browser storage.

@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
+import { RANKING_LIMIT } from "@/components/ranking/RankingBody";
+import {
+  RANKING_DEFAULT_TAB,
+  rankingSearchParams,
+} from "@/lib/ranking-search-params";
+
 import { queryKeys } from "./keys";
-import { departmentsQueryOptions, overviewQueryOptions } from "./options";
+import {
+  departmentsQueryOptions,
+  overviewQueryOptions,
+  rankingQueryOptions,
+} from "./options";
 import { primaryQueryFor } from "./prefetch";
 
 // Source: implementation-phases — Performance and caching, T-PF2-5; Design
@@ -52,5 +62,23 @@ describe("primaryQueryFor (T-PF2-5)", () => {
 
   it("T-PF2-5: an unknown path has no primary query", () => {
     expect(primaryQueryFor("/dashboard/nope", PARAMS)).toBeNull();
+  });
+});
+
+// Reviewer W2: the Ranking prefetch must fill the entry the page reads, so its
+// limit and tab are the page's own constants, not copies.
+describe("primaryQueryFor -- Ranking key equals the page's key (T-PF2-5)", () => {
+  it("T-PF2-5: the default tab constant is the page's URL-state default", () => {
+    expect(RANKING_DEFAULT_TAB).toBe(rankingSearchParams.tab.defaultValue);
+  });
+
+  it("T-PF2-5: the prefetch key is built from the page's exported limit and default tab", () => {
+    expect(primaryQueryFor("/dashboard/ranking", PARAMS)?.queryKey).toEqual(
+      rankingQueryOptions({
+        ...RANGE,
+        tab: RANKING_DEFAULT_TAB,
+        limit: RANKING_LIMIT,
+      }).queryKey,
+    );
   });
 });

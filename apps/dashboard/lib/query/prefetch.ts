@@ -1,3 +1,4 @@
+import { RANKING_LIMIT } from "@/components/ranking/RankingBody";
 import { resolveUrlRange } from "@/lib/date-range";
 import type { DateRangePreset } from "@/lib/date-range";
 import {
@@ -8,20 +9,19 @@ import {
   teamsQueryOptions,
   usersQueryOptions,
 } from "@/lib/query/options";
+import { RANKING_DEFAULT_TAB } from "@/lib/ranking-search-params";
 
 // Source: Design System — Caching Strategy, "Prefetch on intent" (PERF-2): a
 // sidebar link prefetches the one query its page needs first, with the same
 // options object the page's hook uses, so the prefetch fills the entry the page
-// reads. Pages with no rollup read (Settings, Audit, the management pages, My
-// usage) have none: returns null.
+// reads. Pages with no rollup read (Settings, Audit, the management pages) have
+// none, and My usage (it has a rollup read) is excluded by decision because its
+// first read depends on identity: returns null.
 export type PrimaryQuery = {
   queryKey: readonly unknown[];
   queryFn: () => Promise<unknown>;
   staleTime: number;
 };
-
-const RANKING_LIMIT = "100";
-const RANKING_DEFAULT_TAB = "departments";
 
 export function primaryQueryFor(
   href: string,

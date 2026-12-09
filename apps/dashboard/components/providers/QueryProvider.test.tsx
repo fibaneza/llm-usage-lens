@@ -64,3 +64,36 @@ describe("QueryProvider + hooks", () => {
     );
   });
 });
+
+// Source: implementation-phases Performance and caching, T-PF2-2 (reviewer B3);
+// Design System -- Caching Strategy ("rollup reads 10 min, LiteLLM reads 60 s"):
+// a query that does not use the options factory (a LiteLLM-keyed read written
+// inline, the command menu's rollup reads) still gets its family's stale time
+// from the provider's query defaults.
+describe("QueryProvider -- stale time per key family (T-PF2-2)", () => {
+  it('T-PF2-2: a ["litellm", ...] key resolves a 60 s stale time', () => {
+    const { result } = renderHook(() => useQueryClient(), { wrapper });
+    expect(
+      result.current.defaultQueryOptions({
+        queryKey: ["litellm", "team", "t1"],
+      }).staleTime,
+    ).toBe(60_000);
+  });
+
+  it('T-PF2-2: a ["rollups", ...] key resolves a 10 min stale time', () => {
+    const { result } = renderHook(() => useQueryClient(), { wrapper });
+    expect(
+      result.current.defaultQueryOptions({
+        queryKey: ["rollups", "overview", { dateFrom: "2026-01-01" }],
+      }).staleTime,
+    ).toBe(10 * 60_000);
+  });
+
+  it("T-PF2-2: any other key keeps the 5 min default", () => {
+    const { result } = renderHook(() => useQueryClient(), { wrapper });
+    expect(
+      result.current.defaultQueryOptions({ queryKey: ["access", "members"] })
+        .staleTime,
+    ).toBe(5 * 60_000);
+  });
+});

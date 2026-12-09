@@ -56,9 +56,10 @@ export function DepartmentDetailBody({
   const previousQuery = useDepartment(id, rangeParams(previousRange(range)));
   const notFound = isNotFound(currentQuery.error) && !currentQuery.isFetching;
   const department = notFound ? undefined : sectionData(currentQuery);
-  const previous = previousQuery.isPlaceholderData
-    ? undefined
-    : previousQuery.data;
+  const previous =
+    previousQuery.isPlaceholderData || currentQuery.isPlaceholderData
+      ? undefined
+      : previousQuery.data;
   const stats = useMemo(
     () =>
       department ? departmentHeaderStats(department, previous) : undefined,

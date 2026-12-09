@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, apiResponse } from "@/test/fakes/api-stubs";
+import { queryKeys } from "@/lib/query/keys";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { LiteLLMSection } from "./LiteLLMSection";
@@ -490,12 +491,14 @@ describe("My usage: Create and reveal once (flow 5; LT9, LT39; T-L7-9)", () => {
 
   it("the dialog also survives a refetch triggered while it is open (window focus)", async () => {
     const api = stub({ items: () => APPROVED });
-    renderMyUsage();
+    const { client } = renderMyUsage();
     const u = user();
     await u.click(await screen.findByRole("button", REVEAL));
     await screen.findByRole("dialog", { name: /key generated/i });
     const before = api.gets().length;
-    window.dispatchEvent(new Event("visibilitychange"));
+    // PERF-2: LiteLLM reads have a 60 s staleTime, so a focus no longer
+    // refetches; an invalidation is the refetch that still proves the point.
+    await client.invalidateQueries({ queryKey: queryKeys.litellm.all });
     await waitFor(() => expect(api.gets().length).toBeGreaterThan(before));
     expect(screen.getByText(VALUE)).toBeVisible();
   });

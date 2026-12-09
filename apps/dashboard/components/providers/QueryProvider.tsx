@@ -5,7 +5,12 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { ApiRequestError } from "@/lib/query/fetch-api";
-import { QUERY_GC_TIME_MS } from "@/lib/query/options";
+import { queryKeys } from "@/lib/query/keys";
+import {
+  LITELLM_STALE_TIME_MS,
+  QUERY_GC_TIME_MS,
+  ROLLUP_STALE_TIME_MS,
+} from "@/lib/query/options";
 
 const STALE_TIME_MS = 5 * 60 * 1000;
 const MAX_RETRIES = 3;
@@ -17,17 +22,25 @@ function shouldRetry(failureCount: number, error: Error): boolean {
 }
 
 export function QueryProvider({ children }: { children: ReactNode }) {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: STALE_TIME_MS,
-            gcTime: QUERY_GC_TIME_MS,
-            retry: shouldRetry,
-          },
+  const [client] = useState(() => {
+    const created = new QueryClient({
+      defaultOptions: {
+        queries: {
+          staleTime: STALE_TIME_MS,
+          gcTime: QUERY_GC_TIME_MS,
+          retry: shouldRetry,
         },
-      }),
-  );
+      },
+    });
+    // Design System — Caching Strategy: the spec staleTimes also apply to
+    // reads keyed by prefix that do not use an options factory (PERF-2).
+    created.setQueryDefaults(queryKeys.litellm.all, {
+      staleTime: LITELLM_STALE_TIME_MS,
+    });
+    created.setQueryDefaults(queryKeys.rollups.all, {
+      staleTime: ROLLUP_STALE_TIME_MS,
+    });
+    return created;
+  });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
