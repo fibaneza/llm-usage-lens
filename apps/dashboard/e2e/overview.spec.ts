@@ -13,6 +13,10 @@ import { signInAsTestUser } from "./support/session";
 // requests to /api/overview and /api/sync-status are fulfilled from fixtures so
 // the assertions are deterministic and independent of whatever DynamoDB Local
 // holds (Rule 60.24 — no flaky data); one test runs against the real route.
+// PERF-4 (T-PF4-1): the first paint is prefetched on the server, so a browser
+// fixture never sees the URL range. Each fixture case therefore opens the URL
+// range (server data) and then changes the range client-side with a preset
+// click, the only path that goes through the mocked /api/overview.
 const OVERVIEW_URL = /\/api\/overview(\?|$)/;
 const SYNC_STATUS_URL = /\/api\/sync-status(\?|$)/;
 
@@ -39,6 +43,17 @@ function presetRange(days: number) {
 
 function priorRange(days: number) {
   return { dateFrom: utcDay(-(2 * days - 1)), dateTo: utcDay(-days) };
+}
+
+// Opens the page on the URL range (server-prefetched, real seed) and switches to
+// a preset in the browser, so the preset's range is fetched from the mocked
+// /api/overview. T-PF4-1: only a client-side range change reaches the route.
+async function openViaPreset(page: Page, days: 7 | 30 = 7) {
+  await page.goto(`/dashboard?${RANGE_QUERY}`);
+  await waitForHydration(page);
+  await page
+    .getByRole("button", { name: new RegExp(`last ${days} days`, "i") })
+    .click();
 }
 
 const RANGE = { dateFrom: "2026-01-11", dateTo: "2026-01-20" };
@@ -180,8 +195,7 @@ test.describe("overview page", () => {
     await fulfillJson(page, OVERVIEW_URL, overviewBody());
     await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
 
-    await page.goto(`/dashboard?${RANGE_QUERY}`);
-    await waitForHydration(page);
+    await openViaPreset(page);
 
     // 1. KPI row
     for (const title of [
@@ -244,7 +258,8 @@ test.describe("overview page", () => {
   test("shows the neutral 'No sync yet' state when SyncStatus is missing", async ({
     page,
   }) => {
-    await fulfillJson(page, OVERVIEW_URL, overviewBody());
+    // T-PF4-1: /api/overview is not requested on first paint; the sync card
+    // is the behaviour under test, so no overview fixture is needed.
     await fulfillJson(page, SYNC_STATUS_URL, NEVER_SYNCED_BODY);
 
     await page.goto(`/dashboard?${RANGE_QUERY}`);
@@ -261,7 +276,11 @@ test.describe("overview page", () => {
     await expect(content(page).getByRole("alert")).toHaveCount(0);
   });
 
-  test("shows skeletons while /api/overview is slow, then the content", async ({
+  // Phase 4.1 Verify "skeletons show during load" for a client fetch. With the
+  // first paint prefetched (T-PF4-1) a range change keeps the previous data in
+  // a busy region instead of a skeleton (Design System - Caching Strategy,
+  // PERF-2); the skeleton itself is asserted in OverviewContent.test.tsx.
+  test("shows the busy updating state while /api/overview is slow, then the content", async ({
     page,
   }) => {
     let release: () => void = () => {};
@@ -275,19 +294,19 @@ test.describe("overview page", () => {
     await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
 
     try {
-      await page.goto(`/dashboard?${RANGE_QUERY}`);
-      await waitForHydration(page);
+      await openViaPreset(page);
 
-      // KPI row + three chart sections each hold their own skeleton.
-      await expect
-        .poll(() => page.locator(SKELETONS).count())
-        .toBeGreaterThanOrEqual(4);
-      await expect(metric(page, "Total Cost")).toHaveCount(0);
+      await expect(
+        page.locator('main [aria-busy="true"]').first(),
+      ).toBeVisible();
+      await expect(metric(page, "Total Cost")).not.toContainText("$1,234.56");
+      await expect(content(page).getByRole("alert")).toHaveCount(0);
     } finally {
       release();
     }
 
     await expect(metric(page, "Total Cost")).toContainText("$1,234.56");
+    await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
     await expect(page.locator(SKELETONS)).toHaveCount(0);
   });
 
@@ -303,8 +322,7 @@ test.describe("overview page", () => {
     );
     await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
 
-    await page.goto(`/dashboard?${RANGE_QUERY}`);
-    await waitForHydration(page);
+    await openViaPreset(page);
 
     const alerts = content(page).getByRole("alert");
     await expect(alerts).toHaveCount(4);
@@ -387,9 +405,9 @@ test.describe("overview page", () => {
     });
     await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
 
-    // No range in the URL -> the default 30-day preset.
-    await page.goto("/dashboard");
-    await waitForHydration(page);
+    // T-PF4-1: the URL range is server-prefetched, so the 30-day fixture
+    // arrives through the browser by choosing the 30-day preset.
+    await openViaPreset(page, 30);
     await expect(metric(page, "Total Cost")).toContainText("$1,234.56");
     expect(requested).toContainEqual(thirty);
     expect(requested).toContainEqual(priorRange(30));
@@ -477,11 +495,15 @@ test.describe("overview page", () => {
     page.on("pageerror", (error) => pageErrors.push(error));
     const consoleErrors = collectConsoleErrors(page);
 
+    // First paint is server-prefetched (T-PF4-1); a preset change then proves
+    // the real /api/overview still answers 200 from the browser.
+    await page.goto("/dashboard");
+    await waitForHydration(page);
+    await expect(metric(page, "Total Cost")).toBeVisible();
     const overviewResponse = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/overview",
     );
-    await page.goto("/dashboard");
-    await waitForHydration(page);
+    await page.getByRole("button", { name: /last 7 days/i }).click();
 
     expect((await overviewResponse).status()).toBe(200);
     for (const title of [
@@ -517,7 +539,9 @@ test.describe("overview page", () => {
 });
 
 // The previous period of RANGE (same length, ending the day before it starts).
-const PREVIOUS_FROM = "2026-01-01";
+// openViaPreset(7) fetches the 7-day preset; its comparison period ends the day
+// before it starts.
+const PREVIOUS_FROM = priorRange(7).dateFrom;
 
 // Serves the current period from `overviewBody()` and the comparison period
 // with a different total, so the Total Cost card renders a DeltaBadge.
@@ -669,7 +693,7 @@ test.describe("overview page - loaded state", () => {
       await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
       await page.setViewportSize({ width, height: 900 });
 
-      await page.goto(`/dashboard?${RANGE_QUERY}`);
+      await openViaPreset(page);
       await waitForLoadedOverview(page);
 
       const widths = await page.evaluate(() => ({
@@ -730,7 +754,7 @@ test.describe("overview page - loaded state", () => {
       });
       await page.setViewportSize({ width: 1440, height: 900 });
 
-      await page.goto(`/dashboard?${RANGE_QUERY}`);
+      await openViaPreset(page);
       await waitForLoadedOverview(page);
 
       await expect(
@@ -782,8 +806,7 @@ test.describe("overview page - loaded state", () => {
     });
     await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
 
-    await page.goto(`/dashboard?${RANGE_QUERY}`);
-    await waitForHydration(page);
+    await openViaPreset(page);
     const alerts = content(page).getByRole("alert");
     await expect(alerts).toHaveCount(4);
 
@@ -830,8 +853,7 @@ test.describe("overview page - price missing (T-PM6)", () => {
     await fulfillJson(page, SYNC_STATUS_URL, syncedBody());
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await page.goto(`/dashboard?${RANGE_QUERY}`);
-    await waitForHydration(page);
+    await openViaPreset(page);
 
     const totalCost = metric(page, "Total Cost");
     await expect(totalCost).toContainText("$1,234.56");
