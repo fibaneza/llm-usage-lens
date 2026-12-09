@@ -59,7 +59,9 @@ open …"): the remaining Phase 5 units (P5A, P5R, P5C, P5J, P5W), unit PM1,
 PR1 (after CL4), CL6 (after PERF-1b and CL5) and the Phase 5 **PERF-1b**
 task may run in parallel with LiteLLM units L7 and L8, and PERF-1b before PERF-0 and PERF-1, at the user's direction
 (implementation-phases — *Round 6*). PERF-0, PERF-1, PERF-2, PERF-3 and
-PERF-4 keep their place and still wait for the user.
+PERF-4 keep their place and ~~still wait for the user~~ *(started
+2026-12-09, user: "Do 1 to 6", the PERF units being item 5; built in order
+PERF-0 → PERF-4, implementation-phases — *Performance and caching*)*.
 Reason (Rule 00.3): PERF-1b is a dashboard-side index change the collector's
 deploy waits for; PERF-0 and PERF-1 are caching work with no such
 dependency; L7 and L8 touch files disjoint from the Phase 5 units, except Management →
