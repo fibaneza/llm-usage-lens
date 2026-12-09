@@ -233,8 +233,9 @@ export class CollectorStack extends Stack {
           },
         },
       }),
-      // CL6-D1: the registry read is a Query on the accounts index, limited
-      // to the ACCOUNTS partition; no Scan.
+      // CL6-D2: the registry read is a Query on the accounts index, limited
+      // to the ACCOUNTS partition; no Scan. ForAllValues passes when the key
+      // is absent, so Null = false requires it.
       new iam.PolicyStatement({
         actions: ["dynamodb:Query"],
         resources: [`${arns.tableArn}/index/${GSI1_NAME}`],
@@ -242,9 +243,10 @@ export class CollectorStack extends Stack {
           "ForAllValues:StringLike": {
             "dynamodb:LeadingKeys": [ACCOUNTS_GSI1PK],
           },
+          Null: { "dynamodb:LeadingKeys": "false" },
         },
       }),
-      // CL6-D2: the migration-marker GetItem, limited to the SYSTEM partition.
+      // CL6-D1: the migration-marker GetItem, limited to the SYSTEM partition.
       new iam.PolicyStatement({
         actions: ["dynamodb:GetItem"],
         resources: [arns.tableArn],

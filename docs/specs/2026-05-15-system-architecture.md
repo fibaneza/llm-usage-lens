@@ -671,13 +671,15 @@ note, so the merge is tested without AWS and the OpenTelemetry provider
 stays a later swap; a fifth Vitest project, `collector`, runs its unit
 tests in Node.)
 
-**Registry read (agent decision, 2026-12-01, CL3 review).** The CL3
+~~**Registry read (agent decision, 2026-12-01, CL3 review).** The CL3
 account-registry reader is a `Scan` filtered to `ACCT#*` / `META`, for
 DynamoDB Local and v1 testing only: a `Scan` needs `dynamodb:Scan` on the
 whole table, which Platform — *Data isolation* does not allow the collector.
 The deploy waits for PERF-1b, after which the reader uses the registry
 index by `Query` (implementation-phases — Phase 6 *Tasks*, Deploy
-prerequisite).
+prerequisite).~~ *(Superseded 2026-12-09 by unit CL6: the reader is a
+`Query` on the registry index and the role holds no `dynamodb:Scan`; see
+*The registry read (unit CL6)* below.)*
 
 **Negative amounts.** The Cost Explorer adapter asks for usage records
 only; the core also drops a row with a negative amount and logs it,
@@ -698,7 +700,8 @@ error per failed account; when every account fails it is `error`
   the accounts with one paginated `Query` on `gsi1pk = ACCOUNTS`
   (Data Model — PERF-1b), never a `Scan`. If the migration marker is
   absent the run stops with a clear error and writes nothing. The
-  collector role's read is the index and the `ACCT#` items only.
+  collector role's read is the index (`ACCOUNTS` partition), the `ACCT#`
+  items and one `GetItem` of the `SYSTEM` marker (CL6-D1).
   Reason: a `Query` on one known partition reads only the registry and lets
   the role drop `dynamodb:Scan`.
   **Build decisions (unit CL6, 2026-12-09, agent decisions; Rule 00.3).**
@@ -718,7 +721,15 @@ error per failed account; when every account fails it is `error`
     not say in words that a GSI `Query` is matched on the index's partition
     key; if the deployed role is refused, the run fails with
     `AccessDenied` before any source call and writes nothing (T-CL32's
-    path), and the fix is a spec change, never a broader grant.
+    path), and the fix is a spec change, never a broader grant. The
+    opposite failure — the key absent on a GSI `Query`, which
+    `ForAllValues:StringLike` would let through to every GSI1 partition
+    (projection `ALL`: `IDENTS`, `ROLEGRANTS`, `AUDIT#…`) — is closed by a
+    second condition on the index statement, `Null`
+    `dynamodb:LeadingKeys` = `false` (the key must be present; CL6
+    review, 2026-12-09). The first dev deploy also runs a negative probe:
+    a `Query` on `gsi1pk = IDENTS` from the collector role must return
+    `AccessDenied`.
   - **CL6-D3 — no marker.** The registry throws
     `AccountRegistryNotMigratedError` ("account registry not migrated: run
     the PERF-1b backfill", no key or ARN in it, Rule 50.6); `runCollector`

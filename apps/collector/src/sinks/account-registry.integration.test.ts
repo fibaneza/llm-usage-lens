@@ -152,12 +152,12 @@ describe("createAccountRegistry.activeAccounts (Lambda Collector Flow step 1)", 
       client,
       tableName: TEST_TABLE_NAME,
     });
-    await expect(registry.activeAccounts()).rejects.toMatchObject({
-      name: "AccountRegistryNotMigratedError",
-    });
-    await expect(registry.activeAccounts()).rejects.toBeInstanceOf(
-      AccountRegistryNotMigratedError,
+    const failure = await registry.activeAccounts().then(
+      () => undefined,
+      (error: unknown) => error,
     );
+    expect(failure).toBeInstanceOf(AccountRegistryNotMigratedError);
+    expect(failure).toMatchObject({ name: "AccountRegistryNotMigratedError" });
     expect(
       commands.filter((c) => /^(Query|Scan)Command$/.test(c.name)),
     ).toHaveLength(0);

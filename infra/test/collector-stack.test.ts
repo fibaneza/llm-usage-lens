@@ -107,19 +107,52 @@ describe.each(["dev", "prod"] as const)("CollectorStack role (%s)", (env) => {
     expect(leadingKeys(writes[0] as Json)).toEqual(["ACCT#*", "SYSTEM"]);
   });
 
-  it("T-CL28: the ACCT#* read statement is GetItem + Query by key, no index", () => {
-    const acct = statements.filter(
-      (st) => JSON.stringify(leadingKeys(st)) === JSON.stringify(["ACCT#*"]),
+  // SEC: T-CL28, T-CL33, CL6-D1, CL6-D2, Platform - Data isolation (Collector row).
+  it("T-CL28/T-CL33 CL6-D1/D2: every GetItem/Query statement is leading-key bound; exactly three, table vs index never mixed", () => {
+    const reads = statements.filter((st) =>
+      actionsOf(st).some((a) =>
+        ["dynamodb:GetItem", "dynamodb:Query"].includes(a),
+      ),
     );
-    const reads = acct.filter((st) =>
-      actionsOf(st).some((a) => a === "dynamodb:GetItem"),
+    const shape = reads.map((st) => {
+      const resource = JSON.stringify(st.Resource);
+      const onIndex = resource.includes("index/");
+      if (onIndex) expect(resource.includes("index/GSI1")).toBe(true);
+      const resources = ([] as unknown[]).concat(st.Resource);
+      const kinds = new Set(
+        resources.map((r) =>
+          JSON.stringify(r).includes("index/") ? "index/GSI1" : "table",
+        ),
+      );
+      expect(kinds.size).toBe(1); // no statement mixes table and index
+      expect(leadingKeys(st)).toBeDefined();
+      return {
+        kind: onIndex ? "index/GSI1" : "table",
+        actions: actionsOf(st).sort(),
+        leadingKeys: leadingKeys(st),
+      };
+    });
+    const byKey = (a: { kind: string; leadingKeys: unknown }) =>
+      `${a.kind}|${JSON.stringify(a.leadingKeys)}`;
+    expect(shape.sort((a, b) => byKey(a).localeCompare(byKey(b)))).toEqual(
+      [
+        {
+          kind: "table",
+          actions: ["dynamodb:GetItem", "dynamodb:Query"],
+          leadingKeys: ["ACCT#*"],
+        },
+        {
+          kind: "index/GSI1",
+          actions: ["dynamodb:Query"],
+          leadingKeys: ["ACCOUNTS"],
+        },
+        {
+          kind: "table",
+          actions: ["dynamodb:GetItem"],
+          leadingKeys: ["SYSTEM"],
+        },
+      ].sort((a, b) => byKey(a).localeCompare(byKey(b))),
     );
-    expect(reads).toHaveLength(1);
-    expect(actionsOf(reads[0] as Json).sort()).toEqual([
-      "dynamodb:GetItem",
-      "dynamodb:Query",
-    ]);
-    expect(JSON.stringify(reads[0]?.Resource)).not.toContain("index");
   });
 
   it("T-CL33: no statement grants dynamodb:Scan (CL6-D4)", () => {
@@ -128,24 +161,13 @@ describe.each(["dev", "prod"] as const)("CollectorStack role (%s)", (env) => {
     ).toHaveLength(0);
   });
 
-  it("T-CL33: Query on the GSI1 index is one statement, Query only, LeadingKeys ACCOUNTS (CL6-D2)", () => {
+  // SEC: CL6-D2 - a Query with no LeadingKeys key condition is denied.
+  it("T-CL33 CL6-D2: the index Query statement requires dynamodb:LeadingKeys to be present (Null = false)", () => {
     const onIndex = statements.filter((st) =>
       JSON.stringify(st.Resource).includes("index/GSI1"),
     );
     expect(onIndex).toHaveLength(1);
-    expect(actionsOf(onIndex[0] as Json)).toEqual(["dynamodb:Query"]);
-    expect(leadingKeys(onIndex[0] as Json)).toEqual(["ACCOUNTS"]);
-  });
-
-  it("T-CL33: the SYSTEM marker read is one GetItem-only statement on the table, not the index (CL6-D1)", () => {
-    const system = statements.filter(
-      (st) =>
-        JSON.stringify(leadingKeys(st)) === JSON.stringify(["SYSTEM"]) &&
-        actionsOf(st).includes("dynamodb:GetItem"),
-    );
-    expect(system).toHaveLength(1);
-    expect(actionsOf(system[0] as Json)).toEqual(["dynamodb:GetItem"]);
-    expect(JSON.stringify(system[0]?.Resource)).not.toContain("index");
+    expect(onIndex[0]?.Condition?.Null?.["dynamodb:LeadingKeys"]).toBe("false");
   });
 
   it("T-CL28: assumes only the Cost Explorer role", () => {

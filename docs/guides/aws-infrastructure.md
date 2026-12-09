@@ -112,11 +112,16 @@ no `Scan`; `kms:Decrypt` and
 
 > **Not deployable yet.** CL5 is synth only. The first deploy waits for unit
 > CL4 (the source adapters; until then the function refuses to run), unit PR1
-> (the Sydney prices), unit CL6 (the registry read by `Query`, which removes
-> `dynamodb:Scan`) and the PERF-1b backfill on the deployed table — without
+> (the Sydney prices) and the PERF-1b backfill on the deployed table (unit
+> CL6, the registry read by `Query` without `dynamodb:Scan`, is built) — without
 > the backfill's marker every collector run stops before reading any source
 > and leaves `SyncStatus` as it was (System Architecture, CL6-D3)
 > (implementation-phases — Phase 6 *Tasks*, Deploy prerequisite).
+>
+> **First dev deploy check (CL6-D2).** With the collector role, a `Query` on
+> `index/GSI1` for `gsi1pk = ACCOUNTS` must succeed and one for
+> `gsi1pk = IDENTS` must return `AccessDenied`. If either fails, stop and
+> change the spec; never broaden the grant.
 
 Install and authenticate before any deploy:
 
