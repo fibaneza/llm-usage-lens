@@ -27,6 +27,20 @@ export type MatchLiteLLMUserInput = {
 
 export type LiteLLMMatch = { entraId: boolean; email: boolean };
 
+// LK-D1 (user, 2026-12-09; Access Control - LiteLLM user links): a LiteLLM
+// global role links only to the identity with the same verified email (the
+// link route's match mode and the sync's link-existing), never manually and
+// never as a pending link. The service user (LiteLLM spec LD3) never links.
+export const LITELLM_PERSON_ROLES: readonly string[] = [
+  "internal_user",
+  "internal_user_viewer",
+];
+export const LITELLM_ADMIN_ROLES: readonly string[] = [
+  "proxy_admin",
+  "proxy_admin_viewer",
+];
+export const LITELLM_SERVICE_USER_ID = "svc-llm-usage-lens";
+
 const LOCAL_PREFIX = "local:";
 
 export const normalizeEmail = (value: string | null | undefined): string =>

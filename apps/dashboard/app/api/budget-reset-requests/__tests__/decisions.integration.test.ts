@@ -374,6 +374,25 @@ describe("POST /api/budget-reset-requests/[id]/approve: everything is re-checked
     expect(await ledgerOf("team-a")).toEqual([]);
   });
 
+  // LiteLLM spec LT18, LD12; Access Control - LiteLLM user links (LK-D1:
+  // a linked LiteLLM admin is still never reset by the dashboard).
+  it.each(["proxy_admin", "proxy_admin_viewer"])(
+    "a requester whose LiteLLM user is %s: 409 PRIVILEGED_TARGET, one denied record, no reset, still open (LT18)",
+    async (role) => {
+      const { id } = await createRequest("memberA");
+      installMemberWritesFake(state, { roles: { [MEMBER_A_LUSER]: role } });
+      const { status, body } = await decide("admin", id, "approve");
+      expect(status).toBe(409);
+      expect(body.error.code).toBe("PRIVILEGED_TARGET");
+      expect(writeCalls(state)).toEqual([]);
+      expect(await ledgerOf("team-a")).toEqual([]);
+      expect(await statusOf(id)).toBe("open");
+      const denied = await deniedFor("approve");
+      expect(denied).toHaveLength(1);
+      expect(denied[0]).toMatchObject({ code: "PRIVILEGED_TARGET" });
+    },
+  );
+
   it("the team was unlinked from LiteLLM: refused, no LiteLLM write, no ledger item", async () => {
     const { id } = await createRequest("memberA");
     await unlinkTeam("team-a");

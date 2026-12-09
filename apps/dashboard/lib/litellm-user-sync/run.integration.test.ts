@@ -424,13 +424,25 @@ describe("T-SY1: links on an exact match", () => {
     });
   });
 
+  // LK-D1 (user, 2026-12-09; Access Control - LiteLLM user links).
+  it("links a proxy_admin to the identity with the same email (LK-D1)", async () => {
+    await seedPerson(PEOPLE.dave);
+    lite("lu-dave-admin", "Dave@corp.example", { role: "proxy_admin" });
+
+    await sync();
+
+    expect((await getIdentityLink(DAVE))?.litellmUserId).toBe("lu-dave-admin");
+    expect(await getLiteLLMUserOwner("lu-dave-admin")).toBe(DAVE);
+  });
+
   it("refusals write no link, no claim and no pending link", async () => {
     await seedPerson(PEOPLE.dave);
     await seedPerson(PEOPLE.erin);
     await seedPerson(PEOPLE.frank);
     await seedPerson(PEOPLE.grace);
     await seedPerson(PEOPLE.bob);
-    lite("lu-admin", "dave@corp.example", { role: "proxy_admin" });
+    // LK-D1: an admin with no same-email identity is still refused.
+    lite("lu-admin", "no-person-0@corp.example", { role: "proxy_admin" });
     lite("lu-viewer", "no-person@corp.example", { role: "proxy_admin_viewer" });
     lite("lu-weird", "no-person-2@corp.example", {
       role: "a-role-nobody-knows",

@@ -7,6 +7,10 @@ import type { Session } from "next-auth";
 
 import { jsonError } from "@/lib/api/respond";
 import { appendDeniedAudit } from "@/lib/data/access/audit";
+import {
+  LITELLM_ADMIN_ROLES,
+  LITELLM_SERVICE_USER_ID,
+} from "@/lib/data/access/litellm-match";
 import { LiteLLMError } from "@/lib/litellm/client";
 import { NON_PRIVILEGED_ROLES } from "@/lib/litellm/member-write";
 import { getUser } from "@/lib/litellm/operations";
@@ -22,15 +26,37 @@ export type LinkTarget =
 
 // Reads the LiteLLM user and refuses a privileged one: a `user_role` that is
 // not internal_user or internal_user_viewer (a missing role fails closed), or
-// the service user (which holds a proxy role). Writes one `denied` record and
-// no link. An unknown user is a `400` (LiteLLM does not know it).
+// the service user (which holds a proxy role). With `allowAdminRoles` (the
+// match mode only, LK-D1) proxy_admin and proxy_admin_viewer pass; the caller
+// then requires the same verified email. Writes one `denied` record and no
+// link. An unknown user is a `400` (LiteLLM does not know it).
 export async function readLinkTarget(
   request: Request,
   session: Session,
   litellmUserId: string,
   action: AuditAction,
   pattern: string,
+  options: { allowAdminRoles?: boolean } = {},
 ): Promise<LinkTarget> {
+  const refuse = async (): Promise<LinkTarget> => {
+    await appendDeniedAudit({
+      actor: session.user.oid,
+      action,
+      requestId: randomUUID(),
+      code: "PRIVILEGED_TARGET",
+      route: { method: request.method, pattern },
+      target: { type: "litellm-user", id: litellmUserId },
+    });
+    return {
+      ok: false,
+      response: jsonError(
+        409,
+        "PRIVILEGED_TARGET",
+        "The target holds a privileged LiteLLM role",
+      ),
+    };
+  };
+  if (litellmUserId === LITELLM_SERVICE_USER_ID) return refuse();
   let info: Awaited<ReturnType<typeof getUser>>;
   try {
     info = await getUser({ litellmUserId });
@@ -52,23 +78,10 @@ export async function readLinkTarget(
     throw error;
   }
   const role = info.user_info?.user_role;
-  if (!role || !NON_PRIVILEGED_ROLES.includes(role)) {
-    await appendDeniedAudit({
-      actor: session.user.oid,
-      action,
-      requestId: randomUUID(),
-      code: "PRIVILEGED_TARGET",
-      route: { method: request.method, pattern },
-      target: { type: "litellm-user", id: litellmUserId },
-    });
-    return {
-      ok: false,
-      response: jsonError(
-        409,
-        "PRIVILEGED_TARGET",
-        "The target holds a privileged LiteLLM role",
-      ),
-    };
-  }
+  const allowed =
+    !!role &&
+    (NON_PRIVILEGED_ROLES.includes(role) ||
+      (options.allowAdminRoles === true && LITELLM_ADMIN_ROLES.includes(role)));
+  if (!allowed) return refuse();
   return { ok: true, email: info.user_info?.user_email?.toLowerCase() ?? null };
 }

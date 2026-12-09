@@ -17,6 +17,8 @@ import type { LiteLLMActor } from "@/lib/litellm/gateway";
 import {
   audit,
   emailsOf,
+  PrivilegedTargetError,
+  refusePrivileged,
   resolveLiteLLMUserId,
 } from "@/lib/litellm/member-write";
 import { getTeam, resetMemberSpend } from "@/lib/litellm/operations";
@@ -26,6 +28,7 @@ import {
   requireEnabled,
 } from "@/lib/litellm/read-views";
 import { liteLLMErrorResponse } from "@/lib/litellm/route-guard";
+import { assertNotPrivileged } from "@/lib/litellm/team-write";
 
 import { loadDecidable } from "../../decision";
 
@@ -111,6 +114,9 @@ export const POST = matrixWrite(
           "The requester is not a member of the LiteLLM team",
         );
       }
+      // A LiteLLM admin is never reset by the dashboard, linked or not
+      // (LT18, LD12; Access Control - LiteLLM user links, LK-D1).
+      await assertNotPrivileged(litellmUserId);
       spend = member.spend;
       budget = member.maxBudget;
       await resetMemberSpend(
@@ -119,6 +125,15 @@ export const POST = matrixWrite(
       );
     } catch (error) {
       await abortApproval(begun.value);
+      if (error instanceof PrivilegedTargetError) {
+        return refusePrivileged(
+          args.request,
+          session,
+          { action: "budgetreset.request.approve", pattern: PATTERN },
+          teamId,
+          error,
+        );
+      }
       const response = liteLLMErrorResponse(error);
       if (response) {
         await audit(

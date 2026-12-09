@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 
 import {
+  LITELLM_ADMIN_ROLES,
+  LITELLM_PERSON_ROLES,
+  LITELLM_SERVICE_USER_ID,
   matchLiteLLMUser,
   normalizeEmail,
   ssoPendingKey,
@@ -13,10 +16,7 @@ import {
 // sign-in mode*; tests T-SY1, T-SY4, T-SY5, T-SM1, T-SM2. Pure: no I/O, no
 // time. `sso_user_id` is read only to compare and never copied into a row.
 
-export const PERSON_ROLES: readonly string[] = [
-  "internal_user",
-  "internal_user_viewer",
-];
+export const PERSON_ROLES = LITELLM_PERSON_ROLES;
 
 export type SyncSkipReason =
   | "no-email"
@@ -114,15 +114,18 @@ export function staleCandidates(
 
 export function classifyLiteLLMUsers(input: ClassifyInput): PlanRow[] {
   const { users, people, pending, claims, tenant } = input;
+  const isService = (u: PlanUser) =>
+    u.userId === input.serviceUserId || u.userId === LITELLM_SERVICE_USER_ID;
   const eligible = (u: PlanUser) =>
-    u.userId !== input.serviceUserId &&
-    u.role !== null &&
-    PERSON_ROLES.includes(u.role);
+    !isService(u) && u.role !== null && PERSON_ROLES.includes(u.role);
+  // LK-D1: an admin role links only to a same-email identity, never pending.
+  const adminRole = (u: PlanUser) =>
+    !isService(u) && u.role !== null && LITELLM_ADMIN_ROLES.includes(u.role);
 
   const emailCount = new Map<string, number>();
   for (const u of users) {
     const email = validEmail(u.email);
-    if (email && eligible(u)) {
+    if (email && (eligible(u) || adminRole(u))) {
       emailCount.set(email, (emailCount.get(email) ?? 0) + 1);
     }
   }
@@ -135,8 +138,9 @@ export function classifyLiteLLMUsers(input: ClassifyInput): PlanRow[] {
       outcome: "skip",
       reason,
     });
-    if (u.userId === input.serviceUserId) return skip("service-user");
-    if (!eligible(u)) return skip("privileged");
+    if (isService(u)) return skip("service-user");
+    const admin = adminRole(u);
+    if (!eligible(u) && !admin) return skip("privileged");
 
     const email = validEmail(u.email);
     if (email && (emailCount.get(email) ?? 0) > 1) {
@@ -161,6 +165,7 @@ export function classifyLiteLLMUsers(input: ClassifyInput): PlanRow[] {
     const owner = claims[u.userId];
     const ownPending = pendingByUser.get(u.userId);
     if (oid !== undefined) {
+      if (admin && !byEmail.has(oid)) return skip("privileged");
       const person = people.find((p) => p.oid === oid);
       if (oid === input.callerOid) return skip("own-identity");
       if (person?.litellmUserId === u.userId) {
@@ -176,6 +181,7 @@ export function classifyLiteLLMUsers(input: ClassifyInput): PlanRow[] {
       };
     }
 
+    if (admin) return skip("privileged");
     if (!email) return skip("no-email");
     const sso = ssoKeyOf(u);
     const key = sso ?? email;

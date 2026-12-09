@@ -216,8 +216,6 @@ describe("classifyLiteLLMUsers: the match keys (T-SY1, Same person)", () => {
 
 describe("classifyLiteLLMUsers: refusals write no link and no claim (T-SY1)", () => {
   it.each([
-    ["proxy_admin", "privileged"],
-    ["proxy_admin_viewer", "privileged"],
     ["a role nobody knows", "privileged"],
     [null, "privileged"],
   ])("role %s is skipped as %s even when the email matches", (role, reason) => {
@@ -241,6 +239,53 @@ describe("classifyLiteLLMUsers: refusals write no link and no claim (T-SY1)", ()
       ).toBe("link-existing");
     },
   );
+
+  // LK-D1 (user, 2026-12-09): a LiteLLM admin links to the identity with
+  // the same email; it never gets a pending link.
+  it.each(["proxy_admin", "proxy_admin_viewer"])(
+    "role %s links to the identity with the same email (LK-D1)",
+    (role) => {
+      expect(
+        only({
+          users: [user("lu-23", { role, email: "alice@corp.example" })],
+          people: [person(ALICE, "alice@corp.example")],
+        }),
+      ).toMatchObject({ outcome: "link-existing", oid: ALICE });
+    },
+  );
+
+  it("a proxy_admin matched by the Entra id alone, with no email, is skipped as privileged (LK-D1)", () => {
+    const row = only({
+      users: [
+        user("lu-25", { role: "proxy_admin", email: null, ssoUserId: ALICE }),
+      ],
+      people: [person(ALICE, "alice@corp.example")],
+    });
+    expect(row).toMatchObject({ outcome: "skip", reason: "privileged" });
+  });
+
+  it("a proxy_admin with no matching identity is skipped as privileged, no pending link (LK-D1)", () => {
+    const row = only({
+      users: [
+        user("lu-24", { role: "proxy_admin", email: "zed@corp.example" }),
+      ],
+    });
+    expect(row).toMatchObject({ outcome: "skip", reason: "privileged" });
+    expect(row).not.toHaveProperty("key");
+  });
+
+  it("the default service user id is skipped as service-user even with a matching email (LK-D1)", () => {
+    const row = only({
+      users: [
+        user("svc-llm-usage-lens", {
+          role: "proxy_admin",
+          email: "alice@corp.example",
+        }),
+      ],
+      people: [person(ALICE, "alice@corp.example")],
+    });
+    expect(row).toMatchObject({ outcome: "skip", reason: "service-user" });
+  });
 
   it("the service user is skipped as service-user", () => {
     const row = only({

@@ -1480,6 +1480,16 @@ path for the link, so the rules below always hold:
   `internal_user` or `internal_user_viewer`, or the service user, returns
   `409 PRIVILEGED_TARGET` (LiteLLM spec LT18), because the link shows that
   user's spend and key metadata to the person.
+  *Amended 2026-12-09 (user, LK-D1: "Allow same-email links only"):* in
+  `match` mode a `proxy_admin` or `proxy_admin_viewer` target is linked
+  when its email equals the identity's verified canonical email, because
+  the link then shows a person only their own LiteLLM spend. A `manual`
+  link to such a user, any other or missing role, and the service user
+  (`svc-llm-usage-lens`, LiteLLM spec LD3; refused by id before any
+  LiteLLM call) stay `409 PRIVILEGED_TARGET`. The link changes nothing
+  in LiteLLM: member, key and reset writes keep their own privileged
+  refusal (LT18), so an admin target is still never reset or given a key
+  by the dashboard.
 - **Recent authentication:** the link routes keep the rule
   `PUT /api/identities/[oid]/links` has today — none (D33 excludes links).
 - Each write is audited (`identity.litellm-link.set` /
@@ -1663,7 +1673,7 @@ still needs its written reason.
 | No identity has either key | `create-pending`: a `PendingLiteLLMLink` holding the claim, stored under `PENDING#{email}` or, when LiteLLM gives an Entra id, `PENDING#sso:<sha256 of the lower-cased id>` (amended 2026-11-24); the sync creates no sign-in |
 | The identity already has this link, or a pending link exists | `already-linked`, `already-pending` |
 | No valid email and no identity with the Entra id; two LiteLLM users share the key; two identities share a key, or the two keys point at different people | `skip`: `no-email`, `duplicate-email`, `ambiguous-identity` — no side is linked |
-| `user_role` is not `internal_user` or `internal_user_viewer`; the service user | `skip`: `privileged`, `service-user` (LT18) |
+| `user_role` is not `internal_user` or `internal_user_viewer`; the service user (also by its id `svc-llm-usage-lens`) | `skip`: `privileged`, `service-user` (LT18). *Amended 2026-12-09 (user, LK-D1):* a `proxy_admin` or `proxy_admin_viewer` user whose email key matches exactly one identity is `link-existing`, like a person; with no email match (none, or the Entra id alone) it stays `skip: privileged` and never gets a pending link |
 | The LiteLLM user is claimed by someone else; the identity has another LiteLLM user | `skip`: `claimed`, `identity-linked-elsewhere` — never overwritten |
 | The caller's own identity (on demand) | `skip`: `own-identity` |
 
@@ -1683,7 +1693,13 @@ by the sync or by hand (LT18), because a link shows that LiteLLM user's
 spend and key metadata to the linked person and puts the user under the
 team's resets. The dialog says so on the row (Design System — *Users,
 round 4*). Changing the rule is the user's decision (plan Q-R4-3; default
-keep).
+keep). *Superseded 2026-12-09 by LK-D1 (user: "Allow same-email links
+only"; *LiteLLM user links*): a `proxy_admin` or `proxy_admin_viewer`
+user is linked to the identity with the same verified email, by the sync
+or in `match` mode; the service user and every other case stay refused.
+The link never puts the admin under resets: every reset path, including
+the budget-reset approve route, refuses a privileged target (`409
+PRIVILEGED_TARGET`, LT18).*
 
 | Test | Proves |
 |---|---|
@@ -1791,7 +1807,7 @@ threat row: it is the records and logs rule above. T-SM5 (INV2) and T-US10
 
 | Test | Proves |
 |---|---|
-| T-SY1 | Match keys and refusals (one-to-one). The Entra id key is tried first, then the email: a different case links; a prefix, a suffix, another domain and a display-name match do not; the two keys pointing at different people link nothing (`ambiguous-identity`); `duplicate-email` and `ambiguous-identity` skip both sides; `proxy_admin`, `proxy_admin_viewer`, an unknown role and the service user are `skip` with no link, no pending link and no claim; a claimed LiteLLM user is `claimed` and an identity with another link is `identity-linked-elsewhere`, neither overwritten; the audit record carries mode `sync` and the matched key; `sso_user_id` is never returned, logged or stored in clear; `link-existing` uses the one match function of *LiteLLM user links* |
+| T-SY1 | Match keys and refusals (one-to-one). The Entra id key is tried first, then the email: a different case links; a prefix, a suffix, another domain and a display-name match do not; the two keys pointing at different people link nothing (`ambiguous-identity`); `duplicate-email` and `ambiguous-identity` skip both sides; `proxy_admin`, `proxy_admin_viewer`, an unknown role and the service user are `skip` with no link, no pending link and no claim (*amended 2026-12-09, LK-D1:* a `proxy_admin` or `proxy_admin_viewer` with an exact email match links; without one it is still `skip`); a claimed LiteLLM user is `claimed` and an identity with another link is `identity-linked-elsewhere`, neither overwritten; the audit record carries mode `sync` and the matched key; `sso_user_id` is never returned, logged or stored in clear; `link-existing` uses the one match function of *LiteLLM user links* |
 | T-SY2 | No privilege: no role grant, no admin scope and no lead for a LiteLLM team `admin` (a member); a structure test: the sync modules import no role-grant, admin-scope or password-user write |
 | T-SY3 | Teams: an unlinked team, a missing LiteLLM team and an app team unknown to the directory → no membership; two candidate teams → `multiple-teams`; an affiliation elsewhere → `other-team`, not moved; an SSO-sourced affiliation untouched; nothing is ever removed; the people not placed are named in the result |
 | T-SY4 | The caller's own identity is `own-identity` for the link and for the membership |
@@ -2743,7 +2759,7 @@ organisation administrators and auditors. Usage rollups are kept for
 | T41 | Redirect: an open redirect out of the prefix or the host through `redirectTo`, `callbackUrl` or the step-up return path (added 2026-11-17, unit BP) | The custom `redirect` callback accepts only same-origin URLs inside the prefix, else `<prefix>/dashboard` (BP-D11); `pages.*` carry the prefix | BP T7 (sign-in lands on `<prefix>/dashboard`, sign-out on `<prefix>/sign-in`, step-up and callback stay inside the prefix; an outside path, another origin and `/llm-lens-other` are refused) |
 | T42 | Spoofing / disclosure: a password setup link leaves the prefix or trusts a forged host (added 2026-11-17, unit BP) | `setupLink()` builds `https://<request Host><prefix>/account/setup#<token>`; the token stays in the fragment (T24) | BP T4 (prefix present, request `Host` still used) |
 | T43 | Bypass: an unauthenticated API call under the prefix is redirected to an unprefixed page instead of the JSON `401` (added 2026-11-17, unit BP) | `authorized` strips the prefix itself and returns an explicit prefixed sign-in redirect for pages; API paths keep the `401` JSON shape (BP-D10) | BP T6 (API route `401` JSON; page redirect to `<prefix>/sign-in`; with and without `AUTH_URL`) |
-| T-MI1 | Disclosure: a wrong LiteLLM user link shows one person another person's LiteLLM spend and key metadata (management improvements D16, 2026-11-17) — more likely now that org-admin may link | Verified canonical email for a match; approval click in a dialog naming both sides; a required reason for a manual link; one-to-one `LiteLLMUserClaim`; no self-link; privileged targets refused; admin and org-admin only; audited with the reason. *Amended 2026-11-18 (user):* the LiteLLM user sync links only on an exact Entra id or case-folded email equality, skips both sides of a duplicate, and is covered by T-SY1 and T-SY6 | M3: org-admin and admin may link, auditor and lead `403`; own `oid` `403` with one `denied`; no automatic link outside the LiteLLM user sync; match with another email `409`; manual without reason `400`; duplicate `409`; a `proxy_admin`, `proxy_admin_viewer` or service-user target `409 PRIVILEGED_TARGET` with no link written; the audit record carries the mode, both ids and the reason (manual) for set and remove; usage aliases stay admin-only |
+| T-MI1 | Disclosure: a wrong LiteLLM user link shows one person another person's LiteLLM spend and key metadata (management improvements D16, 2026-11-17) — more likely now that org-admin may link | Verified canonical email for a match; approval click in a dialog naming both sides; a required reason for a manual link; one-to-one `LiteLLMUserClaim`; no self-link; privileged targets refused; admin and org-admin only; audited with the reason. *Amended 2026-11-18 (user):* the LiteLLM user sync links only on an exact Entra id or case-folded email equality, skips both sides of a duplicate, and is covered by T-SY1 and T-SY6 | M3: org-admin and admin may link, auditor and lead `403`; own `oid` `403` with one `denied`; no automatic link outside the LiteLLM user sync; match with another email `409`; manual without reason `400`; duplicate `409`; a `proxy_admin`, `proxy_admin_viewer` or service-user target `409 PRIVILEGED_TARGET` with no link written (*amended 2026-12-09, LK-D1:* except a `proxy_admin` or `proxy_admin_viewer` target in `match` mode with the identity's email, which links); the audit record carries the mode, both ids and the reason (manual) for set and remove; usage aliases stay admin-only |
 | T-MI2 | Elevation: the team lead sign-in (D14; was "dev lead sign-in", renamed at the user's direction, 2026-11-18) exists outside dev, or a typed value supplies a scope or role | The option is part of the dev login: env-rejected in `prod` and with Entra configured (T7); the scope comes only from the stored identity's admin-scope item, per request | M3: the option signs in with the stored scope and none from typed text; refused in `prod` and with Entra configured |
 | T-MI3 | Tampering: a created app team takes a registry team's id or name, inheriting its members, scopes or spend (D5) | Server-generated `appteam-<uuid>` id; the registry refuses the reserved prefix; name claim and registry name check (`409`), both ways: the account routes refuse a created team's name (`409`) | M2: id never equals a registry team; duplicate name `409` (against created and registry teams); body id refused (`400`, strict body; agent decision, 2026-11-18, M2 build — stronger than "ignored"); `POST /api/accounts` and `PATCH /api/accounts/[id]` with a created team's name `409`, no write |
 | T-MI4 | Disclosure: Team usage shows a lead another team's spend (D7) | `teamUsage` and the team list come from `resolveScope` per request; a team outside the scope is the missing-page `404`; only a global reader gets every team (MI-D7, coordinator decision) | M2: leak test (a lead sees only teams in scope; another team's id `404`); a global reader without a scope sees every team; a user with no scope `404` |

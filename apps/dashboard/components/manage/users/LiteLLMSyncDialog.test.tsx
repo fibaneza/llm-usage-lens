@@ -363,7 +363,7 @@ describe("LiteLLMSyncDialog preview (Design System - Sync from LiteLLM)", () => 
       );
     expect(
       await screen.findByText(
-        "LiteLLM admin users and the service user are never linked: a link would show their spend and keys to the linked person.",
+        "LiteLLM admin users are linked only to the person with the same email, and the service user never: a link shows their spend and keys to the linked person.",
       ),
     ).toBeVisible();
   });

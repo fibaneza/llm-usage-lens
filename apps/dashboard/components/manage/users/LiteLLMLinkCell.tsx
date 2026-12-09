@@ -70,7 +70,7 @@ const DEBOUNCE_MS = 400;
 function linkErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     if (error.code === "PRIVILEGED_TARGET") {
-      return "That LiteLLM user is an administrator account and cannot be linked.";
+      return "That LiteLLM user is an administrator account. It links only to the person with the same email.";
     }
     if (error.code === "OPERATION_UNAVAILABLE") {
       return "This LiteLLM edition does not create users. Sign in to LiteLLM once, then retry.";

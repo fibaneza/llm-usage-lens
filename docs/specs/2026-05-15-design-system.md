@@ -897,8 +897,10 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   - **The sync dialog** pages each group: 25 rows, Previous and Next,
     "1–25 of n" (superseded 2026-11-27: "Show more"). A skipped row states
     its reason; "LiteLLM admin user" carries a `FieldHelp`: "LiteLLM admin
-    users and the service user are never linked: a link would show their
-    spend and keys to the linked person."
+    users are linked only to the person with the same email, and the
+    service user never: a link shows their spend and keys to the linked
+    person." (amended 2026-12-09, Access Control LK-D1; previously "…are
+    never linked…")
   - After Add user, Invite, Remove, the sync's Apply and a LiteLLM link
     change, People and "Not signed in yet" both re-read.
 

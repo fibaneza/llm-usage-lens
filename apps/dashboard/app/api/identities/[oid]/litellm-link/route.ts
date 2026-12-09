@@ -81,6 +81,7 @@ export const PUT = withRoute(
         body.litellmUserId,
         SET,
         PATTERN,
+        { allowAdminRoles: body.mode === "match" },
       );
       if (!target.ok) return target.response;
       if (body.mode === "match") {

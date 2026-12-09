@@ -314,11 +314,11 @@ describe("PUT /api/identities/[oid]/litellm-link", () => {
     });
   });
 
-  describe("privileged targets (LT18: 409 PRIVILEGED_TARGET, no link written)", () => {
+  describe("privileged targets (LT18: 409 PRIVILEGED_TARGET, no link written; Access Control - LiteLLM user links, LK-D1)", () => {
     it.each([
       ["proxy_admin", "manual"],
       ["proxy_admin_viewer", "manual"],
-      ["proxy_admin", "match"],
+      ["a role nobody knows", "match"],
     ])("a %s target is refused in %s mode", async (role, mode) => {
       installMemberWritesFake(state, { roles: { [alice.email]: role } });
       signInAs("admin");
@@ -334,6 +334,39 @@ describe("PUT /api/identities/[oid]/litellm-link", () => {
         action: "identity.litellm-link.set",
         code: "PRIVILEGED_TARGET",
       });
+    });
+
+    it("the service user is refused in match mode before any LiteLLM call (LK-D1)", async () => {
+      installMemberWritesFake(state);
+      signInAs("admin");
+      const { res } = await put(alice.oid, match("svc-llm-usage-lens"));
+      await expectError(res, 409, "PRIVILEGED_TARGET");
+      expect(state.fake.calls).toHaveLength(0);
+      expect(await getIdentityLink(alice.oid)).toBeNull();
+      expect(await denied()).toHaveLength(1);
+    });
+
+    // LK-D1 (user, 2026-12-09): a LiteLLM admin is linked to the app identity
+    // with the same verified email in match mode.
+    it.each(["proxy_admin", "proxy_admin_viewer"])(
+      "a %s target with the identity's email is linked in match mode (LK-D1)",
+      async (role) => {
+        installMemberWritesFake(state, { roles: { [alice.email]: role } });
+        signInAs("orgAdmin");
+        const { res, body } = await put(alice.oid, match(alice.email));
+        expect(res.status).toBe(200);
+        expect(body.data.litellmUserId).toBe(alice.email);
+        expect(await getLiteLLMUserOwner(alice.email)).toBe(alice.oid);
+        expect(await denied()).toHaveLength(0);
+      },
+    );
+
+    it("a proxy_admin target with another email is 409 CONFLICT in match mode, no link (LK-D1)", async () => {
+      installMemberWritesFake(state, { roles: { [bob.email]: "proxy_admin" } });
+      signInAs("admin");
+      const { res } = await put(alice.oid, match(bob.email));
+      await expectError(res, 409, "CONFLICT");
+      expect(await getIdentityLink(alice.oid)).toBeNull();
     });
 
     it.each(["internal_user", "internal_user_viewer"])(
