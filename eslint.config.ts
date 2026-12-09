@@ -18,6 +18,9 @@ export default tseslint.config(
       // The job bundle built by `build:jobs` (unit SYNC2), never authored code.
       "apps/dashboard/jobs/*.cjs",
       "**/coverage/**",
+      // Playwright output (gitignored); lint runs after e2e (Rule 70.12).
+      "**/playwright-report/**",
+      "**/test-results/**",
       // CI helper scripts and the standalone simulator carry their own configs.
       ".github/**",
       "tools/**",
