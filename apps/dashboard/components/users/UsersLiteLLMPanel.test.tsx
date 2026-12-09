@@ -165,6 +165,98 @@ describe("UsersLiteLLMPanel", () => {
     await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
   });
 
+  // Design System - Source panels, Cost by user (search, user 2026-12-09):
+  // the panel searches LiteLLM users on the server, like Management ->
+  // LiteLLM -> LiteLLM users (LiteLLM spec - Reads, searchUsers: `search`,
+  // two characters at least; D-LF1: with q the route answers the search shape).
+  describe("search (Source panels, Cost by user; searchUsers)", () => {
+    function searchBody(users: unknown[]) {
+      return apiResponse({
+        data: {
+          users,
+          page: 1,
+          pageSize: PAGE_SIZE,
+          enabledOperations: [],
+          mayLink: false,
+          callerLitellmUserId: null,
+          configured: true,
+        },
+      });
+    }
+
+    it("a term of two characters or more asks the server with q and shows the search-shaped rows, with no pager", async () => {
+      const stub = stubApi({
+        litellmUsers: (url) =>
+          url.searchParams.has("q")
+            ? searchBody([
+                {
+                  userId: "u-9",
+                  email: "zed@example.test",
+                  spend: 4.25,
+                  maxBudget: null,
+                  teams: [{ teamId: "t-1", teamName: "Platform" }],
+                },
+              ])
+            : usersBody([user(1), user(2)], 1, true),
+      });
+      renderPanel();
+      await screen.findByRole("table", { name: "LiteLLM users" });
+      await userEvent
+        .setup()
+        .type(screen.getByRole("searchbox", { name: /search/i }), "zed");
+      const row = await screen.findByRole(
+        "row",
+        { name: /zed@example\.test/ },
+        { timeout: 2000 },
+      );
+      expect(row).toHaveTextContent("Platform");
+      expect(row).toHaveTextContent("$4.25");
+      expect(screen.queryByText("person01@example.test")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+      const searched = stub
+        .litellmUsersRequests()
+        .filter((u) => u.searchParams.has("q"));
+      expect(searched.at(-1)?.searchParams.get("q")).toBe("zed");
+      expect(searched.at(-1)?.searchParams.get("page")).toBe("1");
+    });
+
+    it("one character shows the two-character hint and sends no search", async () => {
+      const stub = stubApi({ litellmUsers: () => usersBody([user(1)]) });
+      renderPanel();
+      await screen.findByRole("table");
+      await userEvent
+        .setup()
+        .type(screen.getByRole("searchbox", { name: /search/i }), "z");
+      expect(
+        await screen.findByText("Type at least 2 characters"),
+      ).toBeVisible();
+      expect(screen.getByText("person01@example.test")).toBeVisible();
+      expect(
+        stub.litellmUsersRequests().some((u) => u.searchParams.has("q")),
+      ).toBe(false);
+    });
+
+    it("a search with no match says so and keeps the search box", async () => {
+      stubApi({
+        litellmUsers: (url) =>
+          url.searchParams.has("q") ? searchBody([]) : usersBody([user(1)]),
+      });
+      renderPanel();
+      await screen.findByRole("table");
+      await userEvent
+        .setup()
+        .type(screen.getByRole("searchbox", { name: /search/i }), "nobody");
+      expect(
+        await screen.findByText(
+          "No LiteLLM users match your search.",
+          undefined,
+          { timeout: 2000 },
+        ),
+      ).toBeVisible();
+      expect(screen.getByRole("searchbox", { name: /search/i })).toBeVisible();
+    });
+  });
+
   // LD37 extended 2026-12-09 (unit LNC1): not configured is a state of its own.
   it("LNC1: a configured:false answer says 'LiteLLM not configured', never unavailable or an empty list", async () => {
     stubApi({

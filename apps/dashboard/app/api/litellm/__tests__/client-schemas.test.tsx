@@ -834,7 +834,23 @@ const CALLERS: Caller[] = [
   {
     file: "components/users/UsersLiteLLMPanel.tsx",
     ui: <UsersLiteLLMPanel />,
-    expects: [at(/\/users$/, "page=1")],
+    // Design System - Source panels, Cost by user (search, 2026-12-09): the
+    // panel's q request is checked against the route like the list (FX1).
+    expects: [at(/\/users$/, "page=1"), at(/\/users$/, "q=")],
+    drive: async (user) => {
+      await screen.findByRole("table", { name: "LiteLLM users" });
+      await user.type(
+        screen.getByRole("searchbox", { name: /search litellm users/i }),
+        "ad",
+      );
+      await vi.waitFor(
+        () =>
+          expect(
+            asked((u) => userList(u) && u.searchParams.has("q")),
+          ).not.toHaveLength(0),
+        { timeout: 3000 },
+      );
+    },
   },
 ];
 
