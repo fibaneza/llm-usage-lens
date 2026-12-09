@@ -288,6 +288,19 @@ describe("T-PF3-3 a successful write evicts its team's and user's entries", () =
 
   it("resetUserSpend evicts the user's entries across all teams (RS2); an unrelated user's stay", async () => {
     const r = await rig();
+    // resetUserSpend is off by default (LD10): enable its toggle.
+    await testDoc().send(
+      new PutCommand({
+        TableName: TEST_TABLE_NAME,
+        Item: {
+          PK: "LITELLM#CONFIG",
+          SK: "TOGGLES",
+          version: 1,
+          toggles: { resetUserSpend: true },
+          updatedAt: "2026-11-14T10:00:00.000Z",
+        },
+      }),
+    );
     await warm(r);
     await r.ops.resetUserSpend!({ litellmUserId: USER_ID }, CTX);
     await reread(r);

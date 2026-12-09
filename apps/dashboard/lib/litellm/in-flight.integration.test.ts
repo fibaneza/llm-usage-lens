@@ -233,6 +233,9 @@ describe("in-flight sharing of cacheable read-path calls (T-PF1-5)", () => {
       r.release();
       await Promise.all([a, b]);
       expect(r.upstream()).toBe(1);
+      // The in-flight entry is gone after settle; the PERF-3 read cache would
+      // serve the next call inside its TTL, so clear it to prove the map only.
+      (await import("./read-cache")).clearReadCache();
       await r.scope(() => call(r, row));
       expect(r.upstream()).toBe(2);
     },
