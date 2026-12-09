@@ -227,4 +227,35 @@ describe.each(["dev", "prod"] as const)("registry marker (%s)", (env) => {
       JSON.stringify((fns[0] as Json).Properties.LoggingConfig?.LogGroup),
     ).toContain(groupId);
   });
+
+  // PB6 review pass 2 WARN; Platform - Data isolation, "Registry marker writer":
+  // logs only to its stack-owned log group (CreateLogStream, PutLogEvents on that group).
+  it("PB6-W: the marker role carries no AWSLambdaBasicExecutionRole managed policy", () => {
+    const [roleId] = markerRole(t, env) as [string, Json];
+    const role = t.toJSON().Resources[roleId] as Json;
+    expect(
+      JSON.stringify(role.Properties.ManagedPolicyArns ?? []),
+    ).not.toContain("AWSLambdaBasicExecutionRole");
+  });
+
+  it("PB6-W: exactly one logs statement: CreateLogStream + PutLogEvents on the RegistryMarkerLogGroup, never '*'", () => {
+    const [roleId] = markerRole(t, env) as [string, Json];
+    const logs = policiesOf(t, roleId)
+      .flatMap((d) => d.Statement as Json[])
+      .filter((st) => actionsOf(st).some((a) => a.startsWith("logs:")));
+    expect(logs).toHaveLength(1);
+    const st = logs[0] as Json;
+    expect(st.Effect).toBe("Allow");
+    expect(actionsOf(st).sort()).toEqual([
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]);
+    expect(actionsOf(st)).not.toContain("logs:CreateLogGroup");
+    const [groupId] = Object.keys(t.findResources("AWS::Logs::LogGroup"));
+    const resource = JSON.stringify(st.Resource);
+    expect(resource).not.toBe('"*"');
+    expect(resource).not.toBe('["*"]');
+    expect(resource).toContain(groupId as string);
+    expect(resource).toContain("Fn::GetAtt");
+  });
 });
