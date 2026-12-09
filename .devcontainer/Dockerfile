@@ -54,6 +54,28 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 # ----------------------------------------------------------------------------------------------
+# gitleaks — the project's only secret scanner (Husky pre-commit/pre-push and
+# CI; docs/guides/git-hooks.md — Secret detection). Installed from the official
+# release tarball and verified against the release's checksums file. Debian's
+# packaged gitleaks is too old for `gitleaks git --staged` (needs >= 8.19).
+ARG GITLEAKS_VERSION=8.28.0
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+    amd64) gl_arch=x64 ;; \
+    arm64) gl_arch=arm64 ;; \
+    *) echo "unsupported architecture for gitleaks" >&2; exit 1 ;; \
+    esac; \
+    gl_base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"; \
+    gl_tar="gitleaks_${GITLEAKS_VERSION}_linux_${gl_arch}.tar.gz"; \
+    tmp="$(mktemp -d)"; \
+    curl -fsSLo "$tmp/$gl_tar" "$gl_base/$gl_tar"; \
+    curl -fsSLo "$tmp/checksums.txt" "$gl_base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"; \
+    (cd "$tmp" && grep " ${gl_tar}\$" checksums.txt | sha256sum -c -); \
+    tar -xzf "$tmp/$gl_tar" -C /usr/local/bin gitleaks; \
+    rm -rf "$tmp"; \
+    gitleaks version
+
+# ----------------------------------------------------------------------------------------------
 # Container-scoped Claude Code settings: enable the project's statusline
 # script. /etc/claude-code/managed-settings.json is the system-managed
 # settings location and is NOT bind-mounted from the host, so this config

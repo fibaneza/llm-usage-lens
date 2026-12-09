@@ -1,18 +1,14 @@
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-# Layer 1 — secret scan on staged changes (docs/guides/git-hooks.md §Secret
-# detection). gitleaks is preferred; a high-confidence grep fallback keeps the
-# hook enforceable where gitleaks is not installed. CI runs full gitleaks.
+# Layer 1 — secret scan on staged changes with gitleaks, the project's only
+# secret scanner (docs/guides/git-hooks.md — Secret detection). The repo-root
+# .gitleaks.toml adds the aws-account-id rule. Without gitleaks the scan is
+# skipped with a notice; CI's gitleaks job still blocks the push or PR.
 if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks protect --staged --no-banner
+  (cd "$REPO_ROOT" && gitleaks git --pre-commit --staged --redact --verbose --no-banner)
 else
-  echo "→ gitleaks not installed; using grep fallback (install gitleaks for full coverage)"
-  if git diff --cached -U0 | grep -nE \
-    'AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH|DSA|PGP) PRIVATE KEY' \
-    >/dev/null; then
-    echo "✖ potential secret detected in staged changes — aborting commit"
-    exit 1
-  fi
+  echo "→ gitleaks not installed; secret scan skipped (CI enforces)."
+  echo "  Install: https://github.com/gitleaks/gitleaks#installing (the devcontainer has it)."
 fi
 
 # Layer 2 — lint + format staged files.

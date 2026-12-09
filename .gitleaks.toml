@@ -6,8 +6,10 @@
 # Rule 50 (.claude/rules/50-security-and-secrets.md). Real account IDs live only
 # in gitignored files (tools/bedrock-simulator/.bootstrap.env, samconfig.toml).
 #
-# Used by the simulator pre-push hook (tools/bedrock-simulator/.hooks/pre-push)
-# and by any `gitleaks detect` run from the repo root.
+# The one secret-scanning config: gitleaks auto-loads it in the Husky hooks
+# (.husky/pre-commit, .husky/pre-push), the legacy simulator pre-push hook and
+# CI's gitleaks-action (llm-usage-lens-build.yml). See docs/guides/git-hooks.md
+# — Secret detection.
 
 title = "llm-usage-lens"
 
