@@ -13,6 +13,7 @@ import { SectionBoundary } from "@/components/display/SectionBoundary";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { LITELLM_NOT_CONFIGURED } from "./combined/source-labels";
 import { LiteLLMReportedBadge } from "./LiteLLMReportedBadge";
 import { useIsClient } from "./use-is-client";
 
@@ -80,6 +81,14 @@ export function LiteLLMSection({
 export function Unavailable() {
   return (
     <p className="text-muted-foreground py-6 text-sm">LiteLLM unavailable</p>
+  );
+}
+
+export function NotConfigured() {
+  return (
+    <p className="text-muted-foreground py-6 text-sm">
+      {LITELLM_NOT_CONFIGURED}
+    </p>
   );
 }
 

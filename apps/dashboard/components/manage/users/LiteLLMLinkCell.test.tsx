@@ -483,3 +483,36 @@ describe("LiteLLMLinkCell compact link actions (RV-D7)", () => {
     expect(link.closest(".flex-wrap")).toBeNull();
   });
 });
+
+// LD37 ext. 2026-12-09 / LNC1: a search answered configured:false is the
+// explicit "LiteLLM not configured" state, never "No users found".
+describe("LiteLLMLinkCell search not configured (LD37 ext. 2026-12-09, LNC1)", () => {
+  it("a configured:false search answer renders LiteLLM not configured, not No users found", async () => {
+    stubWrites(
+      apiResponse({
+        data: {
+          ...SEARCH,
+          users: [],
+          configured: false,
+          callerLitellmUserId: null,
+        },
+      }),
+    );
+    show({ state: "none" });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Link to an existing LiteLLM user" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText("Search LiteLLM users"),
+      "ada.l",
+    );
+    expect(
+      await within(dialog).findByText("LiteLLM not configured", undefined, {
+        timeout: 4000,
+      }),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText("No users found")).toBeNull();
+  });
+});

@@ -164,4 +164,26 @@ describe("UsersLiteLLMPanel", () => {
     expect(await screen.findByText(/unavailable/i)).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
   });
+
+  // LD37 extended 2026-12-09 (unit LNC1): not configured is a state of its own.
+  it("LNC1: a configured:false answer says 'LiteLLM not configured', never unavailable or an empty list", async () => {
+    stubApi({
+      litellmUsers: () =>
+        apiResponse({
+          data: {
+            configured: false,
+            users: [],
+            page: 1,
+            pageSize: PAGE_SIZE,
+            hasMore: false,
+            enabledOperations: [],
+          },
+        }),
+    });
+    renderPanel();
+    expect(await screen.findByText("LiteLLM not configured")).toBeVisible();
+    expect(screen.queryByText(/unavailable/i)).toBeNull();
+    expect(screen.queryByText("No LiteLLM users")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
 });

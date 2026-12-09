@@ -1185,6 +1185,8 @@ User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lak
 - [x] **P5S2** Section states: Management, Settings, Account (`feature/phase-5-section-states-manage`) *(CI green on `main` at `b186a0b`, 2026-12-09)*
   Verify: T-P5S1–T-P5S6 for its pages
 - [ ] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit)
+- [ ] **LNC1** LiteLLM users list: not configured is a state, not an outage (`claude/project-thread-d4wynv`; user, 2026-12-09: fix finding F1 of the empty-table walk)
+  Verify: `GET /api/litellm/users` without a stored connection is `200 configured:false` with no LiteLLM call in list, team and search modes; an outage stays `503`; the Users tab and the *Cost by user* LiteLLM panel show "LiteLLM not configured" (LiteLLM spec — LD37, extended 2026-12-09)
 - [x] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`; built on `feature/phase-6-collector-package`, 2026-12-01)
   Verify: T-CL1–T-CL3 (System Architecture — *Collector code layout*, *Captured data*)
 - [x] **CL2** Collector core (`feature/phase-6-collector-core`; 2026-12-01)

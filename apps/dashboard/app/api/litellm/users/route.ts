@@ -32,6 +32,7 @@ import {
   writeLiteLLMUserLink,
 } from "@/lib/data/access/identity-links";
 import { listAllTeamMemberOids } from "@/lib/data/access/team-member-lookup";
+import { isLiteLLMConfigured } from "@/lib/litellm/client";
 import {
   createUser,
   findUserByEmail,
@@ -159,6 +160,26 @@ export const GET = withRoute(async (request, _ctx, session) => {
     }
 
     requireEnabled(enabled, ["searchUsers"]);
+    // LD37 (ext. 2026-12-09, LNC1): not configured is an empty state, not a
+    // failure; LiteLLM is never called.
+    if (!(await isLiteLLMConfigured())) {
+      const empty = {
+        configured: false,
+        users: [],
+        page,
+        pageSize,
+        enabledOperations: enabled,
+        mayLink,
+      };
+      return jsonData(
+        access.orgWide && query.q === undefined
+          ? UsersListResponseSchema.parse({ ...empty, hasMore: false })
+          : LiteLLMUserSearchResponseSchema.parse({
+              ...empty,
+              callerLitellmUserId,
+            }),
+      );
+    }
     if (access.orgWide && query.q === undefined) {
       const result = await searchUsers({
         ...(query.q !== undefined ? { search: query.q } : {}),
@@ -201,6 +222,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
           users: rows,
           page,
           pageSize,
+          configured: true,
           hasMore:
             result.users.length >= pageSize &&
             (totalPages === null || page < totalPages),
@@ -274,6 +296,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
         enabledOperations: enabled,
         mayLink,
         callerLitellmUserId,
+        configured: true,
       }),
     );
   });
@@ -315,6 +338,20 @@ async function teamMembers(args: {
     "findUserByEmail",
     ...(team.litellmTeamId ? (["getTeam"] as const) : []),
   ]);
+  // LD37 (ext. 2026-12-09, LNC1): after the toggle, 404 and 422; no LiteLLM call.
+  if (!(await isLiteLLMConfigured())) {
+    return jsonData(
+      UsersListResponseSchema.parse({
+        configured: false,
+        users: [],
+        page,
+        pageSize,
+        hasMore: false,
+        enabledOperations: enabled,
+        mayLink,
+      }),
+    );
+  }
 
   const names = await personNamesOf(oids);
   const label = (oid: string) =>
@@ -463,6 +500,7 @@ async function teamMembers(args: {
       users: pageRows,
       page,
       pageSize,
+      configured: true,
       hasMore: start + pageSize < total,
       total,
       enabledOperations: enabled,

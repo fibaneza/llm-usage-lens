@@ -158,6 +158,8 @@ export const UsersListResponseSchema = z.object({
   // Server-computed per request from the caller's effective roles (claims plus
   // stored role grants); absent reads as false (fail closed).
   mayLink: z.boolean().default(false),
+  // LD37 (ext. 2026-12-09, LNC1): false when LiteLLM has no stored connection.
+  configured: z.boolean().default(true),
 });
 
 export type DirectorySort = z.infer<typeof DirectorySortSchema>;

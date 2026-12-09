@@ -928,6 +928,18 @@ describe("LiteLLMUserSearchResponseSchema (D-LF1, T-LF2)", () => {
     ).toBe(true);
     expect(LiteLLMUserSearchResponseSchema.parse(body).mayLink).toBe(false);
   });
+
+  // LD37 extended 2026-12-09 (unit LNC1).
+  it("carries configured: false when sent, true when the field is absent (LD37 ext. 2026-12-09, LNC1)", () => {
+    expect(
+      LiteLLMUserSearchResponseSchema.parse({
+        ...body,
+        users: [],
+        configured: false,
+      }).configured,
+    ).toBe(false);
+    expect(LiteLLMUserSearchResponseSchema.parse(body).configured).toBe(true);
+  });
 });
 
 // Source: Design System - LiteLLM user page, T-LP7 (teams[] and appUser, both

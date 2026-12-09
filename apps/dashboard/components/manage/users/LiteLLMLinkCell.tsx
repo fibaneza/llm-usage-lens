@@ -13,6 +13,7 @@ import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 
 import { FieldHelp } from "@/components/display/FieldHelp";
+import { NotConfigured } from "@/components/litellm/LiteLLMSection";
 import { IconButton } from "@/components/litellm/team/icon-actions";
 import { accessErrorMessage } from "@/components/settings/access/access-error-message";
 import {
@@ -337,6 +338,8 @@ function LinkExistingDialog({
               </p>
             ) : results.isError ? (
               <FormError>{linkErrorMessage(results.error)}</FormError>
+            ) : !results.data.configured ? (
+              <NotConfigured />
             ) : results.data.users.length === 0 ? (
               <p className="text-muted-foreground text-sm">No users found</p>
             ) : (
