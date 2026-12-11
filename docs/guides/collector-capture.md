@@ -46,6 +46,44 @@ sequenceDiagram
     C->>C: CL4 test-first, G1-G9 table filled in
 ```
 
+## Signing in through the management account (`Management-Admin`)
+
+*(2026-12-11, user: "use profile Management-Admin".)* Use the management
+profile **only as the source for a role in the sandbox account**. Do not run
+`pnpm capture` with `--profile Management-Admin` itself:
+
+| What the tool reads | As Management-Admin directly | Through the sandbox role |
+|---|---|---|
+| Cost Explorer (`ce-*`) | The **whole organisation's** bill: every service, every account, unfiltered. Amounts and service names survive sanitising; only ids are replaced, and the third and later accounts all merge into `000000000000`. Not safe to commit, and the per-account rows are wrong | The sandbox account's own cost only, with the same `SERVICE` and `USAGE_TYPE` strings the collector will see |
+| CloudWatch, CloudTrail `LookupEvents`, invocation logs, inference profiles | The **management** account's own Bedrock activity, not the simulator's: likely empty, so G1, G2, G4 and G8 would read "absent" for the wrong reason | The simulator's traffic |
+| CloudTrail Lake (`--event-data-store`) | An org store spans every account and real users, and bills per GB scanned | Leave it out (Q-56-3: no Lake store) |
+
+The tool makes read calls only, so neither way creates Bedrock charges; Cost
+Explorer bills about USD 0.01 per API page.
+
+**One-time profile** (in your `~/.aws/config`; the role exists in accounts
+created by AWS Organizations, otherwise use the role your org gives admins in
+member accounts):
+
+```ini
+[profile llm-sandbox]
+source_profile = Management-Admin
+role_arn = arn:aws:iam::<sandbox-account-id>:role/OrganizationAccountAccessRole
+region = us-east-1
+```
+
+```bash
+aws sso login --profile Management-Admin
+aws sts get-caller-identity --profile llm-sandbox   # Account must be the sandbox id
+```
+
+Then use `--profile llm-sandbox` in step 3. Keep `Management-Admin` for the
+one pre-flight check that lives in the management account (the org trail's
+Bedrock data events, §0). If member accounts cannot open Cost Explorer in
+your organisation (management account setting), say so in the thread: the
+`ce-*` files then come from a management run filtered to the sandbox account,
+which needs a small change to the tool first.
+
 ## 0. Pre-flight (once)
 
 Run each in the **sandbox** account unless the line says otherwise.
