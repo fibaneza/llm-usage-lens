@@ -185,6 +185,13 @@ const detectGuardrailIntervention = (
   ) {
     return true;
   }
+  // Amazon Nova reports a guardrail block in a top-level field instead.
+  const guardrailAction = (
+    responseBody as { "amazon-bedrock-guardrailAction"?: unknown }
+  )["amazon-bedrock-guardrailAction"];
+  if (guardrailAction === "INTERVENED") {
+    return true;
+  }
   const trace = (responseBody as { "amazon-bedrock-trace"?: unknown })[
     "amazon-bedrock-trace"
   ];

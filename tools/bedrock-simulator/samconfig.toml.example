@@ -33,7 +33,9 @@ parameter_overrides = [
   "GitHubRepo=llm-usage-lens",
   "GitHubEnvironment=bedrock-simulator-sandbox",
   "BudgetAlertEmail=REPLACE_ME",
-  "ClaudeOpusModelId=anthropic.claude-opus-4-6-v1",
+  # Mapped to Sonnet, as the template default: in Sydney the sandbox account
+  # cannot complete the AWS Marketplace subscription the Opus models need.
+  "ClaudeOpusModelId=anthropic.claude-sonnet-4-6",
   "ClaudeSonnetModelId=anthropic.claude-sonnet-4-6",
   "ClaudeHaikuModelId=anthropic.claude-haiku-4-5-20251001-v1:0",
   # Sydney has no Llama: the "other" model is Amazon Nova Micro, invoked by

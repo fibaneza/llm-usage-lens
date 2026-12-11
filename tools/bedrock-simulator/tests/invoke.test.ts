@@ -497,6 +497,22 @@ describe("invokeOnce", () => {
     expect(parsed.inferenceConfig?.maxTokens).toBe(200);
   });
 
+  it("detects a Nova guardrail intervention from amazon-bedrock-guardrailAction", async () => {
+    process.env["OTHER_INVOKE_ID"] = "amazon.nova-micro-v1:0";
+    bedrock.response = {
+      body: new TextEncoder().encode(
+        JSON.stringify({
+          stopReason: "end_turn",
+          usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          "amazon-bedrock-guardrailAction": "INTERVENED",
+        }),
+      ),
+    };
+    const result = await runIt({ model: "other", service: "translator" });
+    expect(result.status).toBe("guardrailBlocked");
+    expect(result.guardrailIntervention).toBe(true);
+  });
+
   it("extracts tokens from a Nova-style response for the 'other' model", async () => {
     process.env["OTHER_INVOKE_ID"] = "amazon.nova-micro-v1:0";
     bedrock.response = {
