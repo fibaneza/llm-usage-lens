@@ -46,13 +46,13 @@ sequenceDiagram
     C->>C: CL4 test-first, G1-G9 table filled in
 ```
 
-## Signing in through the management account (`Management-Admin`)
+## Which profile (`Sandbox-Admin`, not `Management-Admin`)
 
-*(2026-12-11, user: "use profile Management-Admin".)* Use the management
-profile **only as the source for a role in the sandbox account**. Do not run
-`pnpm capture` with `--profile Management-Admin` itself:
+*(2026-12-11, user: capture with the existing `Sandbox-Admin` profile.)* Use
+`Management-Admin` only for the org-trail check in §0. Do not run `pnpm
+capture` with `--profile Management-Admin`:
 
-| What the tool reads | As Management-Admin directly | Through the sandbox role |
+| What the tool reads | As Management-Admin | As Sandbox-Admin |
 |---|---|---|
 | Cost Explorer (`ce-*`) | The **whole organisation's** bill: every service, every account, unfiltered. Amounts and service names survive sanitising; only ids are replaced, and the third and later accounts all merge into `000000000000`. Not safe to commit, and the per-account rows are wrong | The sandbox account's own cost only, with the same `SERVICE` and `USAGE_TYPE` strings the collector will see |
 | CloudWatch, CloudTrail `LookupEvents`, invocation logs, inference profiles | The **management** account's own Bedrock activity, not the simulator's: likely empty, so G1, G2, G4 and G8 would read "absent" for the wrong reason | The simulator's traffic |
@@ -61,23 +61,15 @@ profile **only as the source for a role in the sandbox account**. Do not run
 The tool makes read calls only, so neither way creates Bedrock charges; Cost
 Explorer bills about USD 0.01 per API page.
 
-**One-time profile** (in your `~/.aws/config`; the role exists in accounts
-created by AWS Organizations, otherwise use the role your org gives admins in
-member accounts):
-
-```ini
-[profile llm-sandbox]
-source_profile = Management-Admin
-role_arn = arn:aws:iam::<sandbox-account-id>:role/OrganizationAccountAccessRole
-region = us-east-1
-```
+**Profile:** the existing `Sandbox-Admin` SSO profile signs in to the sandbox
+account directly (user, 2026-12-11), so no new profile is needed:
 
 ```bash
-aws sso login --profile Management-Admin
-aws sts get-caller-identity --profile llm-sandbox   # Account must be the sandbox id
+aws sso login --profile Sandbox-Admin
+aws sts get-caller-identity --profile Sandbox-Admin   # Account must be the sandbox id
 ```
 
-Then use `--profile llm-sandbox` in step 3. Keep `Management-Admin` for the
+Then use `--profile Sandbox-Admin` in step 3. Keep `Management-Admin` for the
 one pre-flight check that lives in the management account (the org trail's
 Bedrock data events, §0). If member accounts cannot open Cost Explorer in
 your organisation (management account setting), say so in the thread: the
@@ -88,8 +80,8 @@ which needs a small change to the tool first.
 
 Run each in the **sandbox** account unless the line says otherwise.
 
-- [ ] SSO session: `aws sso login --profile <sandbox-profile>`; check with
-      `aws sts get-caller-identity --profile <sandbox-profile>`.
+- [ ] SSO session: `aws sso login --profile Sandbox-Admin`; check with
+      `aws sts get-caller-identity --profile Sandbox-Admin`.
 - [ ] The simulator is deployed and its smoke test passes
       ([bedrock-simulator.md](bedrock-simulator.md) — *Post-deploy verification*).
 - [ ] **Bedrock data events in the org trail** (management account) —
@@ -98,7 +90,7 @@ Run each in the **sandbox** account unless the line says otherwise.
       if CloudTrail Lake is set up (the id only, not the ARN).
 - [ ] **Model invocation logging** on, to CloudWatch Logs: note the log group
       name (`aws bedrock get-model-invocation-logging-configuration
-      --region us-east-1 --profile <sandbox-profile>`).
+      --region us-east-1 --profile Sandbox-Admin`).
 - [ ] Repo up to date and installed: `git pull && pnpm install`.
 
 ## 1-2. Generate traffic on two UTC days
@@ -124,7 +116,7 @@ the adapters are checked against. Cost: a few cents per run at the defaults
 
 ```bash
 pnpm --filter @llm-usage-lens/collector capture \
-  --profile <sandbox-profile> \
+  --profile Sandbox-Admin \
   --region us-east-1 \
   --days 2 \
   --out "$PWD/temp/capture-$(date -u +%Y%m%d)" \
