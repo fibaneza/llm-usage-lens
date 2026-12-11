@@ -14,7 +14,11 @@ cached = true
 [default.deploy.parameters]
 # Replace placeholder values below. Use "000000000000" while developing locally
 # so gitleaks does not flag a real 12-digit AWS account ID by accident.
-region = "us-east-1"
+# ap-southeast-2 (Sydney) is the default deploy region: it is the region the
+# collector reads, and Bedrock is blocked for the sandbox account in us-east-1
+# (simulator spec — "Region & data-residency posture", 2026-12-11).
+# For us-east-1 use the us.* model IDs below and the Llama "other" model.
+region = "ap-southeast-2"
 capabilities = "CAPABILITY_NAMED_IAM"
 confirm_changeset = false
 resolve_s3 = true
@@ -29,12 +33,18 @@ parameter_overrides = [
   "GitHubRepo=llm-usage-lens",
   "GitHubEnvironment=bedrock-simulator-sandbox",
   "BudgetAlertEmail=REPLACE_ME",
-  "ClaudeOpusModelId=anthropic.claude-opus-4-5",
+  "ClaudeOpusModelId=anthropic.claude-opus-4-6-v1",
   "ClaudeSonnetModelId=anthropic.claude-sonnet-4-6",
   "ClaudeHaikuModelId=anthropic.claude-haiku-4-5-20251001-v1:0",
-  "OtherModelId=meta.llama3-3-70b-instruct-v1:0",
+  # Sydney has no Llama: the "other" model is Amazon Nova Micro, invoked by
+  # bare ID. In us-east-1 use meta.llama3-3-70b-instruct-v1:0.
+  "OtherModelId=amazon.nova-micro-v1:0",
   # Set to "true" to encrypt invocation logs with a customer-managed KMS key
   # ($1/month at rest). Default "false" uses SSE-S3 (AES256) — encrypted at
   # rest, no CMK cost. Recommended: keep false for personal sandbox use.
   "UseKmsEncryption=false",
+  # "false" leaves an existing account-wide Bedrock invocation-logging config
+  # in the region untouched; "true" (template default) replaces it with the
+  # stack's bucket and log group, and deletes it on stack delete.
+  "ManageInvocationLogging=true",
 ]

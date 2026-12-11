@@ -480,4 +480,37 @@ describe("invokeOnce", () => {
     expect(parsed.prompt).toBeDefined();
     expect(parsed.max_gen_len).toBe(200);
   });
+
+  // Sydney deploy (simulator spec — Region & data-residency posture): the
+  // "other" model is Amazon Nova Micro, whose body is the messages-v1 schema.
+  it("builds a Nova request body when the 'other' model is Amazon Nova", async () => {
+    process.env["OTHER_INVOKE_ID"] = "amazon.nova-micro-v1:0";
+    await runIt({ model: "other", service: "translator", maxTokens: 200 });
+    const cmd = bedrock.sent[0];
+    const input = cmd?.input as { body?: Uint8Array };
+    const parsed = JSON.parse(new TextDecoder().decode(input.body)) as {
+      messages?: Array<{ role: string; content: Array<{ text: string }> }>;
+      inferenceConfig?: { maxTokens?: number };
+    };
+    expect(parsed.messages?.[0]?.role).toBe("user");
+    expect(parsed.messages?.[0]?.content[0]?.text).toBeDefined();
+    expect(parsed.inferenceConfig?.maxTokens).toBe(200);
+  });
+
+  it("extracts tokens from a Nova-style response for the 'other' model", async () => {
+    process.env["OTHER_INVOKE_ID"] = "amazon.nova-micro-v1:0";
+    bedrock.response = {
+      body: new TextEncoder().encode(
+        JSON.stringify({
+          output: { message: { role: "assistant", content: [{ text: "ok" }] } },
+          stopReason: "end_turn",
+          usage: { inputTokens: 5, outputTokens: 9, totalTokens: 14 },
+        }),
+      ),
+    };
+    const result = await runIt({ model: "other", service: "translator" });
+    expect(result.status).toBe("success");
+    expect(result.inputTokens).toBe(5);
+    expect(result.outputTokens).toBe(9);
+  });
 });

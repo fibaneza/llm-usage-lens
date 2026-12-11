@@ -43,7 +43,7 @@ flowchart LR
     DR["bedrock-simulator-deployer<br/>(out-of-band role)"]
     GH --> OIDC --> DR
 
-    subgraph SBX["Sandbox member account (us-east-1)"]
+    subgraph SBX["Sandbox member account (ap-southeast-2)"]
         CFN["CloudFormation<br/>stack: bedrock-simulator"]
         L["SimulatorLambda"]
         UR["SimUserRole-{engineering,research,marketing}"]
@@ -99,7 +99,7 @@ flowchart LR
 
 ## Infrastructure inventory
 
-Single SAM stack `bedrock-simulator`. All resources in the sandbox member account, `us-east-1` only.
+Single SAM stack `bedrock-simulator`. All resources in the sandbox member account, in one region: `ap-southeast-2` by default, `us-east-1` also supported (see *Region & data-residency posture*).
 
 | Resource | Purpose | Key properties |
 |---|---|---|
@@ -142,6 +142,9 @@ Starter compatibility table for the v1 test set (verify against the current AWS 
 | `claude-sonnet` | `anthropic.claude-sonnet-4-…` | **Yes** | `us.anthropic.claude-sonnet-4-…` |
 | `claude-haiku` | `anthropic.claude-3-5-haiku-…` | No | n/a — pass the bare ID |
 | `other` (Llama 3.3 70B example) | `meta.llama3-3-70b-instruct-v1:0` | No | n/a — pass the bare ID |
+| `other` in `ap-southeast-2` (Amazon Nova Micro) | `amazon.nova-micro-v1:0` | No | n/a — pass the bare ID (no Llama in Sydney) |
+
+In `ap-southeast-2` the Claude models use the `au.*` system profiles (routing to `ap-southeast-2` and `ap-southeast-4`) instead of `us.*`; the template picks the prefix and the routed regions from its `RegionProfiles` mapping.
 
 Canonical keys are the same keys defined by the dashboard's `packages/shared/src/models.ts` (Rule 20.5). If a model the simulator wants to exercise is not in `packages/shared/src/models.ts` yet, add it there first — do not fork the normalisation table.
 
@@ -328,7 +331,7 @@ S3 bucket: <$0.01 with 7-day lifecycle. CWL log group: <$0.05 at low call volume
 
 ### Per-run cost — main variable
 
-Bedrock on-demand, us-east-1, ~200 in + 200 out tokens per call:
+Bedrock on-demand, ~200 in + 200 out tokens per call (us-east-1 list prices; ap-southeast-2 is slightly higher):
 
 | Model | $/M in | $/M out | Per call |
 |---|---|---|---|
@@ -374,11 +377,13 @@ The simulator's threat model is "developer test harness in an isolated sandbox a
 
 ### Region & data-residency posture
 
-- Deployed in `us-east-1` only. Newer Claude models route via the `us` cross-region inference profile, so payloads transit `us-*` regions (typically `us-east-1`, `us-west-2`, `us-east-2`).
+- **Deployed in `ap-southeast-2` (Sydney) by default** (amended 2026-12-11, user: "do the recommended"). Claude models route via the `au` cross-region profiles, so payloads stay in `ap-southeast-2` and `ap-southeast-4`; the "other" model is Amazon Nova Micro, invoked on demand by its bare ID. Reason: AWS blocks Bedrock for the sandbox account in `us-east-1` (`PutModelInvocationLoggingConfiguration` and every runtime call are refused with an account-level "not authorized" / "Operation not allowed"), and Sydney is the only region the collector reads (Rule 50.7, System Architecture — *Region*), so the capture now comes from the collector's own region.
+- `us-east-1` stays supported by the template (`us.*` profiles routing to `us-east-1`, `us-east-2`, `us-west-2`; Llama as "other"), for an account where Bedrock is enabled there.
+- **Logging configuration is per region and account-wide.** The `ManageInvocationLogging` parameter (default `true`) controls whether the stack replaces it. Where the region already has a configuration owned by something else, deploy with `false` and the stack leaves it untouched (agent decision, 2026-12-11, Rule 00.3: replacing a configuration the stack did not create would also delete it on stack delete).
 - This is **only acceptable because the data is synthetic**. Processing real EU or Australian personal data in `us-*` would require:
   - **GDPR**: a transfer mechanism under Art. 44–49 (Standard Contractual Clauses or an adequacy decision), a Transfer Impact Assessment, and a DPIA per Art. 35.
   - **Australian Privacy Act**: APP 8 cross-border-disclosure obligations met by ensuring the overseas recipient handles data consistently with the APPs, or recipient is in a country with substantially similar protection.
-- For real EU traffic the natural deployment region is `eu-west-1` or `eu-central-1` with `eu` cross-region profiles. For real Australian traffic, `ap-southeast-2` (Sydney) with `ap` cross-region profiles. Neither is supported by this simulator's v1 template; switching regions is a separate proposal.
+- For real EU traffic the natural deployment region is `eu-west-1` or `eu-central-1` with `eu` cross-region profiles. For real Australian traffic, `ap-southeast-2` (Sydney) with `au` cross-region profiles, which the template now supports; the EU regions are not supported.
 
 ### Alignment to specific obligations
 
