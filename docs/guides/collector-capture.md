@@ -106,6 +106,46 @@ Run each in the **sandbox** account unless the line says otherwise.
       Cost Explorer, CloudWatch and CloudTrail and are unaffected.
 - [ ] Repo up to date and installed: `git pull && pnpm install`.
 
+## 0a. Deploy the simulator (if `list-stacks` shows none)
+
+*(2026-12-11: no simulator stack exists. The June deploys through GitHub
+Actions created the stack but failed post-deploy verification, and the
+destroy workflow then removed it; the job logs have expired (HTTP 410), so
+which check failed is unknown. Nothing in the repo is known to be broken.)*
+
+Local deploy with `bootstrap.sh`, as `Sandbox-Admin` (needs `aws`, `sam`,
+`pnpm`):
+
+```bash
+cd tools/bedrock-simulator
+cp .bootstrap.env.example .bootstrap.env     # gitignored; never commit
+# edit: PROFILE="Sandbox-Admin", ACCOUNT_ID=<sandbox id>, GITHUB_OWNER=fibaneza,
+#       BUDGET_EMAIL=<your email>
+./bootstrap.sh
+```
+
+Then confirm the stack is healthy, read-only (the same checks the deploy
+workflow's verification runs; paste any failure into the thread):
+
+```bash
+S="--profile Sandbox-Admin --region us-east-1"
+aws cloudformation describe-stacks --stack-name bedrock-simulator $S \
+  --query 'Stacks[0].[StackStatus, Outputs[?OutputKey==`SimulatorLambdaName`].OutputValue|[0]]' --output text
+aws bedrock get-model-invocation-logging-configuration $S \
+  --query 'loggingConfig.[s3Config.bucketName, cloudWatchConfig.logGroupName]' --output text
+```
+
+Confirm the SNS budget subscription email. Generate traffic by invoking the
+Lambda directly (the run workflow needs the CI deployer role):
+
+```bash
+FN=$(aws cloudformation describe-stacks --stack-name bedrock-simulator $S \
+  --query 'Stacks[0].Outputs[?OutputKey==`SimulatorLambdaName`].OutputValue' --output text)
+aws lambda invoke --function-name "$FN" $S --cli-binary-format raw-in-base64-out \
+  --payload '{"totalCalls":10,"guardrailRatio":0.2,"models":["claude-opus","claude-sonnet","claude-haiku","other"],"services":["chat","summarizer","translator"],"users":["engineering","research","marketing"]}' \
+  /tmp/sim-response.json && jq .summary /tmp/sim-response.json
+```
+
 ## 1-2. Generate traffic on two UTC days
 
 The capture window is the last `--days` **full UTC days**, ending at the start
