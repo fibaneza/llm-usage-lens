@@ -88,9 +88,22 @@ Run each in the **sandbox** account unless the line says otherwise.
       [bedrock-simulator.md](bedrock-simulator.md) §6. Without them G1 reads
       "absent" for the wrong reason. Note the trail's **event data store id**
       if CloudTrail Lake is set up (the id only, not the ARN).
-- [ ] **Model invocation logging** on, to CloudWatch Logs: note the log group
-      name (`aws bedrock get-model-invocation-logging-configuration
-      --region us-east-1 --profile Sandbox-Admin`).
+- [ ] **Model invocation logging** to CloudWatch Logs. The simulator stack
+      creates the group `/aws/bedrock/invocation-logs/bedrock-simulator`
+      (`tools/bedrock-simulator/template.yaml`, 7-day retention: capture within
+      7 days of the runs). Confirm logging is on and points there:
+
+      ```bash
+      aws bedrock get-model-invocation-logging-configuration \
+        --region us-east-1 --profile Sandbox-Admin \
+        --query 'loggingConfig.cloudWatchConfig.logGroupName' --output text
+      ```
+
+      A name prints: use it for `--log-group`. `None` or an empty answer:
+      logging is off or goes to S3 only. Then **leave `--log-group` out**; the
+      tool accepts that and skips the log file. Only G9 (the invocation-log
+      record shape, kept for a later evaluation) stays open; G1 to G8 come from
+      Cost Explorer, CloudWatch and CloudTrail and are unaffected.
 - [ ] Repo up to date and installed: `git pull && pnpm install`.
 
 ## 1-2. Generate traffic on two UTC days
@@ -120,7 +133,7 @@ pnpm --filter @llm-usage-lens/collector capture \
   --region us-east-1 \
   --days 2 \
   --out "$PWD/temp/capture-$(date -u +%Y%m%d)" \
-  --log-group <invocation-log-group> \
+  --log-group /aws/bedrock/invocation-logs/bedrock-simulator \
   --event-data-store <eds-id>          # omit if there is no Lake store (Q-56-3)
 ```
 
