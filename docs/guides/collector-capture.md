@@ -29,7 +29,7 @@ sequenceDiagram
     autonumber
     actor U as You (SSO profile)
     participant GH as GitHub Actions
-    participant SB as Sandbox account (us-east-1)
+    participant SB as Sandbox account (ap-southeast-2)
     participant T as temp/capture-YYYYMMDD
     participant C as Claude thread (CL4)
 
@@ -76,6 +76,29 @@ your organisation (management account setting), say so in the thread: the
 `ce-*` files then come from a management run filtered to the sandbox account,
 which needs a small change to the tool first.
 
+## Region: `ap-southeast-2` (2026-12-11)
+
+The simulator now runs in **`ap-southeast-2`** (Sydney): Bedrock is blocked
+at account level in `us-east-1` for the sandbox (deploy thread, 2026-12-11).
+This is the move Q-56-4 expected before the first live check, and it matches
+`COLLECTOR_REGION`, so the fixtures become Sydney answers. Cost Explorer is
+still called in `us-east-1` by the tool itself (Rule 50.7). The GitHub
+`bedrock-simulator-run/deploy/destroy` workflows still target `us-east-1`:
+use the local deploy and the direct Lambda invoke below until they move.
+
+Deploy notes learned on the way:
+
+- New Claude models need an AWS Marketplace agreement before the first call:
+  `aws bedrock list-foundation-model-agreement-offers --model-id <id>` gives
+  the offer token, then `aws bedrock create-foundation-model-agreement
+  --model-id <id> --offer-token <token>` (per account and region).
+- A deleted S3 bucket's name stays reserved for a while, so a redeploy into
+  another region can fail on the invocation-log bucket name until it frees.
+
+Run timeline for this capture: first 10-call run 2026-12-11 05:29 UTC; the
+second after 00:00 UTC on 2026-12-12; capture on 2026-12-13 (UTC) with
+`--days 2`, so the window is 11 and 12 December.
+
 ## 0. Pre-flight (once)
 
 Run each in the **sandbox** account unless the line says otherwise.
@@ -95,7 +118,7 @@ Run each in the **sandbox** account unless the line says otherwise.
 
       ```bash
       aws bedrock get-model-invocation-logging-configuration \
-        --region us-east-1 --profile Sandbox-Admin \
+        --region ap-southeast-2 --profile Sandbox-Admin \
         --query 'loggingConfig.cloudWatchConfig.logGroupName' --output text
       ```
 
@@ -128,7 +151,7 @@ Then confirm the stack is healthy, read-only (the same checks the deploy
 workflow's verification runs; paste any failure into the thread):
 
 ```bash
-S="--profile Sandbox-Admin --region us-east-1"
+S="--profile Sandbox-Admin --region ap-southeast-2"
 aws cloudformation describe-stacks --stack-name bedrock-simulator $S \
   --query 'Stacks[0].[StackStatus, Outputs[?OutputKey==`SimulatorLambdaName`].OutputValue|[0]]' --output text
 aws bedrock get-model-invocation-logging-configuration $S \
@@ -147,6 +170,9 @@ aws lambda invoke --function-name "$FN" $S --cli-binary-format raw-in-base64-out
 ```
 
 ## 1-2. Generate traffic on two UTC days
+
+*While the workflows target `us-east-1`, generate the traffic with the direct
+Lambda invoke in §0a instead of the `gh workflow run` lines below.*
 
 The capture window is the last `--days` **full UTC days**, ending at the start
 of today. Run on two UTC days so the `costFinalized` and two-day refresh paths
@@ -170,7 +196,7 @@ the adapters are checked against. Cost: a few cents per run at the defaults
 ```bash
 pnpm --filter @llm-usage-lens/collector capture \
   --profile Sandbox-Admin \
-  --region us-east-1 \
+  --region ap-southeast-2 \
   --days 2 \
   --out "$PWD/temp/capture-$(date -u +%Y%m%d)" \
   --log-group /aws/bedrock/invocation-logs/bedrock-simulator \
