@@ -256,6 +256,8 @@ export function addDashboardTask(
         ? { LITELLM_ALLOWED_HOSTS: inputs.litellmAllowedHosts }
         : {}),
       NODE_ENV: "production",
+      // Heap cap for the 1024 MiB task: Platform spec — Runtime (user, 2026-12-13).
+      NODE_OPTIONS: "--max-old-space-size=512",
       NEXT_PUBLIC_APP_URL: `https://${inputs.dashboardHostname}${inputs.basePath}`,
       AUTH_URL: `https://${inputs.dashboardHostname}`,
       AUDIT_LOG_GROUP_NAME: `${prefix}/audit`,

@@ -153,6 +153,21 @@ describe.each(["import", "create"] as Mode[])(
         });
       });
 
+      it("caps the Node heap at 512 MB in the web container while task memory stays 1024 (Platform spec — Runtime (heap cap, user 2026-12-13); implementation-phases PERF-0)", () => {
+        const [td] = Object.values(t.findResources("AWS::ECS::TaskDefinition"));
+        const props = td?.Properties as Json;
+        const web = (props.ContainerDefinitions as Json[]).find(
+          (c) => c.Name === "web",
+        );
+        expect(web).toBeDefined();
+        expect(web?.Environment).toEqual(
+          expect.arrayContaining([
+            { Name: "NODE_OPTIONS", Value: "--max-old-space-size=512" },
+          ]),
+        );
+        expect(String(props.Memory)).toBe("1024");
+      });
+
       // Platform — Runtime and Access Control D38: no authenticator secret, so no TOTP key id.
       it("sets no TOTP_KMS_KEY_ID environment entry (Platform — Runtime; Access Control D38)", () => {
         const [td] = Object.values(t.findResources("AWS::ECS::TaskDefinition"));
