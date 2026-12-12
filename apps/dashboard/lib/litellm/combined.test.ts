@@ -614,6 +614,25 @@ describe("computePerson (Person P)", () => {
     expect(person.combined).toBeCloseTo(15.2, 6);
   });
 
+  // Access Control - Canonical usage identity, fix AK1: the rollup key of a
+  // non-person stays raw; the person's key set is lower-cased.
+  it("counts a mixed-case non-person ARN key held lower-cased in the key set (fix AK1)", () => {
+    const arn =
+      "arn:aws:sts::000000000000:assumed-role/AWSReservedSSO_AdministratorAccess_abc/jdoe-sso";
+    const person = computePerson({
+      rollups: [
+        rollup({
+          accountId: SHARED_ACCT,
+          models: { "claude-sonnet": { cost: 7, byUser: { [arn]: 7 } } },
+        }),
+      ],
+      gateway: NONE,
+      usageKeys: new Set([arn.toLowerCase()]),
+      litellm: rows(),
+    });
+    expect(person.bedrockDirect).toBeCloseTo(7, 6);
+  });
+
   it("a person's figure always includes estimates (shared contract 5)", () => {
     const person = computePerson({
       rollups: accountFormRollups(),

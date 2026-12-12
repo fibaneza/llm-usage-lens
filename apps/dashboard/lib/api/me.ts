@@ -61,7 +61,7 @@ export function aggregateOwnUsage(
       for (const [key, entry] of Object.entries(
         canonicaliseByUser(model.byUser),
       )) {
-        if (!keys.has(key)) continue;
+        if (!keys.has(key.toLowerCase())) continue;
         const day = byDate.get(rollup.date) ?? zero();
         add(day, entry);
         byDate.set(rollup.date, day);

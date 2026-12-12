@@ -78,6 +78,8 @@ const SUGGESTIONS = `${RULES}/suggestions`;
 const RANGE = "dateFrom=2026-10-01&dateTo=2026-10-03";
 const NOW = new Date("2026-11-15T09:30:00.000Z");
 const SSO = { pattern: "{name}-sso", template: "{name}@company.com" };
+const ARN_KEY =
+  "arn:aws:sts::000000000000:assumed-role/AWSReservedSSO_AdministratorAccess_abc/Alice-SSO";
 const SVC = { pattern: "svc-{name}", template: "{name}@company.com" };
 
 const get = () => invoke(getRules, { method: "GET", path: RULES });
@@ -484,6 +486,26 @@ describe("GET /api/governance/identity-map-rules/suggestions", () => {
       oid: alice.oid,
       aliases: ["alice-sso"],
       version: 1,
+    });
+    const after = await expectData<{ items: { usageKey: string }[] }>(
+      await sug(),
+    );
+    expect(after.items.map((i) => i.usageKey)).toEqual(["bob-sso"]);
+  });
+
+  // Access Control - Canonical usage identity, fix AK1: a stored alias is
+  // lower-cased on write, so a mixed-case rollup key is matched to its claim
+  // after lower-casing.
+  it("omits a mixed-case rollup key once its lower-cased alias is confirmed (Access Control - Canonical usage identity, fix AK1)", async () => {
+    await seedWorld({ rules: [SSO], keys: [ARN_KEY, "bob-sso"] });
+    const res = await invoke(putLink, {
+      method: "PUT",
+      path: `/api/identities/${alice.oid}/links`,
+      params: { oid: alice.oid },
+      body: { usageIdentities: [], aliases: [ARN_KEY], version: 0 },
+    });
+    expect(await expectData(res)).toMatchObject({
+      aliases: [ARN_KEY.toLowerCase()],
     });
     const after = await expectData<{ items: { usageKey: string }[] }>(
       await sug(),

@@ -2040,7 +2040,7 @@ prefix). The Identity links section then **suggests** a link for each
 non-person usage key that a rule maps to an existing identity's email; the
 admin confirms each suggestion (or confirms all for one rule), and the
 confirmed key is stored as an exact `alias` with its `UsageKeyClaim` —
-matching stays exact and never fuzzy, and uniqueness still applies
+matching stays exact and never fuzzy (case-insensitive since fix AK1, *Canonical usage identity*), and uniqueness still applies
 (`409`). The same email resolves the LiteLLM user (`litellmUserId`,
 LiteLLM spec — *Identity mapping and members*). Rules never grant access
 and never map to a person automatically.
@@ -2053,7 +2053,21 @@ whole original value, not the substring — with `kind: "non-person"`
 (D35); a confirmed D27 alias is that raw key. Example: `…:assumed-role/AWSReservedSSO_X_Y/Jane.Doe@Company.com`
 and `AROAEXAMPLE:jane.doe@company.com` → `jane.doe@company.com`. A usage key
 belongs to a person when it equals their canonical email or is in their
-`usageIdentities[]`/`aliases[]`; never fuzzy.
+`usageIdentities[]`/`aliases[]`; never fuzzy. *Fix AK1 (agent decision,
+2026-12-12, Rule 00.3; the user chose the fix on 2026-12-12):* the
+comparison ignores case. Stored usage identities and aliases are lower-cased
+on write (`PUT /api/identities/[oid]/links`, and their `UsageKeyClaim`
+keys), so every place that matches a rollup's `byUser` key against them
+(My usage, the combined person figure, the `own` policy check; the D27
+suggestions already lower-case their keys in `suggestIdentityLinks`)
+lower-cases the rollup key first. The
+rollup key itself stays raw (D35); only the comparison changes. Reason: an
+IAM Identity Center ARN always carries capitals
+(`AWSReservedSSO_<PermissionSet>_…`), so an exact-case match made every ARN
+alias count as `$0`. Residual: two non-person keys that differ only in case
+are treated as one when a person aliases either; Identity Center user names
+are unique regardless of case, so this affects only hand-chosen session
+names on other roles.
 
 **Access review** (quarterly; `internal-admin`, `internal-auditor`): CSV of
 every identity with global roles and sources, member team and admin scopes

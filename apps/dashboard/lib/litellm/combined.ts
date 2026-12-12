@@ -265,7 +265,9 @@ export function computePerson(input: {
       const byUser = rollup.models[modelKey]?.byUser ?? {};
       for (const [raw, entry] of Object.entries(byUser)) {
         if (matches(raw)) continue;
-        if (input.usageKeys.has(canonicalUsageIdentity(raw).key)) {
+        if (
+          input.usageKeys.has(canonicalUsageIdentity(raw).key.toLowerCase())
+        ) {
           direct += entry.cost;
         }
       }
