@@ -45,11 +45,28 @@ flowchart LR
 ### Which session name do you have?
 
 Read it from the data, not from memory: the session name is the last segment
-of the ARN in the invocation log or CloudTrail record. To see your current one:
+of the ARN in the invocation log or CloudTrail record. Your own SSO session's
+ARN is the one AWS returns for your profile:
 
 ```bash
 aws sts get-caller-identity --profile Sandbox-Admin --query Arn --output text
 # arn:aws:sts::000000000000:assumed-role/AWSReservedSSO_AdministratorAccess_x/me-sso
+```
+
+To confirm it from the invocation log, find where logging goes, then group by
+caller with Logs Insights (`filter-log-events` often returns empty pages):
+
+```bash
+GROUP=$(aws bedrock get-model-invocation-logging-configuration \
+  --profile Sandbox-Admin --region ap-southeast-2 \
+  --query 'loggingConfig.cloudWatchConfig.logGroupName' --output text)
+QID=$(aws logs start-query --profile Sandbox-Admin --region ap-southeast-2 \
+  --log-group-name "$GROUP" \
+  --start-time $(( $(date +%s) - 3*86400 )) --end-time $(date +%s) \
+  --query-string 'stats count(*) by identity.arn' --query queryId --output text)
+sleep 5
+aws logs get-query-results --profile Sandbox-Admin --region ap-southeast-2 \
+  --query-id "$QID" --query 'results[][?field==`identity.arn`].value' --output text
 ```
 
 `me-sso` and `me_sso` are different keys. Copy the ARN exactly as it appears.
@@ -63,26 +80,14 @@ the email's local part. When it is not (session `jdoe-sso`, email
 `me@…`), a rule suggests the wrong address, so **add the alias by hand**
 (step 5).
 
-## 2. Known defect (found 2026-12-12)
+## 2. Fixed defect: AK1 (2026-12-12)
 
-**An alias whose ARN has upper-case letters is not counted.** The links route
-stores aliases lower-cased (`app/api/identities/[oid]/links/route.ts`), and
-`lib/auth/policy.ts` lower-cases the usage keys, but `aggregateOwnUsage`
-(`lib/api/me.ts`) and `computePerson` (`lib/litellm/combined.ts`) compare
-them with the raw byUser key, which keeps its case
-(`AWSReservedSSO_AdministratorAccess…`). An IAM Identity Center ARN always has
-upper-case letters, so today:
-
-| Where | Expected after the alias | Today |
-|---|---|---|
-| My usage, Bedrock section | the ARN's cost | `$0` |
-| Your combined usage, Direct Bedrock | the ARN's cost | `$0` |
-| Settings → Identities → Suggestions | the confirmed key disappears | it can stay listed |
-
-Checked with a unit-level probe on 2026-12-12 (a rollup with only the ARN key
-and a lower-cased alias gave `totals.cost = 0` and `bedrockDirect = 0`).
-Until it is fixed, steps 7 and 8 show `$0` for the Bedrock part; the rest of
-the walk works.
+Before fix AK1 (commit `dc9a269`, on `main` from `6e20c77`), an alias whose
+ARN has capitals counted as `$0` on My usage and in the combined figure:
+aliases are stored lower-cased, but the rollup key kept its case. Every IAM
+Identity Center ARN has capitals (`AWSReservedSSO_…`). The comparison now
+ignores case (Access Control spec — *Canonical usage identity*, fix AK1).
+Pull `main` and restart `pnpm dev` before step 6 if you see `$0`.
 
 ## 3. Prerequisites
 
@@ -262,7 +267,11 @@ while signed in as yourself.
    log, save. A second save of the same key elsewhere returns `409` (one owner
    per key).
 3. **LiteLLM connection.** *Settings → LiteLLM*: base URL
-   `http://localhost:4000`, run the connection test (must report `ok`).
+   `http://localhost:4000`, click **Save** (it tests and stores the URL; the
+   note "Not saved yet" disappears). *Test connection* alone stores nothing,
+   and the LiteLLM pages then say "LiteLLM not configured": configured means
+   `LITELLM_SERVICE_KEY` is set **and** a connection is saved (LiteLLM spec
+   LD37, `isLiteLLMConfigured`).
 4. **LiteLLM user link.** Either *Management → Users → Sync from LiteLLM*
    (an exact email match links without a click per person), or *Management →
    LiteLLM → LiteLLM users*: the row with your email shows the match; click
@@ -281,7 +290,7 @@ identity field (the stored identity from the demo script, role
 | Check | Where | Expected |
 |---|---|---|
 | Your keys | open `/api/me` | `usageIdentities` lists your email and the ARN (lower-cased) |
-| Bedrock part | *My usage*, last 7 days | the cost noted in step 5.1 (**`$0` while the defect in §2 is open**) |
+| Bedrock part | *My usage*, last 7 days | the cost noted in step 5.1 (`$0` means a build without fix AK1, §2) |
 | Combined | *My usage → Your combined usage* | Direct Bedrock (as above) · Via LiteLLM (your LiteLLM spend for the same UTC days); total = the sum |
 | Person view | as the admin: *Management → Users → you* | the same combined figure |
 | Cost by user | *Usage → Cost by user* | unchanged: the ARN is still its own row (per raw key, Bedrock only) |
