@@ -30,7 +30,7 @@ on:
 
 env:
   # sam validate --lint resolves a region even without credentials.
-  AWS_REGION: us-east-1
+  AWS_REGION: ap-southeast-2
 
 jobs:
   gate:

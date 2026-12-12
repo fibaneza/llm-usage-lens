@@ -52,7 +52,7 @@ on:
         default: ''
 
 env:
-  AWS_REGION: us-east-1
+  AWS_REGION: ap-southeast-2
   STACK_NAME: bedrock-simulator-sandbox
 
 # Serialize every stack-mutating / stack-reading simulator workflow on one
@@ -195,6 +195,7 @@ jobs:
             GitHubRepo=${{ github.event.repository.name }}
             GitHubEnvironment=bedrock-simulator-sandbox
             BudgetAlertEmail=${{ secrets.BUDGET_ALERT_EMAIL }}
+            OtherModelId=amazon.nova-micro-v1:0
 
       - name: Pluck CloudFormation outputs
         id: outputs

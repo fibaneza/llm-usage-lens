@@ -72,14 +72,27 @@ const buildLlamaBody = (prompt: string, maxTokens: number): string =>
     temperature: 0.5,
   });
 
+// The "other" key is Llama in us-east-1 and Amazon Nova Micro in
+// ap-southeast-2, where no Llama model is offered (simulator spec — Region &
+// data-residency posture). The configured invoke ID decides the body schema.
+const isNovaOther = (model: CanonicalModelKey): boolean =>
+  model === "other" && getInvokeId("other").includes("amazon.nova");
+
+const buildNovaBody = (prompt: string, maxTokens: number): string =>
+  JSON.stringify({
+    messages: [{ role: "user", content: [{ text: prompt }] }],
+    inferenceConfig: { maxTokens, temperature: 0.5 },
+  });
+
 const buildRequestBody = (
   model: CanonicalModelKey,
   prompt: string,
   maxTokens: number,
-): string =>
-  isAnthropicModel(model)
-    ? buildAnthropicBody(prompt, maxTokens)
-    : buildLlamaBody(prompt, maxTokens);
+): string => {
+  if (isAnthropicModel(model)) return buildAnthropicBody(prompt, maxTokens);
+  if (isNovaOther(model)) return buildNovaBody(prompt, maxTokens);
+  return buildLlamaBody(prompt, maxTokens);
+};
 
 // modelId on InvokeModel: for Claude Opus/Sonnet we pass the us.* cross-region
 // inference profile ID via env (see template.yaml CLAUDE_OPUS_INVOKE_ID); for
@@ -131,6 +144,18 @@ const extractInputOutputTokens = (
     }
     return { inputTokens: null, outputTokens: null };
   }
+  if (isNovaOther(model)) {
+    const usage = (responseBody as { usage?: unknown }).usage;
+    if (typeof usage === "object" && usage !== null) {
+      const input = (usage as { inputTokens?: unknown }).inputTokens;
+      const output = (usage as { outputTokens?: unknown }).outputTokens;
+      return {
+        inputTokens: typeof input === "number" ? input : null,
+        outputTokens: typeof output === "number" ? output : null,
+      };
+    }
+    return { inputTokens: null, outputTokens: null };
+  }
   // Llama-style response shape.
   const promptTokens = (responseBody as { prompt_token_count?: unknown })
     .prompt_token_count;
@@ -158,6 +183,13 @@ const detectGuardrailIntervention = (
     typeof stopReason === "string" &&
     stopReason === "guardrail_intervened"
   ) {
+    return true;
+  }
+  // Amazon Nova reports a guardrail block in a top-level field instead.
+  const guardrailAction = (
+    responseBody as { "amazon-bedrock-guardrailAction"?: unknown }
+  )["amazon-bedrock-guardrailAction"];
+  if (guardrailAction === "INTERVENED") {
     return true;
   }
   const trace = (responseBody as { "amazon-bedrock-trace"?: unknown })[

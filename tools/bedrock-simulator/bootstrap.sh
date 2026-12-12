@@ -27,6 +27,8 @@
 #   --owner      <name>   GitHub owner / username (required; or set in .bootstrap.env)
 #   --repo       <name>   GitHub repository name (default: llm-usage-lens)
 #   --email      <addr>   Email for the AWS Budget alarm (prompted if omitted)
+#   --region     <name>   Deploy region (default: ap-southeast-2; us-east-1 is the
+#                         other supported region — see the simulator spec)
 #   --kms                 Enable KMS encryption for invocation logs (~$1/month extra)
 #   --skip-build          Skip pnpm install + pnpm build (use existing .aws-sam/)
 #   --help
@@ -49,7 +51,7 @@ BUDGET_EMAIL=""
 KMS_ENCRYPTION="false"
 SKIP_BUILD=false
 STACK_NAME="bedrock-simulator"
-REGION="us-east-1"
+REGION="ap-southeast-2"
 
 # ── local overrides (gitignored, optional) ────────────────────────────────────
 # .bootstrap.env holds your sandbox account ID and GitHub owner. It is gitignored
@@ -68,6 +70,7 @@ while [[ $# -gt 0 ]]; do
     --owner)       GITHUB_OWNER="$2";   shift 2 ;;
     --repo)        GITHUB_REPO="$2";    shift 2 ;;
     --email)       BUDGET_EMAIL="$2";   shift 2 ;;
+    --region)      REGION="$2";         shift 2 ;;
     --kms)         KMS_ENCRYPTION="true"; shift ;;
     --skip-build)  SKIP_BUILD=true;     shift ;;
     --help)
@@ -207,8 +210,8 @@ else
   info "    --output table"
   info ""
   info "If the stack is in ROLLBACK_COMPLETE, delete it before retrying:"
-  info "  aws cloudformation delete-stack --stack-name $STACK_NAME"
-  info "  aws cloudformation wait stack-delete-complete --stack-name $STACK_NAME"
+  info "  aws cloudformation delete-stack --stack-name $STACK_NAME --region $REGION"
+  info "  aws cloudformation wait stack-delete-complete --stack-name $STACK_NAME --region $REGION"
   exit 1
 fi
 

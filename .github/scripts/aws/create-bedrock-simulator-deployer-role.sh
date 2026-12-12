@@ -56,7 +56,7 @@ esac
 PROFILE="${AWS_PROFILE:-bedrock-simulator-sandbox}"
 ACCOUNT_ID=""
 GITHUB_OWNER=""
-REGION="us-east-1"
+REGION="ap-southeast-2"
 
 if [[ -f "$ENV_FILE" ]]; then
   # shellcheck source=/dev/null
