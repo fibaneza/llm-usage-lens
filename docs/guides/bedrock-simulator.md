@@ -37,7 +37,7 @@ It will ask for the start URL, region, account, and role, then write the
 sso_session    = bedrock-cost-tracker-sso
 sso_account_id = 000000000000   # your sandbox account ID
 sso_role_name  = AdministratorAccess
-region         = us-east-1
+region         = ap-southeast-2
 output         = json
 
 [sso-session bedrock-cost-tracker-sso]
@@ -106,16 +106,16 @@ The template defaults (after updating from the original Claude 4 May 2025 IDs) a
 
 | Canonical key | Model ID | Invocation | Regions needed |
 |---|---|---|---|
-| `claude-opus` | `anthropic.claude-sonnet-4-6` | `us.*` cross-region profile | auto-enabled on first call in each region |
-| `claude-sonnet` | `anthropic.claude-sonnet-4-6` | `us.*` cross-region profile | auto-enabled on first call in each region |
-| `claude-haiku` | `anthropic.claude-haiku-4-5-20251001-v1:0` | `us.*` cross-region profile | auto-enabled on first call in each region |
-| `other` | `meta.llama3-3-70b-instruct-v1:0` | bare ID, `us-east-1` only | auto-enabled on first call |
+| `claude-opus` | `anthropic.claude-sonnet-4-6` | `au.*` cross-region profile | Marketplace agreement (accepted 2026-12-11) |
+| `claude-sonnet` | `anthropic.claude-sonnet-4-6` | `au.*` cross-region profile | Marketplace agreement (accepted 2026-12-11) |
+| `claude-haiku` | `anthropic.claude-haiku-4-5-20251001-v1:0` | `au.*` cross-region profile | Marketplace agreement (in place) |
+| `other` | `amazon.nova-micro-v1:0` | bare ID, `ap-southeast-2` | none |
 
-The `us.*` cross-region profiles for Sonnet route across `us-east-1`, `us-west-2`, and `us-east-2` — access activates in each region on first routing there, which the deploy workflow's smoke test triggers automatically.
+The simulator deploys to `ap-southeast-2` (simulator spec — *Region & data-residency posture*; Bedrock is blocked for the sandbox account in `us-east-1`). The `au.*` profiles route across `ap-southeast-2` and `ap-southeast-4`. A Claude model with no Marketplace agreement fails with "Marketplace subscription cannot be completed": check `aws bedrock get-foundation-model-availability --model-id <id>` and, with the account owner's agreement, accept it with `create-foundation-model-agreement --offer-token <offerToken from list-foundation-model-agreement-offers>` (the token, not the offer id). In `us-east-1` the template uses `us.*` profiles and Llama 3.3 70B as `other`.
 
 ```bash
 # Verify active models in the sandbox account (sanity check):
-aws bedrock list-foundation-models --region us-east-1 \
+aws bedrock list-foundation-models --region ap-southeast-2 \
   --profile <aws-profile> \
   --query 'modelSummaries[?modelLifecycle.status==`ACTIVE` && contains(modelId,`anthropic`)].[modelId]' \
   --output text
@@ -127,19 +127,19 @@ aws bedrock list-foundation-models --region us-east-1 \
 # newer models; it handles the request/response envelope automatically.
 aws bedrock-runtime converse \
   --profile <aws-profile> \
-  --region us-east-1 \
+  --region ap-southeast-2 \
   --model-id us.anthropic.claude-haiku-4-5-20251001-v1:0 \
   --messages '[{"role":"user","content":[{"text":"hi"}]}]'
 
 # With inference config
 aws bedrock-runtime converse \
     --profile <aws-profile> \
-    --model-id arn:aws:bedrock:us-east-1:000000000000:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+    --model-id arn:aws:bedrock:ap-southeast-2:000000000000:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0 \
     --messages '[{"role":"user","content":[{"text":"hi"}]}]' \
     --inference-config '{"maxTokens":32000,"stopSequences":[],"temperature":1}' \
     --additional-model-request-fields '{"top_k":250}' \
     --performance-config '{"latency":"standard"}' \
-    --region us-east-1
+    --region ap-southeast-2
 ```
 
 ### 3. Bedrock per-region service quotas
@@ -148,12 +148,12 @@ Defaults are tight. Verify quotas for the test mix before raising `totalCalls` t
 
 ```bash
 # Check the Bedrock service quota codes for InvokeModel (Claude 3.5 Haiku example):
-aws service-quotas list-service-quotas --service-code bedrock --region us-east-1 \
+aws service-quotas list-service-quotas --service-code bedrock --region ap-southeast-2 \
   --query 'Quotas[?contains(QuotaName, `Haiku`)].[QuotaName,Value]' --output table
 
 # Request an increase (example — replace QuotaCode + DesiredValue):
 aws service-quotas request-service-quota-increase \
-  --service-code bedrock --region us-east-1 \
+  --service-code bedrock --region ap-southeast-2 \
   --quota-code L-XXXXXXXX --desired-value 100
 ```
 
@@ -454,12 +454,12 @@ aws cloudwatch get-metric-statistics --namespace AWS/Bedrock \
   --metric-name InvocationCount \
   --start-time "$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)" \
   --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  --period 300 --statistics Sum --region us-east-1
+  --period 300 --statistics Sum --region ap-southeast-2
 
 # 2. CloudTrail per-user attribution
 aws cloudtrail lookup-events \
   --lookup-attributes AttributeKey=EventName,AttributeValue=InvokeModel \
-  --max-results 10 --region us-east-1 \
+  --max-results 10 --region ap-southeast-2 \
   --query 'Events[].[EventTime,Username]' --output table
 
 # 3. Cost Explorer (next day)
@@ -469,7 +469,7 @@ aws ce get-cost-and-usage \
   --filter '{"Dimensions":{"Key":"SERVICE","Values":["Amazon Bedrock"]}}'
 
 # 4. Guardrail invocations — check the Bedrock console:
-#    https://console.aws.amazon.com/bedrock/home?region=us-east-1#/guardrails
+#    https://console.aws.amazon.com/bedrock/home?region=ap-southeast-2#/guardrails
 
 # 5. Invocation log payloads in S3
 aws s3 ls s3://"$BUCKET_NAME"/AWSLogs/ --recursive | head -5
