@@ -14,6 +14,21 @@ LiteLLM master key.
   2026-11-14); update this line at each upgrade.
 - At each LiteLLM upgrade, check the LiteLLM security advisories for the new
   version and note the date checked here.
+- **Local dev LiteLLM: `ghcr.io/berriai/litellm:v1.111.1`** (user,
+  2026-12-12; previously the floating `main-stable` tag). The image is pinned
+  in the operator's own Docker Compose file, outside this repository. Release
+  notes 1.110.0 to 1.111.1 checked on 2026-12-12: no removed endpoint or
+  response field among the operations in `lib/litellm/operations.ts`; the
+  response schemas are loose, so the new daily-activity `guardrail_spend`
+  field is ignored. Behaviour to expect: failed requests no longer write
+  zero-cost spend rows (daily request counts can fall, 1.111.1);
+  `budget_duration` values such as `1month` reset on their short form's
+  schedule (1.110.0); from 1.111.0 the image runs as non-root and the
+  `litellm-database` image is gone, so a credentials mount at `/root/.aws`
+  must move (mount `~/.aws` read-only at a neutral path and set
+  `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`). The API contract
+  snapshot stays at 1.109.1 (`docs/litellm/`) until it is refreshed. Security
+  advisories for 1.111.1: not yet checked.
 - `dev` runs LiteLLM OSS (no SSO); `prod` runs LiteLLM Enterprise with Entra
   ID SSO. The dashboard derives the edition from `APP_ENV`.
 - The internal hostname and port of LiteLLM. It runs on ECS in the same
