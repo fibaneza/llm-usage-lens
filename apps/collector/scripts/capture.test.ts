@@ -131,6 +131,20 @@ function respond(
         { events: [{ eventId: "l2", message: "{}" }] },
       ]);
     case "ListInferenceProfilesCommand":
+      // Without typeEquals AWS lists SYSTEM_DEFINED profiles only, and they
+      // take no tags (ListTagsForResource answers ValidationException).
+      if (input["typeEquals"] !== "APPLICATION") {
+        return {
+          inferenceProfileSummaries: [
+            {
+              inferenceProfileName: "system-profile",
+              inferenceProfileId: "us.anthropic.claude-haiku",
+              inferenceProfileArn: `arn:aws:bedrock:us-east-1:${REAL_ID}:inference-profile/us.anthropic.claude-haiku`,
+              type: "SYSTEM_DEFINED",
+            },
+          ],
+        };
+      }
       return page("nextToken", input["nextToken"], [
         {
           inferenceProfileSummaries: [
@@ -152,6 +166,11 @@ function respond(
         },
       ]);
     case "ListTagsForResourceCommand":
+      if (String(input["resourceARN"]).includes("us.anthropic")) {
+        throw Object.assign(new Error("system-defined"), {
+          name: "ValidationException",
+        });
+      }
       return { tags: [{ key: "service", value: "billing" }] };
     case "GetCallerIdentityCommand":
       return {
@@ -353,6 +372,31 @@ describe("runCapture (System Architecture - Captured data, T-CL2)", () => {
       of(withLogs.sent, "FilterLogEventsCommand")[0]?.input["logGroupName"],
     ).toBe("/bedrock/inv");
     expect(of(withLogs.sent, "StartQueryCommand")).toHaveLength(0);
+  });
+
+  // System Architecture — Captured data (amended 2026-12-12, CL4 capture run):
+  // system-defined profiles are listed but never tagged; the simulator's
+  // application profiles are listed with typeEquals APPLICATION and tagged.
+  it("lists application inference profiles separately and tags only those", async () => {
+    const { sent, deps, writes } = setup();
+    await runCapture(baseOptions, deps);
+    const lists = of(sent, "ListInferenceProfilesCommand");
+    expect(lists.some((c) => c.input["typeEquals"] === "APPLICATION")).toBe(
+      true,
+    );
+    expect(lists.some((c) => c.input["typeEquals"] === undefined)).toBe(true);
+    const tagged = of(sent, "ListTagsForResourceCommand").map((c) =>
+      String(c.input["resourceARN"]),
+    );
+    expect(tagged).toHaveLength(2);
+    expect(tagged.every((arn) => !arn.includes("us.anthropic"))).toBe(true);
+    const names = writes.map((w) => w.path);
+    expect(
+      names.some((n) =>
+        n.endsWith("bedrock-list-application-inference-profiles.json"),
+      ),
+    ).toBe(true);
+    expect(names.some((n) => n.endsWith("manifest.json"))).toBe(true);
   });
 
   it("follows pagination tokens until absent", async () => {
