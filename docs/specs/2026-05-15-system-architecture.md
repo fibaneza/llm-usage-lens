@@ -796,7 +796,10 @@ person with their own SSO session. The tool issues only read calls
 `cloudwatch:GetMetricData`, `cloudtrail:LookupEvents`, and with an event
 data store `cloudtrail:StartQuery` / `GetQueryResults`,
 `logs:FilterLogEvents` on the invocation-log group,
-`bedrock:ListInferenceProfiles`, `bedrock:ListTagsForResource`,
+`bedrock:ListInferenceProfiles`, `bedrock:ListTagsForResource` (tags of
+the `APPLICATION` profiles only, listed with `typeEquals = APPLICATION`; the
+default list holds only `SYSTEM_DEFINED` profiles, which take no tags — fixed
+2026-12-12 after the first capture run stopped on `ValidationException`),
 `sts:GetCallerIdentity`), needs an explicit profile and region, and
 writes only under its output folder (T-CL2). Before anything is
 committed it is **sanitised**: every 12-digit account id becomes a

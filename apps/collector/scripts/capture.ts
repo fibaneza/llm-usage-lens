@@ -396,14 +396,24 @@ export async function runCapture(
     );
   }
 
-  const profilePages = await pages("nextToken", (token) =>
-    send(
-      clients.bedrock,
-      new ListInferenceProfilesCommand({ nextToken: token }),
-    ),
-  );
-  await emit("bedrock-list-inference-profiles", profilePages);
-  const arns = profilePages.flatMap((page) =>
+  // Without typeEquals AWS lists only SYSTEM_DEFINED profiles, which take no
+  // tags (ListTagsForResource answers ValidationException). The simulator's
+  // service tags live on its APPLICATION profiles, listed and tagged on their
+  // own (System Architecture — Captured data, amended 2026-12-12).
+  const listProfiles = (typeEquals?: "APPLICATION") =>
+    pages("nextToken", (token) =>
+      send(
+        clients.bedrock,
+        new ListInferenceProfilesCommand({
+          nextToken: token,
+          ...(typeEquals !== undefined ? { typeEquals } : {}),
+        }),
+      ),
+    );
+  await emit("bedrock-list-inference-profiles", await listProfiles());
+  const applicationPages = await listProfiles("APPLICATION");
+  await emit("bedrock-list-application-inference-profiles", applicationPages);
+  const arns = applicationPages.flatMap((page) =>
     z
       .array(ProfileSummarySchema)
       .parse(page["inferenceProfileSummaries"] ?? [])
