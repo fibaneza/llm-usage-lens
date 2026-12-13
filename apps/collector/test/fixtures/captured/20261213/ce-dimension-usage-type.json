@@ -1,0 +1,296 @@
+[
+  {
+    "DimensionValues": [
+      {
+        "Value": "APS1-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS1-Requests",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS1-Requests-Tier1",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS2-CW:Requests",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS2-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS2-DataTransfer-In-Bytes",
+        "Attributes": {
+          "unit": "GB"
+        }
+      },
+      {
+        "Value": "APS2-DataTransfer-Out-Bytes",
+        "Attributes": {
+          "unit": "GB"
+        }
+      },
+      {
+        "Value": "APS2-DeliveryAttempts-SMTP",
+        "Attributes": {
+          "unit": "Notifications"
+        }
+      },
+      {
+        "Value": "APS2-Guardrail-ContentPolicyUnitsConsumed",
+        "Attributes": {
+          "unit": "TextUnit"
+        }
+      },
+      {
+        "Value": "APS2-Guardrail-SensitiveInformationPolicyPaidUnitsConsumed",
+        "Attributes": {
+          "unit": "TextUnit"
+        }
+      },
+      {
+        "Value": "APS2-Guardrail-TopicPolicyUnitsConsumed",
+        "Attributes": {
+          "unit": "TextUnit"
+        }
+      },
+      {
+        "Value": "APS2-Guardrail-WordPolicyUnitsConsumed",
+        "Attributes": {
+          "unit": "TextUnit"
+        }
+      },
+      {
+        "Value": "APS2-Lambda-GB-Second-ARM",
+        "Attributes": {
+          "unit": "Lambda-GB-Second"
+        }
+      },
+      {
+        "Value": "APS2-MP:APS2_InputTokenCount-Units",
+        "Attributes": {
+          "unit": "1M tokens"
+        }
+      },
+      {
+        "Value": "APS2-MP:APS2_OutputTokenCount-Units",
+        "Attributes": {
+          "unit": "1M tokens"
+        }
+      },
+      {
+        "Value": "APS2-NovaMicro-input-tokens",
+        "Attributes": {
+          "unit": "1K tokens"
+        }
+      },
+      {
+        "Value": "APS2-NovaMicro-output-tokens",
+        "Attributes": {
+          "unit": "1K tokens"
+        }
+      },
+      {
+        "Value": "APS2-Request-ARM",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS2-Requests-Tier1",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS2-Requests-Tier2",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "APS2-Resource-Operation-Count",
+        "Attributes": {
+          "unit": "Count"
+        }
+      },
+      {
+        "Value": "APS2-TimedStorage-ByteHrs",
+        "Attributes": {
+          "unit": "GB-Month"
+        }
+      },
+      {
+        "Value": "APS2-VendedLog-Bytes",
+        "Attributes": {
+          "unit": "GB"
+        }
+      },
+      {
+        "Value": "CAN1-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "DataTransfer-In-Bytes",
+        "Attributes": {
+          "unit": "GB"
+        }
+      },
+      {
+        "Value": "DataTransfer-Out-Bytes",
+        "Attributes": {
+          "unit": "GB"
+        }
+      },
+      {
+        "Value": "DeliveryAttempts-SMTP",
+        "Attributes": {
+          "unit": "Notifications"
+        }
+      },
+      {
+        "Value": "EU-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "EUW2-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "EUW2-Requests-Tier1",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "EUW3-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "EUW3-Requests",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "EUW3-Requests-Tier1",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "Global-Bucket-Hrs-FreeTier",
+        "Attributes": {
+          "unit": "Bucket-Mo"
+        }
+      },
+      {
+        "Value": "Lambda-GB-Second-ARM",
+        "Attributes": {
+          "unit": "Lambda-GB-Second"
+        }
+      },
+      {
+        "Value": "Request-ARM",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "Requests-Tier1",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "Requests-Tier2",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "SAE1-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "USE1-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "USE1-Resource-Operation-Count",
+        "Attributes": {
+          "unit": "Count"
+        }
+      },
+      {
+        "Value": "USE1-VendedLog-Bytes",
+        "Attributes": {
+          "unit": "GB"
+        }
+      },
+      {
+        "Value": "USE2-Catalog-Request",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "USE2-Requests-Tier1",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "ap-southeast-1-KMS-Requests",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "eu-west-3-KMS-Requests",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      },
+      {
+        "Value": "us-east-1-KMS-Requests",
+        "Attributes": {
+          "unit": "Requests"
+        }
+      }
+    ],
+    "ReturnSize": 47,
+    "TotalSize": 47,
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "579cd1fc-a737-4552-8cc0-56386d2be54b",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]

@@ -1,0 +1,84 @@
+[
+  {
+    "GroupDefinitions": [
+      {
+        "Type": "DIMENSION",
+        "Key": "RECORD_TYPE"
+      }
+    ],
+    "ResultsByTime": [
+      {
+        "TimePeriod": {
+          "Start": "2026-12-10",
+          "End": "2026-12-11"
+        },
+        "Total": {},
+        "Groups": [
+          {
+            "Keys": [
+              "Usage"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.4350379692",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "22.5007660434",
+                "Unit": "N/A"
+              }
+            }
+          }
+        ],
+        "Estimated": true
+      },
+      {
+        "TimePeriod": {
+          "Start": "2026-12-11",
+          "End": "2026-12-12"
+        },
+        "Total": {},
+        "Groups": [
+          {
+            "Keys": [
+              "Tax"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.02",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0",
+                "Unit": "N/A"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "Usage"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0974534314",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "490.3350319068",
+                "Unit": "N/A"
+              }
+            }
+          }
+        ],
+        "Estimated": true
+      }
+    ],
+    "DimensionValueAttributes": [],
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "4e2a7cce-ea89-49dd-81d3-6521b180f20a",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]

@@ -1,0 +1,29 @@
+{
+  "tool": "@llm-usage-lens/collector capture",
+  "toolVersion": "0.0.0",
+  "region": "ap-southeast-2",
+  "days": 2,
+  "calls": [
+    "GetCallerIdentityCommand",
+    "GetCostAndUsageCommand",
+    "GetDimensionValuesCommand",
+    "ListMetricsCommand",
+    "GetMetricDataCommand",
+    "LookupEventsCommand",
+    "FilterLogEventsCommand",
+    "ListInferenceProfilesCommand",
+    "ListTagsForResourceCommand"
+  ],
+  "pages": {
+    "GetCallerIdentityCommand": 1,
+    "GetCostAndUsageCommand": 3,
+    "GetDimensionValuesCommand": 2,
+    "ListMetricsCommand": 1,
+    "GetMetricDataCommand": 1,
+    "LookupEventsCommand": 6,
+    "FilterLogEventsCommand": 3,
+    "ListInferenceProfilesCommand": 2,
+    "ListTagsForResourceCommand": 3
+  },
+  "capturedAt": "2026-12-13T00:01:27.153Z"
+}

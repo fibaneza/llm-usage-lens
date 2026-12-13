@@ -1,0 +1,63 @@
+[
+  {
+    "inferenceProfileSummaries": [
+      {
+        "inferenceProfileName": "bedrock-simulator-chat",
+        "inferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/p43h8egegcot",
+        "models": [
+          {
+            "modelArn": "arn:aws:bedrock:ap-southeast-2::foundation-model/anthropic.claude-sonnet-4-6"
+          },
+          {
+            "modelArn": "arn:aws:bedrock:ap-southeast-4::foundation-model/anthropic.claude-sonnet-4-6"
+          }
+        ],
+        "inferenceProfileId": "p43h8egegcot",
+        "status": "ACTIVE",
+        "type": "APPLICATION",
+        "description": "Simulator inference profile for the chat service. Wraps Claude Sonnet via the regional cross-region profile.",
+        "createdAt": "2026-12-11T05:13:03.558Z",
+        "updatedAt": "2026-12-11T05:13:03.558Z"
+      },
+      {
+        "inferenceProfileName": "bedrock-simulator-summarizer",
+        "inferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami",
+        "models": [
+          {
+            "modelArn": "arn:aws:bedrock:ap-southeast-2::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+          },
+          {
+            "modelArn": "arn:aws:bedrock:ap-southeast-4::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ],
+        "inferenceProfileId": "3no6h1libami",
+        "status": "ACTIVE",
+        "type": "APPLICATION",
+        "description": "Simulator inference profile for the summarizer service. Wraps Claude Haiku via the regional cross-region profile.",
+        "createdAt": "2026-12-11T05:13:03.610Z",
+        "updatedAt": "2026-12-11T05:13:03.610Z"
+      },
+      {
+        "inferenceProfileName": "bedrock-simulator-translator",
+        "inferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/0jwaz92sqrek",
+        "models": [
+          {
+            "modelArn": "arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.nova-micro-v1:0"
+          }
+        ],
+        "inferenceProfileId": "0jwaz92sqrek",
+        "status": "ACTIVE",
+        "type": "APPLICATION",
+        "description": "Simulator inference profile for the translator service. Wraps the other model via the regional profile or the bare model ID.",
+        "createdAt": "2026-12-11T05:13:03.615Z",
+        "updatedAt": "2026-12-11T05:13:03.615Z"
+      }
+    ],
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "b936e584-f3f6-4c75-9a70-4839ff69ea04",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "DimensionValues": [
+      {
+        "Value": "AWS CloudFormation",
+        "Attributes": {}
+      },
+      {
+        "Value": "AWS Glue",
+        "Attributes": {}
+      },
+      {
+        "Value": "AWS Key Management Service",
+        "Attributes": {}
+      },
+      {
+        "Value": "AWS Lambda",
+        "Attributes": {}
+      },
+      {
+        "Value": "AWS Payment Cryptography",
+        "Attributes": {}
+      },
+      {
+        "Value": "Amazon Bedrock",
+        "Attributes": {}
+      },
+      {
+        "Value": "Amazon Simple Notification Service",
+        "Attributes": {}
+      },
+      {
+        "Value": "Amazon Simple Storage Service",
+        "Attributes": {}
+      },
+      {
+        "Value": "AmazonCloudWatch",
+        "Attributes": {}
+      },
+      {
+        "Value": "Claude Haiku 4.5 (Amazon Bedrock Edition)",
+        "Attributes": {}
+      },
+      {
+        "Value": "Claude Sonnet 4.6 (Amazon Bedrock Edition)",
+        "Attributes": {}
+      },
+      {
+        "Value": "Tax",
+        "Attributes": {}
+      }
+    ],
+    "ReturnSize": 12,
+    "TotalSize": 12,
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "afc1fed7-8d30-4c58-ba9b-11347ae32924",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]

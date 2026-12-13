@@ -1,0 +1,33 @@
+{
+  "resourceARN": "arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami",
+  "response": {
+    "tags": [
+      {
+        "key": "aws:cloudformation:stack-name",
+        "value": "bedrock-simulator"
+      },
+      {
+        "key": "aws:cloudformation:logical-id",
+        "value": "InferenceProfileSummarizer"
+      },
+      {
+        "key": "ManagedBy",
+        "value": "bedrock-simulator"
+      },
+      {
+        "key": "aws:cloudformation:stack-id",
+        "value": "arn:aws:cloudformation:ap-southeast-2:123456789012:stack/bedrock-simulator/817c02f0-f521-11f1-8b75-02ffc5ac924f"
+      },
+      {
+        "key": "service",
+        "value": "summarizer"
+      }
+    ],
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "110d61e9-e7cb-4936-8d6d-07f5023650f7",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+}

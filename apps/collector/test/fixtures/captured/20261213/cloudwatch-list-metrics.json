@@ -1,0 +1,1111 @@
+[
+  {
+    "Metrics": [
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "3no6h1libami"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-opus-4-6-v1"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-5-20250929-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-5-20250929-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-5-20250929-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-5-20250929-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "p43h8egegcot"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "amazon.nova-micro-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "0jwaz92sqrek"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "ModelInvocationLogsCloudWatchDeliverySuccess",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          },
+          {
+            "Name": "ModelId",
+            "Value": "au.anthropic.claude-sonnet-4-6"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationLatency",
+        "Dimensions": [
+          {
+            "Name": "ProjectId",
+            "Value": "default"
+          }
+        ]
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "ModelInvocationLogsS3DeliverySuccess",
+        "Dimensions": []
+      },
+      {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": []
+      }
+    ],
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "55880574-1323-4b17-b35b-c7aa505a0310",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]

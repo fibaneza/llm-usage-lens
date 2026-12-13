@@ -1,0 +1,11 @@
+{
+  "UserId": "AROAEXAMPLE0000000001:session-1",
+  "Account": "123456789012",
+  "Arn": "arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1",
+  "$metadata": {
+    "httpStatusCode": 200,
+    "requestId": "d66c2f0e-4ca1-41cf-8c86-da05be3fa7d1",
+    "attempts": 1,
+    "totalRetryDelay": 0
+  }
+}

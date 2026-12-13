@@ -1,0 +1,381 @@
+[
+  {
+    "events": [
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966344503,
+        "message": "[removed]",
+        "ingestionTime": 1796966344585,
+        "eventId": "40073688579096402875720536660954717157942149609449783296"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966377000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:37Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"3a532562-912d-4010-a135-0a2352b2301d\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":23},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":163},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-33\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966390319,
+        "eventId": "40073689303803719592370196946729967913812759334819528704"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966386000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:46Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"e4c97ee2-288f-4b0b-ad8b-da8398f862a7\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-opus-4-6-v1\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":175},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-32\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966391677,
+        "eventId": "40073689504510426379145805222193430760608050702473101312"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966389000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:49Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"f68f4cef-7c1d-4334-b23e-1dfbabfb3be7\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/0jwaz92sqrek\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":14},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":123},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-31\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966401175,
+        "eventId": "40073689571412661974737674658283152891087825461110439936"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966390000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:50Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"c5e7ac9b-480d-4bad-b65e-1f395a60c2cc\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":23},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":91},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-30\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966398839,
+        "eventId": "40073689593713407173268297796994397922516406579965591552"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966392000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:52Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"8939de1a-06b1-4ba9-9318-e97800d0f0ae\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":142},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-29\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966398839,
+        "eventId": "40073689638314897570329544080065834467813129591926423553"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966393000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:53Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"8c95aeb1-bade-45cf-9384-54b43e05a9ad\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":23},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":107},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-28\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966401175,
+        "eventId": "40073689660615642768860167224426025981681271485032103937"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966395000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:55Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"90b4fe26-0e34-4958-9931-e50caf7950f8\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-opus-4-6-v1\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-27\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966401847,
+        "eventId": "40073689705217133165921413508309694302993889968125902848"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966395000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:55Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"d4dd44cd-1e86-426e-8f0f-0a9269cd5812\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":22},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":79},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-26\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966401847,
+        "eventId": "40073689705217133165921413508309694302993889968125902849"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966396000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:56Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"947d2290-50a8-427e-935f-30923af957a1\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/0jwaz92sqrek\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":14},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":17},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-24\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966399610,
+        "eventId": "40073689727517878364452036647141301649810419723454185472"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966396000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:56Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"1c758db4-013f-4e7b-8f5a-2e9ec8082c4a\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/0jwaz92sqrek\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":28},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":119},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-23\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966401175,
+        "eventId": "40073689727517878364452036649033180799626356002973351938"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966396000,
+        "message": "{\"timestamp\":\"2026-12-11T05:19:56Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"5f6f4144-648d-453d-b620-f38593e0801c\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-opus-4-6-v1\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-25\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966401348,
+        "eventId": "40073689727517878364452036649242390764535784667184824320"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966412000,
+        "message": "{\"timestamp\":\"2026-12-11T05:20:12Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"533c65f8-b0a9-48bf-88e6-9764c010aeeb\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-opus-4-6-v1\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966418916,
+        "eventId": "40073690084329801540942006935052119865142878315500929024"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966413000,
+        "message": "{\"timestamp\":\"2026-12-11T05:20:13Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"05ac9db9-cebb-40e7-bbc5-b31d5d4d0424\",\"operation\":\"InvokeModel\",\"modelId\":\"amazon.nova-micro-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":0},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":0},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966419421,
+        "eventId": "40073690106630546739472630077198173350501059473146249216"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966420000,
+        "message": "{\"timestamp\":\"2026-12-11T05:20:20Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"406a9c62-6878-4f89-9e9a-3c73d611777d\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-opus-4-6-v1\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966431250,
+        "eventId": "40073690262735763129186992082248475934082474262342074368"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966421000,
+        "message": "{\"timestamp\":\"2026-12-11T05:20:21Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"5afc4d2f-846d-434a-aea2-135de8c9b825\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-opus-4-6-v1\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966428336,
+        "eventId": "40073690285036508327717615220261674891455293153458388992"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966421000,
+        "message": "{\"timestamp\":\"2026-12-11T05:20:21Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"906b69c1-c2ca-4f9f-9d17-2aaaad6476a7\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-opus-4-6-v1\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966429619,
+        "eventId": "40073690285036508327717615221812930661577555152566288384"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966502000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:42Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"4e563817-5def-4e2d-9988-0b42cd65f8ad\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-22\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966507024,
+        "eventId": "40073692091396869408698089779782576045568969983246467072"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966503000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:43Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"8fe253c1-30ea-4c1f-90bb-463021c0f019\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-21\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966505425,
+        "eventId": "40073692113697614607228712919385602941667730007787110400"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966503000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:43Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"524b2b77-d4db-4f0c-807e-056fde4ca09d\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":36},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":22},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-19\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966507024,
+        "eventId": "40073692113697614607228712921318294318217331489226883073"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966503000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:43Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"80607509-c8e0-4f07-9aea-cff16ad16d96\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-20\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966511309,
+        "eventId": "40073692113697614607228712926498966138799401004527386624"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966504000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:44Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"6b157179-66eb-477a-bfd5-9ae98f1a20f6\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":36},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":22},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-18\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966506773,
+        "eventId": "40073692135998359805759336062550817394457269950661263360"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966505000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:45Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"f0569b40-6423-4741-8f9e-ec991eaa441d\",\"operation\":\"InvokeModel\",\"modelId\":\"amazon.nova-micro-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":35},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":1000},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-17\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966516081,
+        "eventId": "40073692158299105004289959215339060514284662930380947456"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966507000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:47Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"bbf2f393-0f99-4e95-9701-000000000000\",\"operation\":\"InvokeModel\",\"modelId\":\"amazon.nova-micro-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":20},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":118},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-16\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966518415,
+        "eventId": "40073692202900595401351205501232343059789119351060758528"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966508000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:48Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"8b560cb8-cee7-4f5f-8368-54d430c80ddf\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-15\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966519333,
+        "eventId": "40073692225201340599881828643877476740026673871503818752"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966508000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:48Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"41fb0f10-08de-48a1-97d3-4a57274a3fa2\",\"operation\":\"InvokeModel\",\"modelId\":\"amazon.nova-micro-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":23},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":159},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-14\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966519333,
+        "eventId": "40073692225201340599881828643877476740026673871503818753"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966509000,
+        "message": "{\"timestamp\":\"2026-12-11T05:21:49Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"858a30c8-d151-45b0-95b9-d54639ad98dd\",\"operation\":\"InvokeModel\",\"modelId\":\"amazon.nova-micro-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":28},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":200},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-13\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966520438,
+        "eventId": "40073692247502085798412451786749164699398515605161443328"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966534000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:14Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"451c0434-4b48-40ee-ac49-b293494f04ca\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966537469,
+        "eventId": "40073692805020715761678030345731493099292548432141942784"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966535000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:15Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"0ef7c972-fa9e-4f9c-8b74-54b0340c9358\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966541668,
+        "eventId": "40073692827321460960208653492343591650906355658238394368"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966535000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:15Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"c8197f4f-3cab-4ddb-a5c0-d895597287c0\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966541941,
+        "eventId": "40073692827321460960208653492673349815425811352279384064"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966536000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:16Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"7e2e391f-58e9-4ee7-bd77-60d3e9f89e82\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-5-20250929-v1:0\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"ResourceNotFoundException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966545503,
+        "eventId": "40073692849622206158739276638515164411071502516404748288"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966536000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:16Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"c45e971e-8563-43f0-80cb-e4cbcb4c1d2b\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-5-20250929-v1:0\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"ResourceNotFoundException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966547454,
+        "eventId": "40073692849622206158739276640873873624587245475093741568"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966537000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:17Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"47d05d22-76b0-43ba-aabe-f2bb6c21163f\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-5-20250929-v1:0\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"ResourceNotFoundException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966539402,
+        "eventId": "40073692871922951357269899772675504669049960343745789952"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966537000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:17Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"3b956bff-c9f0-4422-aa97-a46075b7f3d7\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":8,\"cacheReadInputTokenCount\":\"[removed]\",\"cacheWriteInputTokenCount\":\"[removed]\"},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":5},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966539645,
+        "eventId": "40073692871922951357269899772969157285940400575679299584"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966538000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:18Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"42e5e4e3-1d86-4202-a0c0-89dfae1fecd3\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":8,\"cacheReadInputTokenCount\":\"[removed]\",\"cacheWriteInputTokenCount\":\"[removed]\"},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":5},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966542001,
+        "eventId": "40073692894223696555800522917353145107957930153113092096"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966539000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:19Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"0769d9cf-c6f1-43d8-b8e2-4b2a15fcc7c0\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":8,\"cacheReadInputTokenCount\":\"[removed]\",\"cacheWriteInputTokenCount\":\"[removed]\"},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":5},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966541668,
+        "eventId": "40073692916524441754331146058486464741499801682160058369"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966545000,
+        "message": "{\"timestamp\":\"2026-12-11T05:22:25Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"525c4f8f-ba4d-40dc-93ee-c4fc773a6073\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-5-20250929-v1:0\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"ResourceNotFoundException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966552020,
+        "eventId": "40073693050328912945514884920215183974967701593365151744"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966879000,
+        "message": "{\"timestamp\":\"2026-12-11T05:27:59Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"5e381794-9f67-4025-8aed-1d4c90da1d18\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":8,\"cacheReadInputTokenCount\":\"[removed]\",\"cacheWriteInputTokenCount\":\"[removed]\"},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":5},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966885765,
+        "eventId": "40073700498777809254743014596618592142965978285311787008"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966879000,
+        "message": "{\"timestamp\":\"2026-12-11T05:27:59Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"c05a8e4f-c6cc-4f8e-a36e-3d0bde293e03\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-6\",\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"errorCode\":\"AccessDeniedException\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966888653,
+        "eventId": "40073700498777809254743014600109811233584939662850260992"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966880000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:00Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"4add636f-2e29-4e62-b417-d1c8c4548e38\",\"operation\":\"Converse\",\"modelId\":\"au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":8,\"cacheReadInputTokenCount\":\"[removed]\",\"cacheWriteInputTokenCount\":\"[removed]\"},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":5},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966882466,
+        "eventId": "40073700521078554453273637734165804659648127937876918272"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966917000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:37Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"284dd3b6-d68d-4b88-8c23-ff805c49258c\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":249},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-12\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966929628,
+        "eventId": "40073701346206126798906694028002417966783200532701380608"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966921000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:41Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"a817154e-c445-4ec9-aa91-eff49189b4b6\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":148},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-11\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966929109,
+        "eventId": "40073701435409107593029186593518409637410084892901900288"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966922000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:42Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"fe7b30f7-0242-4733-9b76-08bfc4950c0e\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":45},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":65},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-10\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966929700,
+        "eventId": "40073701457709852791559809735768055560755859150675574784"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966923000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:43Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"978fbdf2-5e05-4643-8bef-b1251401a8b8\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/0jwaz92sqrek\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":14},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":186},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-9\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966927132,
+        "eventId": "40073701480010597990090432874199722494570518660358537216"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966924000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:44Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"9a7ec1ee-e39e-4f79-9245-2c6b98d7097f\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/3no6h1libami\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":40},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":257},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-8\"},\"inferenceRegion\":\"ap-southeast-4\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966931400,
+        "eventId": "40073701502311343188621056020895111380225101387360370688"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966925000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:45Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"8bd673b9-22d3-408e-93d8-52962e1b6656\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":22},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":29},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-7\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966932040,
+        "eventId": "40073701524612088387151679163204155355472729136980361216"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966927000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:47Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"23facebd-c1eb-4d7a-851b-1f5ec8043bc0\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":257},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-6\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966939630,
+        "eventId": "40073701569213578784212925455451268201301823387678932992"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966931000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:51Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"7d1df0ec-c2bc-4254-b5e9-944f341e8209\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/0jwaz92sqrek\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":35},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":898},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-engineering/session-5\"},\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966939692,
+        "eventId": "40073701658416559578335418021669134443688719101618290688"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966933000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:53Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"2424f129-5826-47d7-8a45-14a2bc644cd8\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/p43h8egegcot\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":252},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-research/session-4\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966947362,
+        "eventId": "40073701703018049975396664314013046876964345737863364608"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966936000,
+        "message": "{\"timestamp\":\"2026-12-11T05:28:56Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"ff738b46-c9bc-4f8c-8df1-6106365d1d0a\",\"operation\":\"InvokeModel\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":30},\"output\":{\"outputContentType\":\"application/json\",\"outputBodyJson\":\"[removed]\",\"outputTokenCount\":215},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/SimUserRole-marketing/session-3\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796966949626,
+        "eventId": "40073701769920285570988533741357514364472866030504574976"
+      },
+      {
+        "logStreamName": "aws/bedrock/modelinvocations",
+        "timestamp": 1796966990000,
+        "message": "{\"timestamp\":\"2026-12-11T05:29:50Z\",\"accountId\":\"123456789012\",\"region\":\"ap-southeast-2\",\"requestId\":\"89b3f949-d101-48cf-8cee-b85fb409ed7c\",\"operation\":\"ConverseStream\",\"modelId\":\"arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-sonnet-4-6\",\"input\":{\"inputContentType\":\"application/json\",\"inputBodyJson\":\"[removed]\",\"inputTokenCount\":59,\"cacheReadInputTokenCount\":\"[removed]\",\"cacheWriteInputTokenCount\":\"[removed]\"},\"output\":{\"outputContentType\":\"application/json\",\"outputTokenCount\":4109},\"identity\":{\"arn\":\"arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1\"},\"inferenceRegion\":\"ap-southeast-2\",\"projectArn\":\"[removed]\",\"schemaType\":\"ModelInvocationLog\",\"schemaVersion\":\"1.0\"}",
+        "ingestionTime": 1796967036493,
+        "eventId": "40073702974160526291642183489301929178587048357116772352"
+      }
+    ],
+    "searchedLogStreams": [],
+    "nextToken": "Bxkq6kVGFtq2y_[removed]-3FjC2ybP8rNRxUiwSPWdA3lLRY_FPJRpu3OXyk-lwEJDO_FqoNnIXo68FPxe_7AaEDqU241VBgZXV0ADiI26kBmIZt4Bks6BhRJIQVAcuQa0u9EJ-qJb5KvWyRG36jaCEVxeBCtVX3c6VDPfBipbsr5jHWE2HmFXh5Ut5T1RQEfggajeQ7R6rfnoBRXxmJF7C2eyB209B6GZSASEtQ",
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "a21b794f-1dfd-4f5c-9847-5a2d512762c1",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  },
+  {
+    "events": [],
+    "searchedLogStreams": [],
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "5ad86d25-216c-4b0c-9595-f969948b23ea",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]

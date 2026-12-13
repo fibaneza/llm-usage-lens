@@ -1,0 +1,1042 @@
+[
+  {
+    "GroupDefinitions": [
+      {
+        "Type": "DIMENSION",
+        "Key": "LINKED_ACCOUNT"
+      },
+      {
+        "Type": "DIMENSION",
+        "Key": "USAGE_TYPE"
+      }
+    ],
+    "ResultsByTime": [
+      {
+        "TimePeriod": {
+          "Start": "2026-12-10",
+          "End": "2026-12-11"
+        },
+        "Total": {},
+        "Groups": [
+          {
+            "Keys": [
+              "123456789012",
+              "APS1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-CloudShell-Standard"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.33191028",
+                "Unit": " minutes"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-NovaMicro-input-tokens"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000000111",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.003",
+                "Unit": "1K tokens"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-NovaMicro-output-tokens"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000022052",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.149",
+                "Unit": "1K tokens"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000011",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-TimedStorage-ByteHrs"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0000000062",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.0000002954",
+                "Unit": "GB-Month"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-VendedLog-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.000000638",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-on-demand"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.4249998",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.01416666",
+                "Unit": "Hrs"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "CAN1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EU-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EUW2-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EUW3-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "Global-Bucket-Hrs-FreeTier"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.00268817",
+                "Unit": "Bucket-Mo"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "SAE1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE1-APIRequest"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.01",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE2-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE2-Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000005",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Requests"
+              }
+            }
+          }
+        ],
+        "Estimated": true
+      },
+      {
+        "TimePeriod": {
+          "Start": "2026-12-11",
+          "End": "2026-12-12"
+        },
+        "Total": {},
+        "Groups": [
+          {
+            "Keys": [
+              "123456789012",
+              "APS1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS1-Requests"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0002",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS1-Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000005",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-CW:Requests"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "4",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-DataTransfer-In-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.00029708",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-DataTransfer-Out-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.00000444",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-DeliveryAttempts-SMTP"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Notifications"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Guardrail-ContentPolicyUnitsConsumed"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0012",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "8",
+                "Unit": "TextUnit"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Guardrail-SensitiveInformationPolicyPaidUnitsConsumed"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0008",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "8",
+                "Unit": "TextUnit"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Guardrail-TopicPolicyUnitsConsumed"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0012",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "8",
+                "Unit": "TextUnit"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Guardrail-WordPolicyUnitsConsumed"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "8",
+                "Unit": "TextUnit"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Lambda-GB-Second-ARM"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "22.8575",
+                "Unit": "Lambda-GB-Second"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-MP:APS2_InputTokenCount-Units"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0011407",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.000557",
+                "Unit": "1M tokens"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-MP:APS2_OutputTokenCount-Units"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.1116355",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.006237",
+                "Unit": "1M tokens"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-NovaMicro-input-tokens"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000007844",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.212",
+                "Unit": "1K tokens"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-NovaMicro-output-tokens"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0004181",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2.825",
+                "Unit": "1K tokens"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Request-ARM"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "5",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0002915",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "76",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Requests-Tier2"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.00004048",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "92",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-Resource-Operation-Count"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "67",
+                "Unit": "Count"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-TimedStorage-ByteHrs"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0000000074",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.0000003585",
+                "Unit": "GB-Month"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "APS2-VendedLog-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.00006905",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "CAN1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "DataTransfer-In-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.00014352",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "DataTransfer-Out-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.00000218",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "DeliveryAttempts-SMTP"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Notifications"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EU-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EUW2-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EUW3-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EUW3-Requests"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0004",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "EUW3-Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.0000053",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "Global-Bucket-Hrs-FreeTier"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.0067204299",
+                "Unit": "Bucket-Mo"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "Lambda-GB-Second-ARM"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.4265",
+                "Unit": "Lambda-GB-Second"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "Request-ARM"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.00007",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "24",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "Requests-Tier2"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000034",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "85",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "SAE1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE1-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE1-Resource-Operation-Count"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "50",
+                "Unit": "Count"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE1-VendedLog-Bytes"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "0.0000008484",
+                "Unit": "GB"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE2-Catalog-Request"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "2",
+                "Unit": "Requests"
+              }
+            }
+          },
+          {
+            "Keys": [
+              "123456789012",
+              "USE2-Requests-Tier1"
+            ],
+            "Metrics": {
+              "UnblendedCost": {
+                "Amount": "0.000005",
+                "Unit": "USD"
+              },
+              "UsageQuantity": {
+                "Amount": "1",
+                "Unit": "Requests"
+              }
+            }
+          }
+        ],
+        "Estimated": true
+      }
+    ],
+    "DimensionValueAttributes": [
+      {
+        "Value": "123456789012",
+        "Attributes": {
+          "description": "fibanez-sandbox"
+        }
+      }
+    ],
+    "$metadata": {
+      "httpStatusCode": 200,
+      "requestId": "63870f6b-fd93-4a3e-8d32-764f65ab73bd",
+      "attempts": 1,
+      "totalRetryDelay": 0
+    }
+  }
+]
