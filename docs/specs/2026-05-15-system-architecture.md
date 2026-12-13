@@ -271,6 +271,20 @@ also refreshes the day before yesterday while any of its entries is not
 finalised. The lag is measured from the user's capture in CL4, which
 builds or amends this rule.
 
+*Measured (unit CL4, 2026-12-13; agent decision to build the proposal):*
+the 11 Dec 05:29 UTC calls were in Cost Explorer by 12 Dec 22:59 UTC, and
+the 12 Dec 21:44 UTC calls were not there at 13 Dec 00:01 UTC; the 11 Dec
+rows were still `Estimated: true` 41 hours later. The captures bound the
+lag only (more than 2 hours, under 42 hours); they do not pin it down. So
+"8-24 hours" stays the planning figure, and a first run after midnight
+cannot assume yesterday's rows have posted. The proposal is built as
+written: yesterday is `costFinalized: true` only when Cost Explorer has a
+row for every model with tokens that day, or once the day is two UTC days
+old, and the run also refreshes the day before yesterday while any of its
+entries is not finalised. Reason: the measurement shows the CL2 behaviour
+(an exact `0`, finalised, never revisited) would be wrong at the first run
+after midnight.
+
 ### Per-User and Per-Service Cost Estimation
 
 CloudTrail Lake provides per-user and per-service invocations and token counts (exact). Cost Explorer provides per-account and per-model cost (exact). Per-user and per-service cost are proportional estimates:
@@ -814,8 +828,10 @@ principals):* an IAM unique id (`AROA`, `AIDA`, `AGPA`, `AIPA`, `ANPA`,
 (10 digits), and an `AWSReservedSSO_<set>_<16 hex>` role name becomes
 `AWSReservedSSO_permission-set-<n>_0000000000000000`; the same value always
 the same placeholder, and a second pass changes nothing. Raw captures
-stay under `temp/`. The simulator runs in `us-east-1`, so the fixtures
-are `us-east-1` answers and say so; the collector's own region stays
+stay under `temp/`. ~~The simulator runs in `us-east-1`, so the fixtures
+are `us-east-1` answers and say so;~~ *(amended 2026-12-13: the simulator
+moved to `ap-southeast-2` because Bedrock is blocked in `us-east-1` for the
+sandbox account, so the fixtures are Sydney answers;)* the collector's own region stays
 `COLLECTOR_REGION` (Rule 50.7), and the adapters take the region as an
 argument only in tests (agent decision, 2026-12-01: the answer shapes do
 not depend on the region; the Sydney strings are confirmed at the first
@@ -943,3 +959,22 @@ frozen. Each answer replaces an "unverified" statement in this spec.
 | G7 | How is "usage records only" asked for (`RECORD_TYPE`)? | The Cost Explorer request |
 | G8 | Which CloudWatch metrics and dimensions exist, and what is `ModelId` for a call through a profile? | The CloudWatch request and the model resolution |
 | G9 | The shape of a model invocation log record, metadata only | Kept for the evaluation the Phase 6 set-up list asks for |
+
+**Answers (unit CL4, 2026-12-13).** From the two sanitised captures in
+`apps/collector/test/fixtures/captured/` (`20261212b`, taken 12 Dec 22:59
+UTC over 10-11 Dec; `20261213`, taken 13 Dec 00:01 UTC over 11-12 Dec), one
+sandbox account, `ap-southeast-2`, SSO caller, the simulator's two runs
+(11 Dec 05:29 and 12 Dec 21:44 UTC). The capture used `LookupEvents`, not
+CloudTrail Lake; the event JSON is the same record Lake stores.
+
+| # | Answer |
+|---|---|
+| G1 | `InvokeModel`, `Converse` and `ConverseStream` are present, all with `eventCategory: "Management"` and `managementEvent: true`, so the trail needs **no Bedrock data events**. `InvokeModelWithResponseStream` was not called by the simulator and is unverified; it is treated like the others. Failed calls carry `errorCode` and are not usage. |
+| G2 | **Yes.** `additionalEventData.inputTokens` and `outputTokens` (numbers) are on 41 of the 46 successful runtime events. The five without: three `ConverseStream` and two `InvokeModel` on `amazon.nova-micro-v1:0`. CL4 continues; an event without token counts adds an invocation but no tokens, and CloudWatch stays the token denominator (*Three-source merge rules*). |
+| G3 | `userIdentity.type` is `AssumedRole`; the caller is the session part of `userIdentity.arn` (`assumed-role/<role>/<session>`), the same as after `:` in `userIdentity.principalId`. IAM Identity Center calls also carry `userIdentity.onBehalfOf.userId` (an identity-store id, not an email). The collector passes `userIdentity.arn` to `canonicalUsageIdentity`. |
+| G4 | `requestParameters.modelId` holds what the caller sent: a bare model id (`amazon.nova-micro-v1:0`), a system profile id (`au.anthropic.claude-sonnet-4-6`), a system-profile ARN, or an **application-profile ARN** (`…:application-inference-profile/<id>`). `resources[0].ARN` is the foundation-model ARN for a system profile and the application-profile ARN for an application profile. An application-profile ARN is resolved to its model and its `service` tag through `ListInferenceProfiles` (`typeEquals: APPLICATION`) and `ListTagsForResource`, once per run. |
+| G5 | `Amazon Bedrock` (Amazon models such as Nova, guardrails) and one **Marketplace `SERVICE` per Anthropic model**, named `<Model> (Amazon Bedrock Edition)`, e.g. `Claude Sonnet 4.6 (Amazon Bedrock Edition)`, `Claude Haiku 4.5 (Amazon Bedrock Edition)`. A `Service = Amazon Bedrock` filter would miss all Claude cost. The filter is `Amazon Bedrock` plus every `SERVICE` ending in ` (Amazon Bedrock Edition)`, read with `GetDimensionValues` each run. |
+| G6 | Sydney prefix `APS2-` (the placeholder regex holds). Amazon models: `APS2-NovaMicro-input-tokens` / `-output-tokens`, unit `1K tokens`. Anthropic (Marketplace): `APS2-MP:APS2_InputTokenCount-Units` / `APS2-MP:APS2_OutputTokenCount-Units`, unit `1M tokens`; the model is **not** in the usage type, only in `SERVICE`, so `classifyUsageType` takes the optional `service` argument. Guardrails: `APS2-Guardrail-{ContentPolicy,SensitiveInformationPolicyPaid,TopicPolicy,WordPolicy}UnitsConsumed`, unit `TextUnit`. |
+| G7 | `RECORD_TYPE` values seen: `Usage` and `Tax`. Usage records only = filter `RECORD_TYPE = Usage`. |
+| G8 | Namespace `AWS/Bedrock`; metrics `Invocations`, `InputTokenCount`, `OutputTokenCount`, `InvocationLatency`, `InvocationClientErrors`, `TimeToFirstToken`, `EstimatedTPMQuotaUsage`; dimensions `ModelId`, `ProjectId` (and no dimension). `ModelId` is the system-profile id for a call through one (`au.anthropic.claude-sonnet-4-6`) and the **application-profile id** (the ARN's last segment) for a call through an application profile. |
+| G9 | Not answerable from the fixtures: the sanitiser removes a log event's `message` whole (bodies). The event envelope is `logStreamName`, `timestamp`, `ingestionTime`, `eventId`. Left for the Phase 6 set-up evaluation. |
