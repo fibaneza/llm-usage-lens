@@ -573,8 +573,10 @@ describe("createSanitiser - personal data (B3; Captured data, T-CL1; Rule 50.6)"
       other: `${principalId}:sess-beta`,
     }) as { arn: string; principalId: string; other: string };
     expect(out.arn.endsWith("/session-1")).toBe(true);
-    expect(out.principalId).toBe(`${principalId}:session-1`);
-    expect(out.other).toBe(`${principalId}:session-2`);
+    // The unique id itself becomes a stable placeholder (amended 2026-12-13).
+    expect(out.principalId).toMatch(/^AROAEXAMPLE\d{10}:session-1$/);
+    expect(out.other).toBe(`${out.principalId.split(":")[0]}:session-2`);
+    expect(JSON.stringify(out)).not.toContain(principalId);
   });
 
   it("replaces an email session name with session-<n> and the email does not appear", () => {
@@ -589,7 +591,8 @@ describe("createSanitiser - personal data (B3; Captured data, T-CL1; Rule 50.6)"
     expect(out).not.toContain(email);
     expect(out).not.toContain("jane");
     expect(out).toContain("AWSReservedSSO_Dev_abc/session-1");
-    expect(out).toContain(`${principalId}:session-1`);
+    expect(out).toMatch(/AROAEXAMPLE\d{10}:session-1/);
+    expect(out).not.toContain(principalId);
   });
 });
 
@@ -849,7 +852,7 @@ const PROBES: Probe[] = [
       expect(out).toEqual({
         userName: "user-1",
         arn: "arn:aws:iam::123456789012:user/eng/user-1",
-        principalId: `${AROA_ID}:session-1`,
+        principalId: expect.stringMatching(/^AROAEXAMPLE\d{10}:session-1$/),
         a2: "arn:aws:sts::123456789012:assumed-role/Dev/session-1",
         a3: "arn:aws:sts::123456789012:assumed-role/Dev/session-1",
       }),
@@ -1590,5 +1593,77 @@ describe("createSanitiser - a comma without a space is part of a user name (Syst
     );
     expect(JSON.stringify(out)).not.toMatch(/jane|doe/);
     expect(lakeCell(out, "other")).toMatch(/:user\/user-1$/);
+  });
+});
+
+// System Architecture - Captured data (amended 2026-12-13, CL4 capture
+// hand-over; agent decision): IAM unique ids and IAM Identity Center
+// permission-set role names tie a capture to the real organisation, so they
+// become stable placeholders (T-CL1; Rule 50.6).
+describe("createSanitiser - IAM unique ids and SSO role names (System Architecture - Captured data, amended 2026-12-13; T-CL1)", () => {
+  it("masks a unique id touched by a word character or an escaped newline", () => {
+    const { sanitise } = createSanitiser();
+    const id = ["AROA", "Q".repeat(17)].join("");
+    const out = JSON.stringify(
+      sanitise({ a: `x_${id}`, b: `${id}_x`, c: `\\n${id}` }),
+    );
+    expect(out).not.toContain(id);
+  });
+
+  const uid = (prefix: string, c: string) => prefix + c.repeat(17);
+  const ssoRole = (set: string, suffix: string) =>
+    `AWSReservedSSO_${set}_${suffix}`;
+
+  it("replaces AROA and AIDA unique ids by stable, prefix-keeping placeholders", () => {
+    const { sanitise } = fresh();
+    const out = sanitise({
+      a: uid("AROA", "Q"),
+      b: uid("AIDA", "R"),
+      c: uid("AROA", "Q"),
+    }) as Record<string, string>;
+    expect(out["a"]).toMatch(/^AROAEXAMPLE\d{10}$/);
+    expect(out["b"]).toMatch(/^AIDAEXAMPLE\d{10}$/);
+    expect(out["c"]).toBe(out["a"]);
+    expect(JSON.stringify(out)).not.toContain("QQQQ");
+    expect(JSON.stringify(out)).not.toContain("RRRR");
+  });
+
+  it("keeps the session placeholder in an AROA principalId and the id placeholder stable", () => {
+    const { sanitise } = fresh();
+    const out = sanitise(`${uid("AROA", "Q")}:jane@corp.example.org`);
+    expect(out).toMatch(/^AROAEXAMPLE\d{10}:session-1$/);
+  });
+
+  it("replaces the permission-set name and suffix of an AWSReservedSSO role, in ARNs too", () => {
+    const { sanitise } = fresh();
+    const role = ssoRole("Sandbox-Admin", "0123456789abcdef");
+    const out = sanitise({
+      name: role,
+      arn: `arn:aws:sts::${A}:assumed-role/${role}/jane`,
+      again: role,
+      other: ssoRole("Finance_Read", "fedcba9876543210"),
+    }) as Record<string, string>;
+    expect(out["name"]).toBe(
+      "AWSReservedSSO_permission-set-1_0000000000000000",
+    );
+    expect(out["arn"]).toBe(
+      "arn:aws:sts::123456789012:assumed-role/AWSReservedSSO_permission-set-1_0000000000000000/session-1",
+    );
+    expect(out["again"]).toBe(out["name"]);
+    expect(out["other"]).toBe(
+      "AWSReservedSSO_permission-set-2_0000000000000000",
+    );
+    expect(JSON.stringify(out)).not.toMatch(
+      /Sandbox-Admin|Finance_Read|0123456789abcdef/,
+    );
+  });
+
+  it("leaves placeholders as they are on a second pass", () => {
+    const { sanitise } = fresh();
+    const once = sanitise({
+      id: uid("AROA", "Q"),
+      role: ssoRole("Dev", "0123456789abcdef"),
+    });
+    expect(sanitise(once)).toEqual(once);
   });
 });

@@ -18,6 +18,14 @@ const SESSION_ARN = /(:assumed-role\/[^/\s"]+\/)([^/\s"]+)/g;
 const PRINCIPAL_ID = /\b(AROA[A-Z0-9]{17}):([^\s"]+)/g;
 // A comma ends a name only before whitespace, `}` or the end (CL2 first step).
 const IAM_USER_ARN = /(:user\/(?:[^/\s"]+\/)*)((?:[^/\s",}]|,(?![\s}]|$))+)/g;
+// Captured data, amended 2026-12-13 (CL4 hand-over): IAM unique ids and
+// IAM Identity Center permission-set role names tie a capture to the real
+// organisation, so they become stable placeholders.
+const IAM_UNIQUE_ID =
+  /(?<![A-Z0-9])(AROA|AIDA|AGPA|AIPA|ANPA|ANVA|ASCA|APKA)([A-Z0-9]{16,17})(?![A-Z0-9])/g;
+const PLACEHOLDER_UNIQUE_ID = /^EXAMPLE\d{10}$/;
+const SSO_ROLE = /AWSReservedSSO_([\w+=.@-]+)_([0-9a-f]{16})(?![0-9a-f])/g;
+const PLACEHOLDER_PERMISSION_SET = /^permission-set-\d+$/;
 const PLACEHOLDER_SESSION = /^session-\d+$/;
 const PLACEHOLDER_USER = /^user-\d+$/;
 const EMAIL =
@@ -150,6 +158,32 @@ export function createSanitiser(): { sanitise(value: unknown): unknown } {
     return placeholder;
   };
 
+  const uniqueIds = new Map<string, string>();
+  const permissionSets = new Map<string, string>();
+
+  const uniqueIdFor = (prefix: string, rest: string): string => {
+    if (PLACEHOLDER_UNIQUE_ID.test(rest)) return prefix + rest;
+    const key = prefix + rest;
+    const known = uniqueIds.get(key);
+    if (known) return known;
+    const placeholder = `${prefix}EXAMPLE${String(uniqueIds.size + 1).padStart(10, "0")}`;
+    uniqueIds.set(key, placeholder);
+    return placeholder;
+  };
+
+  const ssoRoleFor = (set: string, suffix: string): string => {
+    if (PLACEHOLDER_PERMISSION_SET.test(set) && /^0{16}$/.test(suffix)) {
+      return `AWSReservedSSO_${set}_${suffix}`;
+    }
+    const key = `${set}_${suffix}`;
+    let name = permissionSets.get(key);
+    if (!name) {
+      name = `permission-set-${permissionSets.size + 1}`;
+      permissionSets.set(key, name);
+    }
+    return `AWSReservedSSO_${name}_0000000000000000`;
+  };
+
   const sessions = new Map<string, string>();
   const users = new Map<string, string>();
 
@@ -204,6 +238,12 @@ export function createSanitiser(): { sanitise(value: unknown): unknown } {
       .replace(LONG_TOKEN, REMOVED)
       .replace(BEARER, REMOVED)
       .replace(SECRET_KEY, (m) => (looksLikeSecretKey(m) ? REMOVED : m))
+      .replace(SSO_ROLE, (_m, set: string, suffix: string) =>
+        ssoRoleFor(set, suffix),
+      )
+      .replace(IAM_UNIQUE_ID, (_m, prefix: string, rest: string) =>
+        uniqueIdFor(prefix, rest),
+      )
       .replace(
         SESSION_ARN,
         (_m, head: string, name: string) => head + sessionFor(name),

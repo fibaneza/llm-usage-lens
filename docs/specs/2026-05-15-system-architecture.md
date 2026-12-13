@@ -805,7 +805,15 @@ writes only under its output folder (T-CL2). Before anything is
 committed it is **sanitised**: every 12-digit account id becomes a
 documented placeholder, the same id always the same placeholder; an
 email becomes `user<n>@example.com`; prompt and response bodies and any
-key material are removed (Rules 50.6, 50.9; T-CL1, T-CL27). Raw captures
+key material are removed (Rules 50.6, 50.9; T-CL1, T-CL27). *Amended
+2026-12-13 (agent decision, pending the user's card on the first real
+capture; reason: the first sanitised capture still carried the SSO role's
+IAM unique id and the permission-set name, which identify the account's
+principals):* an IAM unique id (`AROA`, `AIDA`, `AGPA`, `AIPA`, `ANPA`,
+`ANVA`, `ASCA`, `APKA` plus 16-17 characters) becomes `<prefix>EXAMPLE<n>`
+(10 digits), and an `AWSReservedSSO_<set>_<16 hex>` role name becomes
+`AWSReservedSSO_permission-set-<n>_0000000000000000`; the same value always
+the same placeholder, and a second pass changes nothing. Raw captures
 stay under `temp/`. The simulator runs in `us-east-1`, so the fixtures
 are `us-east-1` answers and say so; the collector's own region stays
 `COLLECTOR_REGION` (Rule 50.7), and the adapters take the region as an
@@ -856,7 +864,8 @@ replaced: every IPv4 address becomes `192.0.2.1` and every IPv6 address
 `userName` becomes `user-<n>`; the session part of an assumed-role ARN
 (`assumed-role/<role>/<session>`) and of a `principalId`
 (`AROA…:<session>`) becomes `session-<n>`, the same value always the same
-`n`. **Placeholders:** the first two distinct account ids map to
+`n` (since 2026-12-13 the `AROA…` id itself is masked too; see the
+amendment above). **Placeholders:** the first two distinct account ids map to
 `123456789012` and `111122223333`; the third and every later one map to
 `000000000000`, so `LINKED_ACCOUNT` groups of three or more accounts merge
 in the sanitised copy. That is accepted for the one-account sandbox
