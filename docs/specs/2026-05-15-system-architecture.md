@@ -290,6 +290,23 @@ the window is three UTC days, not two). Reason: the measurement shows the CL2 be
 (an exact `0`, finalised, never revisited) would be wrong at the first run
 after midnight.
 
+**Cost Explorer once a day (user, 2026-12-14: "Less calls, one per day";
+unit CE1).** Only one run a day calls Cost Explorer: the run that starts in
+the **12:00 UTC hour** (the *daily cost run*). It reads the three-day window
+above with Cost Explorer, CloudWatch and CloudTrail, and applies the
+finalised-day rule. Every other hourly run calls no Cost Explorer API and
+refreshes **today only**: tokens from CloudWatch and CloudTrail, cost
+estimated from the price table (*Today's cost fallback*), `costFinalized:
+false`; it never rewrites yesterday or the day before, so their exact cost
+from the last daily run stands. *Agent decisions (reason: stateless, no new
+key or schema):* the hour is fixed in code, not stored; a failed or skipped
+daily run is covered by the next day's, whose three-day window re-reads the
+missed days; today's `nonModel` rows written by the daily run are replaced
+by the next hourly run's estimate (today is an estimate anyway) and return
+as exact when that day is re-read as yesterday. 12:00 UTC gives yesterday
+12 hours of Cost Explorer lag (inside the measured 2-42 hours; an unposted
+model stays unfinalised and is re-read the next day).
+
 ### Per-User and Per-Service Cost Estimation
 
 CloudTrail Lake provides per-user and per-service invocations and token counts (exact). Cost Explorer provides per-account and per-model cost (exact). Per-user and per-service cost are proportional estimates:
@@ -416,7 +433,7 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 3. **Per-user/per-service cost is approximate**: Calculated proportionally from token usage ratio. Only account-level and model-level cost from Cost Explorer is exact.
 4. **Service tagging dependency**: `byService` data quality depends on teams routing calls through tagged **application inference profiles** (`service=<name>`). Usage not routed through a tagged profile falls into the `_untagged` bucket. Billing cost allocation tags in the AWS console do not populate `byService` in v1.
 5. **CloudTrail Lake query cost**: CloudTrail Lake charges per query scan. At high Bedrock call volumes, this cost should be monitored.
-6. **Cost Explorer API cost**: Each `GetCostAndUsage` call costs $0.01. S `GetCostAndUsage` calls plus one `GetDimensionValues` per run (each $0.01, before pagination), S = Bedrock services (3 in the sandbox: Amazon Bedrock + 2 Edition services), independent of the number of accounts: about 4 calls x 24 x 30 x $0.01 = about $29/month for the sandbox, more with more Claude models. The earlier $1.50 figure understated even 2 hourly calls ($14.40). *(amended 2026-12-13, CL4: R2-B2; supersedes "queried once per day per run ... roughly $1.50/month".)*
+6. **Cost Explorer API cost**: Each `GetCostAndUsage` and `GetDimensionValues` call costs $0.01. Cost Explorer is called by the **daily cost run only** (*Cost Explorer once a day*, user 2026-12-14): S `GetCostAndUsage` calls plus one `GetDimensionValues` per day (before pagination), S = Bedrock services (3 in the sandbox: Amazon Bedrock + 2 Edition services), independent of the number of accounts: about 4 calls x 30 x $0.01 = about $1.20/month for the sandbox, a little more with more Claude models. *(amended 2026-12-14, CE1; supersedes the hourly figure of about $29/month, CL4, 2026-12-13.)*
 7. **Lambda overrun**: With reserved concurrency of 1 and an hourly trigger, a run exceeding 60 minutes would collide with the next invocation. The 5-minute timeout makes this effectively impossible, but EventBridge invocation failures are surfaced via a CloudWatch alarm.
 8. **Bedrock service charges only**: Charges for resources that Bedrock features run on but that bill under other Cost Explorer services are not collected in v1. Examples are OpenSearch Serverless OCUs behind a Knowledge Base vector store, S3 data sources, and Lambda action groups. The dashboard labels totals "Bedrock service charges only" (see *Adjacent services*).
 9. **Non-model cost is not attributed to users or services**: `nonModel` charges appear at account, team, and department level only (Data Model spec — *Non-model cost is account-level only*).
