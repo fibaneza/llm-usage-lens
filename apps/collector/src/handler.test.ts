@@ -26,7 +26,10 @@ import { AccountRegistryNotMigratedError } from "./sinks/account-registry";
 const YESTERDAY = "2026-11-30";
 const DAY_BEFORE_YESTERDAY = "2026-11-29";
 const TODAY = "2026-12-01";
-const NOW = "2026-12-01T09:30:00.000Z";
+// The daily cost run starts in the 12:00 UTC hour (System Architecture - Cost
+// Explorer once a day, unit CE1); the default clock is inside it so the
+// existing cost-reading tests stay on the daily run.
+const NOW = "2026-12-01T12:30:00.000Z";
 const SONNET = "anthropic.claude-sonnet-4-20250514-v1:0";
 const HAIKU = "anthropic.claude-haiku-4-5-20251001-v1:0";
 
@@ -168,9 +171,9 @@ describe("runCollector - a clean run (Lambda Collector Flow steps 1, 6, 7)", () 
     const { deps, sink } = setup({}, { clock: runClock(NOW, 1500) });
     await runCollector(deps);
     expect(sink.statuses[0]).toMatchObject({
-      lastRunAt: "2026-12-01T09:30:01.500Z",
+      lastRunAt: "2026-12-01T12:30:01.500Z",
       durationMs: 1500,
-      nextScheduledAt: "2026-12-01T10:00:00.000Z",
+      nextScheduledAt: "2026-12-01T13:00:00.000Z",
     });
   });
 });
@@ -397,5 +400,108 @@ describe("runCollector when the account registry is not migrated (T-CL32)", () =
     expect(hourly.calls).toHaveLength(0);
     expect(sink.items).toHaveLength(0);
     expect(sink.statuses).toHaveLength(0);
+  });
+});
+
+// Unit CE1 - System Architecture - Two-Day Refresh Strategy, "Cost Explorer once
+// a day" (user, 2026-12-14); Known Limitations item 6. Boundary matrix.
+describe("runCollector - Cost Explorer once a day (CE1)", () => {
+  const sources = (deps: CollectorDeps) =>
+    [deps.costs, deps.cloudWatch, deps.cloudTrail, deps.hourly] as unknown as {
+      calls: { range: { from: string; to: string } }[];
+    }[];
+  const staleUsage = (accountId: string) => [
+    sonnetUsage(accountId, DAY_BEFORE_YESTERDAY),
+    sonnetUsage(accountId, YESTERDAY),
+    sonnetUsage(accountId, TODAY),
+  ];
+  const todayHourly = {
+    accountId: ACCOUNT_A,
+    modelKey: "claude-sonnet",
+    modelId: SONNET,
+    hour: `${TODAY}T08:00:00Z`,
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+  };
+
+  it.each([
+    "2026-12-01T12:00:00.000Z",
+    "2026-12-01T12:30:00.000Z",
+    "2026-12-01T12:59:59.000Z",
+  ])(
+    "T-CE1-1: a run starting at %s calls Cost Explorer with the three-day window and writes those days",
+    async (start) => {
+      const { deps, sink } = setup(
+        {
+          registry: fakeRegistry([accounts[0]!]),
+          cloudWatch: fakeUsage(staleUsage(ACCOUNT_A)),
+          costs: fakeCosts([
+            costLine(
+              ACCOUNT_A,
+              "USE1-ClaudeSonnet-input-tokens",
+              6,
+              DAY_BEFORE_YESTERDAY,
+            ),
+            costLine(ACCOUNT_A, "USE1-ClaudeSonnet-input-tokens", 6, YESTERDAY),
+          ]),
+        },
+        { clock: fixedClock(start) },
+      );
+      await runCollector(deps);
+      const costs = deps.costs as unknown as { calls: { range: unknown }[] };
+      expect(costs.calls).toHaveLength(1);
+      expect(costs.calls[0]?.range).toEqual({
+        from: DAY_BEFORE_YESTERDAY,
+        to: TODAY,
+      });
+      expect(sink.items.map((i) => i.date).sort()).toEqual([
+        DAY_BEFORE_YESTERDAY,
+        YESTERDAY,
+        TODAY,
+      ]);
+    },
+  );
+
+  it.each([
+    "2026-12-01T00:05:00.000Z",
+    "2026-12-01T11:59:59.000Z",
+    "2026-12-01T13:00:00.000Z",
+    "2026-12-01T23:30:00.000Z",
+  ])(
+    "T-CE1-2: a run starting at %s never calls Cost Explorer, reads today only and writes today only",
+    async (start) => {
+      const { deps, sink } = setup(
+        {
+          registry: fakeRegistry([accounts[0]!]),
+          cloudWatch: fakeUsage(staleUsage(ACCOUNT_A)),
+          hourly: fakeHourly([todayHourly]),
+        },
+        { clock: fixedClock(start) },
+      );
+      await runCollector(deps);
+      const [costs, cloudWatch, cloudTrail, hourly] = sources(deps);
+      expect(costs?.calls).toHaveLength(0);
+      for (const source of [cloudWatch, cloudTrail, hourly]) {
+        expect(source?.calls).toHaveLength(1);
+        expect(source?.calls[0]?.range).toEqual({ from: TODAY, to: TODAY });
+      }
+      expect(sink.items.map((i) => i.date)).toEqual([TODAY]);
+      expect(sink.statuses[0]?.status).toBe("success");
+    },
+  );
+
+  it("T-CE1-3: on a non-daily run today's model cost is the price-table estimate and costFinalized is false", async () => {
+    const { deps, sink } = setup(
+      {
+        registry: fakeRegistry([accounts[0]!]),
+        cloudWatch: fakeUsage([sonnetUsage(ACCOUNT_A, TODAY, 1_000_000)]),
+        hourly: fakeHourly([todayHourly]),
+      },
+      { clock: fixedClock("2026-12-01T09:30:00.000Z") },
+    );
+    await runCollector(deps);
+    const today = sink.items.find((i) => i.date === TODAY);
+    expect(today?.costFinalized).toBe(false);
+    expect(today?.models["claude-sonnet"]?.cost).toBeCloseTo(3, 6);
   });
 });

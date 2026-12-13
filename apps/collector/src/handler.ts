@@ -41,6 +41,10 @@ export type CollectorResult = {
 };
 
 const DAY_MS = 86_400_000;
+// Cost Explorer is read once a day, by the run starting in this UTC hour
+// (System Architecture - Two-Day Refresh Strategy, "Cost Explorer once a day",
+// user 2026-12-14, unit CE1).
+const DAILY_COST_RUN_UTC_HOUR = 12;
 const utcDay = (date: Date) => date.toISOString().slice(0, 10);
 
 class SourceFailure extends Error {
@@ -68,14 +72,15 @@ async function collectAccount(
   account: AccountMeta,
   range: { from: string; to: string },
   now: Date,
+  readCosts: boolean,
 ): Promise<{
   items: DailyRollupItem[];
   warnings: ReturnType<typeof buildRollups>["warnings"];
 }> {
   const one = [account];
-  const costLines = await fromSource("cost source", () =>
-    deps.costs.costs(one, range),
-  );
+  const costLines = readCosts
+    ? await fromSource("cost source", () => deps.costs.costs(one, range))
+    : [];
   const cloudWatch = await fromSource("cloudwatch source", () =>
     deps.cloudWatch.usage(one, range),
   );
@@ -103,8 +108,11 @@ export async function runCollector(
   const started = deps.clock.now();
   // Three UTC days: the day before yesterday is re-read while its cost may
   // still be unfinalised (Two-Day Refresh Strategy, Measured; amended 2026-12-13).
+  const readCosts = started.getUTCHours() === DAILY_COST_RUN_UTC_HOUR;
   const range = {
-    from: utcDay(new Date(started.getTime() - 2 * DAY_MS)),
+    from: readCosts
+      ? utcDay(new Date(started.getTime() - 2 * DAY_MS))
+      : utcDay(started),
     to: utcDay(started),
   };
   const accounts = await deps.registry.activeAccounts();
@@ -114,7 +122,13 @@ export async function runCollector(
   let priceMissing = 0;
   for (const account of accounts) {
     try {
-      const built = await collectAccount(deps, account, range, started);
+      const built = await collectAccount(
+        deps,
+        account,
+        range,
+        started,
+        readCosts,
+      );
       items.push(...built.items);
       for (const warning of built.warnings) {
         deps.logger.warn(`cost-${warning.reason}`, {

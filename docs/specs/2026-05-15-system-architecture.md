@@ -231,9 +231,9 @@ Next.js App (local dev / future deployment)
 Each hourly run performs these steps:
 
 1. Read the account registry from DynamoDB (all `AccountMeta` items with `active: true`). Only registered accounts receive rollups. Member accounts with Bedrock usage but **no** registry entry are ignored until an admin adds them in Settings. Registry accounts with no data for a day are **skipped** (no empty rollup item). "Data" includes any Cost Explorer Bedrock cost: an account whose only charge that day is idle Provisioned Throughput or model storage still gets a rollup (Data Model spec — *Non-Model Charges*, Rule 5).
-2. Assume `CostExplorerReadRole` in the management account and query **Cost Explorer**:
+2. **Daily cost run only** (the run starting in the 12:00 UTC hour; *Cost Explorer once a day*, CE1, 2026-12-14): assume `CostExplorerReadRole` in the management account and query **Cost Explorer**. Every other hourly run skips this step and reads today only in the steps below:
    - `GetCostAndUsage` for the three UTC days: the day before yesterday, yesterday and today (partial) *(amended 2026-12-13, CL4: the day before yesterday is re-read, see *Measured*)*.
-   - One query per Bedrock service, the services read with `GetDimensionValues` each run (`Amazon Bedrock` and every `* (Amazon Bedrock Edition)`; G5), filtered to `RECORD_TYPE = Usage` (G7). *(amended 2026-12-13, CL4: `GetCostAndUsage` allows at most two `GroupBy` definitions, so `SERVICE` is a per-query filter and the line's service is the query's service.)*
+   - One query per Bedrock service, the services read with `GetDimensionValues` on the daily cost run (*Cost Explorer once a day*, CE1, 2026-12-14) (`Amazon Bedrock` and every `* (Amazon Bedrock Edition)`; G5), filtered to `RECORD_TYPE = Usage` (G7). *(amended 2026-12-13, CL4: `GetCostAndUsage` allows at most two `GroupBy` definitions, so `SERVICE` is a per-query filter and the line's service is the query's service.)*
    - Grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`, requesting `UnblendedCost` and `UsageQuantity`.
    - **Classify** each usage type as model token usage (→ canonical model key), a non-model charge category (→ `nonModel[<category>]`), or unknown (→ `nonModel.unclassified`). See *Cost Explorer `USAGE_TYPE` classification*. This yields exact per-account, per-model, and per-category cost.
 3. Query **CloudTrail Lake** locally (org-wide event data store):
@@ -252,7 +252,7 @@ Each hourly run performs these steps:
 
 All date bucketing uses **UTC**. "Today" and "yesterday" are UTC calendar days, matching the native time zones of Cost Explorer and CloudWatch. The dashboard labels date ranges as UTC.
 
-Cost Explorer data lags 8-24 hours. Each Lambda run refreshes **three** UTC days *(amended 2026-12-13, unit CL4: the day before yesterday is re-read, see "Measured" below; the name of this section is kept)*:
+Cost Explorer data lags 8-24 hours. The daily cost run refreshes **three** UTC days, and every other hourly run refreshes today only *(amended 2026-12-14, CE1: see *Cost Explorer once a day*; earlier "each Lambda run"; amended 2026-12-13, unit CL4: the day before yesterday is re-read, see "Measured" below; the name of this section is kept)*:
 
 | Target day | Cost data | Token/invocation data | costFinalized flag |
 |---|---|---|---|
@@ -260,7 +260,7 @@ Cost Explorer data lags 8-24 hours. Each Lambda run refreshes **three** UTC days
 | Yesterday | Complete once Cost Explorer has caught up | Complete (CloudWatch + CloudTrail) | `true` only when Cost Explorer has a row for every model with tokens that day, else `false` |
 | Today | Partial or zero | Complete up to current hour | `false` |
 
-The dashboard shows a subtle indicator on today's data: "Cost data finalizes within 24h."
+The dashboard shows a subtle indicator on today's data: "Cost data finalizes within 24h." *(CE1, 2026-12-14, agent decision: the wording is kept. Most days finalise at the next day's 12:00 UTC run, about 12 hours after the day ends; a day whose Cost Explorer rows post later finalises at the following daily run, up to about 36 hours. The indicator is a hint on today's data, not a guarantee, and a longer phrase adds nothing a user can act on.)*
 
 **A finalised day with no Cost Explorer row (proposal, 2026-12-01, CL2
 review; built in unit CL4, 2026-12-13).** Cost Explorer can lag up to 24 hours, so at the
@@ -289,6 +289,21 @@ entries are unfinalised, and one more day of reads per run is cheap; so
 the window is three UTC days, not two). Reason: the measurement shows the CL2 behaviour
 (an exact `0`, finalised, never revisited) would be wrong at the first run
 after midnight.
+
+**Cost Explorer once a day (user, 2026-12-14: "Less calls, one per day";
+unit CE1).** Only one run a day calls Cost Explorer: the run that starts in
+the **12:00 UTC hour** (the *daily cost run*). It reads the three-day window
+above with Cost Explorer, CloudWatch and CloudTrail, and applies the
+finalised-day rule. Every other hourly run calls no Cost Explorer API and
+refreshes **today only**: tokens from CloudWatch and CloudTrail, cost
+estimated from the price table (*Today's cost fallback*), `costFinalized:
+false`; it never rewrites yesterday or the day before, so their exact cost
+from the last daily run stands. *Agent decisions (reason: stateless, no new
+key or schema):* the hour is fixed in code, not stored; a failed or skipped
+daily run is covered by the next day's, whose three-day window re-reads the
+missed days; today's `nonModel` rows written by the daily run are dropped by the next hourly run, which reads no Cost Explorer (`nonModel` is never estimated, Data Model *Today vs. yesterday*), and return as exact when that day is re-read as yesterday. 12:00 UTC gives yesterday
+12 hours of Cost Explorer lag (inside the measured 2-42 hours; an unposted
+model stays unfinalised and is re-read the next day).
 
 ### Per-User and Per-Service Cost Estimation
 
@@ -382,7 +397,7 @@ Not used: **Amazon Security Lake** — a security-operations data lake in OCSF f
 - **Timeout:** 5 minutes (CloudTrail Lake SQL polling plus CloudWatch and Cost Explorer queries can take 2-3 minutes for large orgs)
 - **Memory:** 512 MB (sufficient for in-memory merge of all account data)
 - **Concurrency:** Reserved concurrency 1 (single instance, no parallel invocations needed — hourly cron; also the stale-run guard, implementation-phases — CL5)
-- **Retries:** none for a failed asynchronous invocation *(agent decision, CL5, 2026-12-09: the next hourly run re-collects the last three UTC days, so a retry adds only Cost Explorer and CloudTrail Lake charges)*
+- **Retries:** none for a failed asynchronous invocation *(agent decision, CL5, 2026-12-09: the next hourly run re-collects today, and the next daily cost run the last three UTC days (amended 2026-12-14, CE1), so a retry adds only Cost Explorer and CloudTrail Lake charges)*
 - **Schedule:** an EventBridge rule, `cron(0 * * * ? *)` — every UTC hour, matching `nextScheduledAt` (T-CL16)
 - **Alarms:** Lambda `Errors` ≥ 1 in an hour, and the rule's `FailedInvocations` ≥ 1 in an hour, to the dashboard's existing SNS topic (Known Limitation 7). A `partial` run is not an error to Lambda; it shows in `SyncStatus`
 
@@ -416,7 +431,7 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 3. **Per-user/per-service cost is approximate**: Calculated proportionally from token usage ratio. Only account-level and model-level cost from Cost Explorer is exact.
 4. **Service tagging dependency**: `byService` data quality depends on teams routing calls through tagged **application inference profiles** (`service=<name>`). Usage not routed through a tagged profile falls into the `_untagged` bucket. Billing cost allocation tags in the AWS console do not populate `byService` in v1.
 5. **CloudTrail Lake query cost**: CloudTrail Lake charges per query scan. At high Bedrock call volumes, this cost should be monitored.
-6. **Cost Explorer API cost**: Each `GetCostAndUsage` call costs $0.01. S `GetCostAndUsage` calls plus one `GetDimensionValues` per run (each $0.01, before pagination), S = Bedrock services (3 in the sandbox: Amazon Bedrock + 2 Edition services), independent of the number of accounts: about 4 calls x 24 x 30 x $0.01 = about $29/month for the sandbox, more with more Claude models. The earlier $1.50 figure understated even 2 hourly calls ($14.40). *(amended 2026-12-13, CL4: R2-B2; supersedes "queried once per day per run ... roughly $1.50/month".)*
+6. **Cost Explorer API cost**: Each `GetCostAndUsage` and `GetDimensionValues` call costs $0.01. Cost Explorer is called by the **daily cost run only** (*Cost Explorer once a day*, user 2026-12-14): S `GetCostAndUsage` calls plus one `GetDimensionValues` per day (before pagination), S = Bedrock services (3 in the sandbox: Amazon Bedrock + 2 Edition services), independent of the number of accounts: about 4 calls x 30 x $0.01 = about $1.20/month for the sandbox, a little more with more Claude models. *(amended 2026-12-14, CE1; supersedes the hourly figure of about $29/month, CL4, 2026-12-13.)*
 7. **Lambda overrun**: With reserved concurrency of 1 and an hourly trigger, a run exceeding 60 minutes would collide with the next invocation. The 5-minute timeout makes this effectively impossible, but EventBridge invocation failures are surfaced via a CloudWatch alarm.
 8. **Bedrock service charges only**: Charges for resources that Bedrock features run on but that bill under other Cost Explorer services are not collected in v1. Examples are OpenSearch Serverless OCUs behind a Knowledge Base vector store, S3 data sources, and Lambda action groups. The dashboard labels totals "Bedrock service charges only" (see *Adjacent services*).
 9. **Non-model cost is not attributed to users or services**: `nonModel` charges appear at account, team, and department level only (Data Model spec — *Non-model cost is account-level only*).
