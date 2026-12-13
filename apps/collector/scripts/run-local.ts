@@ -216,7 +216,12 @@ export async function runLocal(
   const client = deps.createClient({ endpoint, region: COLLECTOR_REGION });
   const registry = createAccountRegistry({ client, tableName });
   const accounts = await registry.activeAccounts();
-  const now = new Date();
+  // A local run is always the daily run (CE1): pin the clock to 12:00 UTC of
+  // today so the cost source is read whatever the hour.
+  const real = new Date();
+  const now = new Date(
+    Date.UTC(real.getUTCFullYear(), real.getUTCMonth(), real.getUTCDate(), 12),
+  );
   const dataSet = buildLocalDataSet({ accounts, now });
   return runCollector({
     registry,
@@ -226,7 +231,7 @@ export async function runLocal(
     hourly: dataSet.hourly,
     prices: dataSet.prices,
     sink: createRollupWriter({ client, tableName }),
-    clock: { now: () => new Date() },
+    clock: { now: () => now },
     logger: deps.logger ?? stdoutLogger,
     retentionDays: 365,
   });

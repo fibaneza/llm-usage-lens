@@ -27,7 +27,9 @@ import { createRollupWriter } from "./sinks/rollup-writer";
 // steps 6 and 7; Data Model - Entity: DailyRollup / SyncStatus. What the
 // collector writes is what the dashboard's own read functions parse
 // (Rule 60.17, 60.22).
-const NOW = new Date("2026-12-01T09:30:00.000Z");
+// Inside the 12:00 UTC hour: the daily cost run (System Architecture - Cost
+// Explorer once a day, CE1, 2026-12-14).
+const NOW = new Date("2026-12-01T12:30:00.000Z");
 const YESTERDAY = "2026-11-30";
 const TODAY = "2026-12-01";
 
@@ -91,7 +93,7 @@ describe("collector handler into DynamoDB Local, read back by the dashboard (T-C
         accountsTotal: 2,
         accountsSuccess: 2,
         accountsFailed: 0,
-        nextScheduledAt: "2026-12-01T10:00:00.000Z",
+        nextScheduledAt: "2026-12-01T13:00:00.000Z",
       },
     });
   });

@@ -40,8 +40,10 @@ DynamoDB.
 An EventBridge cron rule fires the Lambda **every hour**. Each run:
 
 1. Reads the account registry from DynamoDB (`AccountMeta` items with `active: true`).
-2. Assumes `CostExplorerReadRole` in the management account, queries Cost Explorer
-   for yesterday (finalized) and today (partial).
+2. On the daily run only (the run starting in the 12:00 UTC hour; amended
+   2026-12-14, unit CE1), assumes `CostExplorerReadRole` in the management
+   account and queries Cost Explorer for the three-day window. Other runs skip
+   Cost Explorer.
 3. Queries CloudTrail Lake for per-user / per-service attribution.
 4. Queries CloudWatch for per-model token and invocation totals.
 5. Normalizes raw Bedrock model IDs to canonical keys, merges the three sources
@@ -49,12 +51,14 @@ An EventBridge cron rule fires the Lambda **every hour**. Each run:
 6. Writes/overwrites `DailyRollup` items via `BatchWriteItem` (25/batch).
 7. Updates the `SyncStatus` item (`lastRunAt`, `nextScheduledAt`, status, counts).
 
-**Refresh window (amended 2026-12-13, unit CL4: three UTC days):** every run
+**Refresh window (amended 2026-12-13, unit CL4: three UTC days; amended
+2026-12-14, unit CE1: the daily run only):** the daily run (12:00 UTC hour)
 rewrites the day before yesterday, yesterday and today. A day two UTC days old
 is finalized (`costFinalized: true`); yesterday is finalized only when Cost
 Explorer has a row for every model with tokens; today is estimated. When Cost Explorer returns
 no rows for today, cost falls back to a token-based estimate from the shared
-static price table.
+static price table. The other hourly runs read only today, call no Cost Explorer
+and price today from the static table (`costFinalized: false`).
 
 **Price table upkeep (unit PR1).** The entries live in
 `packages/shared/src/prices/bedrock-ap-southeast-2.ts` and are append-only.
@@ -67,7 +71,7 @@ entries; never edit an existing one.
 
 **Lambda config:** Node.js 24.x on arm64, 5-minute timeout, 512 MB, reserved
 concurrency 1 (two hourly runs never overlap), no automatic retry of a failed
-run (the next hourly run re-collects both days).
+run (the next hourly run re-collects today, and the next daily cost run at 12:00 UTC the last three UTC days; amended 2026-12-14, CE1).
 
 ---
 
