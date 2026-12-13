@@ -184,9 +184,10 @@ describe("ci e2e-dev job (llm-usage-lens-build.yml)", () => {
     expect(job).not.toMatch(/pnpm db:seed/);
   });
 
-  // Coordinator follow-up (ci/e2e-dev-guard): fail unless exactly the 12
-  // dev-login cases ran, none skipped (ACTIONS.md e2e-dev job).
-  it("writes a JSON report and then asserts exactly 12 cases, none skipped (ACTIONS.md e2e-dev)", () => {
+  // Coordinator follow-up (ci/e2e-dev-guard): fail unless exactly the 13
+  // dev-login cases ran, none skipped (ACTIONS.md e2e-dev job). 12 until
+  // T-FU1-1 joined (FU1, 2026-12-14).
+  it("writes a JSON report and then asserts exactly 13 cases, none skipped (ACTIONS.md e2e-dev)", () => {
     // Review warning: a CLI --reporter replaces the config reporters (html,
     // github); the config adds json when PLAYWRIGHT_JSON_OUTPUT_FILE is set.
     expect(run).not.toMatch(/--reporter/);
@@ -194,7 +195,7 @@ describe("ci e2e-dev job (llm-usage-lens-build.yml)", () => {
       /^\s+PLAYWRIGHT_JSON_OUTPUT_FILE:\s*.*e2e-dev-report\.json\s*$/m,
     );
     const guard = steps.findIndex((s) =>
-      /^ {8}run:\s*pnpm exec tsx scripts\/e2e-assert-count-cli\.ts .*e2e-dev-report\.json 12\s*$/m.test(
+      /^ {8}run:\s*pnpm exec tsx scripts\/e2e-assert-count-cli\.ts .*e2e-dev-report\.json 13\s*$/m.test(
         s,
       ),
     );
