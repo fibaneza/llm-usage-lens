@@ -15,9 +15,7 @@
         "Total": {},
         "Groups": [
           {
-            "Keys": [
-              "AWS CloudFormation"
-            ],
+            "Keys": ["AWS CloudFormation"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -30,9 +28,7 @@
             }
           },
           {
-            "Keys": [
-              "AWS Glue"
-            ],
+            "Keys": ["AWS Glue"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -45,9 +41,7 @@
             }
           },
           {
-            "Keys": [
-              "AWS Lambda"
-            ],
+            "Keys": ["AWS Lambda"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -60,9 +54,7 @@
             }
           },
           {
-            "Keys": [
-              "AWS Payment Cryptography"
-            ],
+            "Keys": ["AWS Payment Cryptography"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0006",
@@ -75,9 +67,7 @@
             }
           },
           {
-            "Keys": [
-              "Amazon Bedrock"
-            ],
+            "Keys": ["Amazon Bedrock"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.003625944",
@@ -90,9 +80,7 @@
             }
           },
           {
-            "Keys": [
-              "Amazon Simple Notification Service"
-            ],
+            "Keys": ["Amazon Simple Notification Service"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -105,9 +93,7 @@
             }
           },
           {
-            "Keys": [
-              "Amazon Simple Storage Service"
-            ],
+            "Keys": ["Amazon Simple Storage Service"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0004512874",
@@ -120,9 +106,7 @@
             }
           },
           {
-            "Keys": [
-              "AmazonCloudWatch"
-            ],
+            "Keys": ["AmazonCloudWatch"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -135,9 +119,7 @@
             }
           },
           {
-            "Keys": [
-              "Claude Haiku 4.5 (Amazon Bedrock Edition)"
-            ],
+            "Keys": ["Claude Haiku 4.5 (Amazon Bedrock Edition)"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0059862",
@@ -150,9 +132,7 @@
             }
           },
           {
-            "Keys": [
-              "Claude Sonnet 4.6 (Amazon Bedrock Edition)"
-            ],
+            "Keys": ["Claude Sonnet 4.6 (Amazon Bedrock Edition)"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.08679",
@@ -165,9 +145,7 @@
             }
           },
           {
-            "Keys": [
-              "Tax"
-            ],
+            "Keys": ["Tax"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.02",
@@ -190,9 +168,7 @@
         "Total": {},
         "Groups": [
           {
-            "Keys": [
-              "AWS Glue"
-            ],
+            "Keys": ["AWS Glue"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -205,9 +181,7 @@
             }
           },
           {
-            "Keys": [
-              "AWS Key Management Service"
-            ],
+            "Keys": ["AWS Key Management Service"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -220,9 +194,7 @@
             }
           },
           {
-            "Keys": [
-              "AWS Payment Cryptography"
-            ],
+            "Keys": ["AWS Payment Cryptography"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0002",
@@ -235,9 +207,7 @@
             }
           },
           {
-            "Keys": [
-              "Amazon Simple Storage Service"
-            ],
+            "Keys": ["Amazon Simple Storage Service"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.00001608",
@@ -250,9 +220,7 @@
             }
           },
           {
-            "Keys": [
-              "AmazonCloudWatch"
-            ],
+            "Keys": ["AmazonCloudWatch"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",

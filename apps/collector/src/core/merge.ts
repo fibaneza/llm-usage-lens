@@ -39,6 +39,8 @@ export type MergeInput = {
 const isModelKey = (key: string): key is ModelKey =>
   (MODEL_KEYS as readonly string[]).includes(key);
 
+const DAY_MS = 86_400_000;
+
 const utcDay = (instant: Date | string): string =>
   new Date(instant).toISOString().slice(0, 10);
 
@@ -47,7 +49,9 @@ export function mergeAccountDay(input: MergeInput): MergedAccountDay {
   if (input.date > today) {
     throw new RangeError(`Cannot merge ${input.date}: after today (${today})`);
   }
-  const costFinalized = input.date < today;
+  const settled =
+    input.date <= utcDay(new Date(input.now.getTime() - 2 * DAY_MS));
+  const isToday = input.date === today;
 
   const keys = new Set<ModelKey>(
     Object.keys(input.cost?.models ?? {}).filter(isModelKey),
@@ -72,9 +76,31 @@ export function mergeAccountDay(input: MergeInput): MergedAccountDay {
         ? { rawModelIds: costEntry.rawUsageTypes }
         : {};
 
+    const tokens = usage.inputTokens + usage.outputTokens > 0;
+
     // Yesterday and earlier are never token-priced (Today's cost fallback).
+    // Yesterday's model with tokens and no Cost Explorer row yet has no cost
+    // (Two-Day Refresh Strategy, Measured; amended 2026-12-13).
+    if (!isToday) {
+      if (costEntry === undefined && tokens && !settled) {
+        models[key] = {
+          costEstimated: true,
+          priceMissing: true,
+          ...rawModelIds,
+          usage,
+        };
+        continue;
+      }
+      models[key] = {
+        cost: costEntry?.cost ?? 0,
+        costEstimated: false,
+        ...rawModelIds,
+        usage,
+      };
+      continue;
+    }
     const exact = costEntry !== undefined && costEntry.cost > 0;
-    if (costFinalized || exact) {
+    if (exact) {
       models[key] = {
         cost: costEntry?.cost ?? 0,
         costEstimated: false,
@@ -91,8 +117,7 @@ export function mergeAccountDay(input: MergeInput): MergedAccountDay {
         row.modelKey === key &&
         utcDay(row.hour) === input.date,
     );
-    const hasTokens = usage.inputTokens + usage.outputTokens > 0;
-    if (rows.length === 0 && !hasTokens) {
+    if (rows.length === 0 && !tokens) {
       models[key] = {
         cost: costEntry?.cost ?? 0,
         costEstimated: false,
@@ -116,6 +141,10 @@ export function mergeAccountDay(input: MergeInput): MergedAccountDay {
         }
       : { costEstimated: true, priceMissing: true, ...rawModelIds, usage };
   }
+
+  const costFinalized =
+    settled ||
+    (!isToday && Object.values(models).every((m) => m.priceMissing !== true));
 
   return {
     accountId: input.accountId,

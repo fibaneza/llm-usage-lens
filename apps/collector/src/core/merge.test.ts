@@ -137,7 +137,7 @@ describe("mergeAccountDay - yesterday (Three-source merge rules, row 1)", () => 
     expect(day.models["claude-sonnet"]?.cost).toBe(12.5);
   });
 
-  it("never token-prices a model Cost Explorer has no row for on yesterday", () => {
+  it("never token-prices a model Cost Explorer has no row for on yesterday: its cost stays absent and priceMissing (Two-Day Refresh Strategy, Measured; amended by unit CL4)", () => {
     const day = merge(YESTERDAY, {
       cost: dayCost(YESTERDAY, { models: sonnetCost(12.5) }),
       cloudWatch: dayUsage(YESTERDAY, {
@@ -149,10 +149,11 @@ describe("mergeAccountDay - yesterday (Three-source merge rules, row 1)", () => 
       ],
     });
     expect(day.models["claude-haiku"]).toMatchObject({
-      cost: 0,
-      costEstimated: false,
+      costEstimated: true,
+      priceMissing: true,
     });
-    expect(day.models["claude-haiku"]).not.toHaveProperty("priceMissing");
+    expect(day.models["claude-haiku"]).not.toHaveProperty("cost");
+    expect(day.models["claude-haiku"]).not.toHaveProperty("priceEffectiveFrom");
   });
 
   it("keeps a model Cost Explorer billed but CloudWatch did not see, with zero tokens", () => {
@@ -387,5 +388,98 @@ describe("mergeAccountDay - UTC days around midnight (T-CL10; Two-Day Refresh St
     expect(() => merge("2026-12-02", { cost: cost("2026-12-02") })).toThrow(
       RangeError,
     );
+  });
+});
+
+// System Architecture - Two-Day Refresh Strategy, "Measured (unit CL4,
+// 2026-12-13)": yesterday is costFinalized only when Cost Explorer has a row
+// for every model with tokens that day, or once the day is two UTC days old.
+describe("mergeAccountDay - finalised-day rule (Two-Day Refresh Strategy, Measured)", () => {
+  const bothModels = (date: string) =>
+    dayUsage(date, {
+      "claude-sonnet": modelUsage(counts(1000, 500, 3)),
+      "claude-haiku": modelUsage(counts(200, 100, 2)),
+    });
+  const bothCosts = (date: string) =>
+    dayCost(date, {
+      models: {
+        ...sonnetCost(12.5),
+        "claude-haiku": { cost: 1, rawUsageTypes: ["x-input-tokens"] },
+      },
+    });
+
+  it("yesterday with a Cost Explorer row for every model with tokens is finalised", () => {
+    const day = merge(YESTERDAY, {
+      cost: bothCosts(YESTERDAY),
+      cloudWatch: bothModels(YESTERDAY),
+    });
+    expect(day.costFinalized).toBe(true);
+    expect(day.models["claude-haiku"]).toMatchObject({
+      cost: 1,
+      costEstimated: false,
+    });
+  });
+
+  it("yesterday with no Cost Explorer row at all for a model with tokens is not finalised", () => {
+    const day = merge(YESTERDAY, { cloudWatch: bothModels(YESTERDAY) });
+    expect(day.costFinalized).toBe(false);
+    for (const model of Object.values(day.models)) {
+      expect(model).toMatchObject({ costEstimated: true, priceMissing: true });
+      expect(model).not.toHaveProperty("cost");
+    }
+  });
+
+  it("one model missing from Cost Explorer holds the whole day back; the model that has a row keeps its exact cost", () => {
+    const day = merge(YESTERDAY, {
+      cost: dayCost(YESTERDAY, { models: sonnetCost(12.5) }),
+      cloudWatch: bothModels(YESTERDAY),
+    });
+    expect(day.costFinalized).toBe(false);
+    expect(day.models["claude-sonnet"]).toMatchObject({
+      cost: 12.5,
+      costEstimated: false,
+    });
+  });
+
+  it("a model with no tokens and no Cost Explorer row does not hold the day back", () => {
+    const day = merge(YESTERDAY, {
+      cost: dayCost(YESTERDAY, { models: sonnetCost(12.5) }),
+      cloudWatch: dayUsage(YESTERDAY, {
+        "claude-sonnet": modelUsage(counts(1000, 500, 3)),
+        "claude-haiku": modelUsage(counts(0, 0, 0)),
+      }),
+    });
+    expect(day.costFinalized).toBe(true);
+  });
+
+  it("a day two UTC days old is finalised with no Cost Explorer row, at an exact 0 (the lag is over)", () => {
+    const day = merge("2026-11-29", {
+      cloudWatch: bothModels("2026-11-29"),
+    });
+    expect(day.costFinalized).toBe(true);
+    expect(day.models["claude-haiku"]).toMatchObject({
+      cost: 0,
+      costEstimated: false,
+    });
+  });
+
+  it("boundary: 11-30 is yesterday at 00:00 UTC on 12-01 (not finalised) and two days old at 00:00 UTC on 12-02 (finalised)", () => {
+    const parts = { cloudWatch: bothModels(YESTERDAY) };
+    expect(
+      merge(YESTERDAY, { ...parts, now: new Date("2026-12-01T00:00:00Z") })
+        .costFinalized,
+    ).toBe(false);
+    expect(
+      merge(YESTERDAY, { ...parts, now: new Date("2026-12-02T00:00:00Z") })
+        .costFinalized,
+    ).toBe(true);
+  });
+
+  it("today stays unfinalised whatever Cost Explorer holds (Today's cost fallback)", () => {
+    const day = merge(TODAY, {
+      cost: bothCosts(TODAY),
+      cloudWatch: bothModels(TODAY),
+    });
+    expect(day.costFinalized).toBe(false);
   });
 });

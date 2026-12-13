@@ -693,8 +693,7 @@ cross-account role hop (assuming `CostExplorerReadRole`). You learn the
 **three-source merge**: CloudWatch is authoritative for token/invocation
 totals, CloudTrail Lake is the only source with per-user/per-service
 attribution, Cost Explorer is authoritative for cost — with documented
-precedence when they disagree. You learn the **two-day refresh** (yesterday
-finalized, today estimated) and **proportional cost estimation**
+precedence when they disagree. You learn the **two-day refresh** (amended 2026-12-13, CL4: now three UTC days; yesterday finalized only once Cost Explorer has caught up, the day before yesterday always; today estimated) and **proportional cost estimation**
 (`userCost = userTokens / cloudWatchModelTokens × modelCost`). Infrastructure
 is **CDK** for the collector (the `CollectorStack` in `infra/`, since unit CL5
 on 2026-12-09; SAM before that) and **plain CloudFormation** for the management
@@ -717,7 +716,7 @@ dashboard (Phases 1–5) is finished first; Phase 6 is the last build.
 
 - [ ] Create the Lambda project in `apps/collector` (Node.js 22.x, TypeScript), depending on `@llm-usage-lens/shared`
 - [ ] Read the account registry from DynamoDB (all active `AccountMeta` items)
-- [ ] Query Cost Explorer (assume `CostExplorerReadRole`): `GetCostAndUsage` for yesterday + today, filtered to `AmazonBedrock` (placeholder until the Phase 6 `SERVICE` ground-truth check), grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`
+- [ ] Query Cost Explorer (assume `CostExplorerReadRole`): `GetCostAndUsage` for three UTC days (amended 2026-12-13, CL4), one query per Bedrock service (the G5 list, `RECORD_TYPE = Usage`), grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`
 - [ ] Query CloudTrail Lake locally: `StartQuery` then poll `GetQueryResults`; Bedrock invocations grouped by account, SSO username, inference profile, model
 - [ ] Query CloudWatch via cross-account observability: `GetMetricData` per `ModelId` (InputTokenCount, OutputTokenCount, Invocations, InvocationLatency)
 - [ ] Normalize raw Bedrock model IDs to canonical keys via `@llm-usage-lens/shared`
@@ -725,7 +724,7 @@ dashboard (Phases 1–5) is finished first; Phase 6 is the last build.
 - [ ] Merge all three sources per account per day, applying the three-source merge precedence rules
 - [ ] Resolve inference profile `service=<name>` tags (CloudTrail event → `ListTagsForResource` → name convention → `_untagged`)
 - [ ] Implement per-user / per-service proportional cost estimation (all carry `costEstimated: true`)
-- [ ] Implement the two-day refresh (yesterday `costFinalized: true`, today `false`)
+- [ ] Implement the two-day refresh (amended 2026-12-13, CL4: three days; yesterday `costFinalized: true` only once Cost Explorer has caught up, the day before yesterday always, today `false`)
 - [ ] Write/overwrite `DailyRollup` items via `BatchWriteItem` (25/batch); update the `SyncStatus` item with `nextScheduledAt`
 - [ ] Author the SAM template (`apps/collector/template.yaml`): `bedrock-cost-collector` function, `BedrockCollectorLambdaRole`, EventBridge hourly cron, the `bedrock-usage` table (PK/SK + GSI1, TTL), a failure alarm
 - [ ] Configure SAM `BuildMethod: esbuild` to bundle `@llm-usage-lens/shared`; verify the built bundle contains shared code

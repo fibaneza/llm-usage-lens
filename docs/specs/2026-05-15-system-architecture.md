@@ -193,7 +193,9 @@ AWS Organization
 │           │
 │           ├── Cost Explorer (assume CostExplorerReadRole in management account)
 │           │     └── GetCostAndUsage
-│           │           ├── Filter: Service = AmazonBedrock
+│           │           ├── One query per Bedrock service (amended 2026-12-13, CL4: AWS allows
+│           │           │   two GroupBy keys; G5, G7); Filter: SERVICE = one of
+│           │           │   [Amazon Bedrock, "* (Amazon Bedrock Edition)"] AND RECORD_TYPE = Usage
 │           │           └── GroupBy: [LINKED_ACCOUNT, USAGE_TYPE]
 │           │                 → classify usage type → per-account + per-model
 │           │                   cost + non-model charges (exact)
@@ -212,7 +214,8 @@ AWS Organization
 │           │
 │           └── Merge all three → write DailyRollup to DynamoDB (BatchWriteItem)
 │                 ├── Today's rollup (tokens exact, cost estimated)
-│                 └── Yesterday's rollup (tokens exact, cost finalized)
+│                 ├── Yesterday's rollup (tokens exact; cost finalized only when Cost Explorer has caught up)
+│                 └── Day before yesterday's rollup (refreshed; always finalized) (amended 2026-12-13, CL4)
 │
 └── Member Accounts (one per team)
       ├── CloudWatch metrics → linked as observability SOURCE accounts
@@ -229,47 +232,47 @@ Each hourly run performs these steps:
 
 1. Read the account registry from DynamoDB (all `AccountMeta` items with `active: true`). Only registered accounts receive rollups. Member accounts with Bedrock usage but **no** registry entry are ignored until an admin adds them in Settings. Registry accounts with no data for a day are **skipped** (no empty rollup item). "Data" includes any Cost Explorer Bedrock cost: an account whose only charge that day is idle Provisioned Throughput or model storage still gets a rollup (Data Model spec — *Non-Model Charges*, Rule 5).
 2. Assume `CostExplorerReadRole` in the management account and query **Cost Explorer**:
-   - `GetCostAndUsage` for yesterday (finalized) and today (partial).
-   - Filtered to the Bedrock service.
+   - `GetCostAndUsage` for the three UTC days: the day before yesterday, yesterday and today (partial) *(amended 2026-12-13, CL4: the day before yesterday is re-read, see *Measured*)*.
+   - One query per Bedrock service, the services read with `GetDimensionValues` each run (`Amazon Bedrock` and every `* (Amazon Bedrock Edition)`; G5), filtered to `RECORD_TYPE = Usage` (G7). *(amended 2026-12-13, CL4: `GetCostAndUsage` allows at most two `GroupBy` definitions, so `SERVICE` is a per-query filter and the line's service is the query's service.)*
    - Grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`, requesting `UnblendedCost` and `UsageQuantity`.
    - **Classify** each usage type as model token usage (→ canonical model key), a non-model charge category (→ `nonModel[<category>]`), or unknown (→ `nonModel.unclassified`). See *Cost Explorer `USAGE_TYPE` classification*. This yields exact per-account, per-model, and per-category cost.
 3. Query **CloudTrail Lake** locally (org-wide event data store):
    - `StartQuery` (SQL), then poll `GetQueryResults` until the query completes (async).
-   - Bedrock `InvokeModel`/`InvokeModelWithResponseStream` calls grouped by account, SSO username, application inference profile (→ service), and model ID.
-   - Time range: yesterday + today.
+   - Bedrock `InvokeModel`/`InvokeModelWithResponseStream`/`Converse`/`ConverseStream` calls (amended 2026-12-13, CL4: G1) grouped by account, SSO username, application inference profile (→ service), and model ID.
+   - Time range: the three UTC days (amended 2026-12-13, CL4).
 4. Query **CloudWatch** via cross-account observability:
-   - `GetMetricData` with account-scoped queries covering all linked source accounts — issued from the monitoring account, no role assumption.
+   - `ListMetrics` with `IncludeLinkedAccounts: true`, then `GetMetricData` with one query per owning account (`OwningAccounts` of the `ListMetrics` answer, set as the query's `AccountId`) covering all linked source accounts — issued from the monitoring account, no role assumption; points are attributed to the owning account, registered accounts only *(amended 2026-12-13, CL4: review B2)*.
    - Per `ModelId` dimension: InputTokenCount, OutputTokenCount, Invocations, InvocationLatency.
-   - Time range: yesterday + today.
-5. Normalize raw Bedrock model IDs to canonical keys (see Data Model spec — Model ID Normalization), then merge all three data sources per account per day (see **Three-source merge rules** below). Per-user and per-service costs are proportional estimates of **model** cost only. `nonModel` entries pass through from Cost Explorer unsplit, and the rollup `cost` is set to Σ model cost + Σ non-model cost. Compute that sum from the **already-stored entry values** (each rounded to 6 decimals), never from a separately rounded total, so the `|Δ| ≤ 1e-6` invariant holds (Data Model spec — *Schema decisions*). Request Cost Explorer **usage records only**: Cost Explorer can return negative amounts (credits, refunds), and the v1 schema is nonnegative. Exact `RECORD_TYPE` handling is unverified until Phase 6. `nonModel` entries carry `costEstimated` as a boolean in the schema, `false` by convention in v1.
-6. Write/overwrite DailyRollup items to DynamoDB using `BatchWriteItem` (25 items/batch), each carrying `date` (`YYYY-MM-DD`, UTC) and validated with `DailyRollupItemSchema` from `packages/shared` before writing (Data Model spec — *`date` attribute*) — yesterday = finalized, today = estimated (see Today's cost fallback below when Cost Explorer returns zero for today).
+   - Time range: the three UTC days (amended 2026-12-13, CL4).
+5. Normalize raw Bedrock model IDs to canonical keys (see Data Model spec — Model ID Normalization), then merge all three data sources per account per day (see **Three-source merge rules** below). Per-user and per-service costs are proportional estimates of **model** cost only. `nonModel` entries pass through from Cost Explorer unsplit, and the rollup `cost` is set to Σ model cost + Σ non-model cost. Compute that sum from the **already-stored entry values** (each rounded to 6 decimals), never from a separately rounded total, so the `|Δ| ≤ 1e-6` invariant holds (Data Model spec — *Schema decisions*). Request Cost Explorer **usage records only**: Cost Explorer can return negative amounts (credits, refunds), and the v1 schema is nonnegative. `RECORD_TYPE = Usage` is the filter (G7; amended 2026-12-13, CL4: verified). `nonModel` entries carry `costEstimated` as a boolean in the schema, `false` by convention in v1.
+6. Write/overwrite DailyRollup items to DynamoDB using `BatchWriteItem` (25 items/batch), each carrying `date` (`YYYY-MM-DD`, UTC) and validated with `DailyRollupItemSchema` from `packages/shared` before writing (Data Model spec — *`date` attribute*) — yesterday = finalized only when Cost Explorer has caught up (amended 2026-12-13, CL4, see *Measured*), the day before yesterday = finalized, today = estimated (see Today's cost fallback below when Cost Explorer returns zero for today).
 7. Update the SyncStatus item (`lastRunAt`, `nextScheduledAt` = next hour boundary, status, counts, errors).
 
 ### Two-Day Refresh Strategy
 
 All date bucketing uses **UTC**. "Today" and "yesterday" are UTC calendar days, matching the native time zones of Cost Explorer and CloudWatch. The dashboard labels date ranges as UTC.
 
-Cost Explorer data lags 8-24 hours. Each Lambda run refreshes two days:
+Cost Explorer data lags 8-24 hours. Each Lambda run refreshes **three** UTC days *(amended 2026-12-13, unit CL4: the day before yesterday is re-read, see "Measured" below; the name of this section is kept)*:
 
 | Target day | Cost data | Token/invocation data | costFinalized flag |
 |---|---|---|---|
-| Yesterday | Complete (Cost Explorer caught up) | Complete (CloudWatch + CloudTrail) | `true` |
+| Day before yesterday | Complete | Complete (CloudWatch + CloudTrail) | `true` (a day two UTC days old is always finalised) |
+| Yesterday | Complete once Cost Explorer has caught up | Complete (CloudWatch + CloudTrail) | `true` only when Cost Explorer has a row for every model with tokens that day, else `false` |
 | Today | Partial or zero | Complete up to current hour | `false` |
 
 The dashboard shows a subtle indicator on today's data: "Cost data finalizes within 24h."
 
 **A finalised day with no Cost Explorer row (proposal, 2026-12-01, CL2
-review; not built).** Cost Explorer can lag up to 24 hours, so at the
+review; built in unit CL4, 2026-12-13).** Cost Explorer can lag up to 24 hours, so at the
 first run after midnight "yesterday" may have CloudWatch tokens for a
 model but no Cost Explorer row yet. CL2 stores that model as an exact `0`
 with `costFinalized: true`, which is wrong until Cost Explorer catches up
 and is then never revisited. Proposal: a day is `costFinalized: true` only
 when Cost Explorer has a row for every model with tokens that day, or once
 the day is two days old; until then the run keeps it `false` and the
-model's cost absent with `priceMissing`-style marking, and the collector
-also refreshes the day before yesterday while any of its entries is not
-finalised. The lag is measured from the user's capture in CL4, which
-builds or amends this rule.
+model's cost absent with `priceMissing`-style marking. *(amended 2026-12-13,
+CL4: built; see *Measured* above, every run refreshes the day before
+yesterday.)*
 
 *Measured (unit CL4, 2026-12-13; agent decision to build the proposal):*
 the 11 Dec 05:29 UTC calls were in Cost Explorer by 12 Dec 22:59 UTC, and
@@ -280,8 +283,10 @@ lag only (more than 2 hours, under 42 hours); they do not pin it down. So
 cannot assume yesterday's rows have posted. The proposal is built as
 written: yesterday is `costFinalized: true` only when Cost Explorer has a
 row for every model with tokens that day, or once the day is two UTC days
-old, and the run also refreshes the day before yesterday while any of its
-entries is not finalised. Reason: the measurement shows the CL2 behaviour
+old, and every run also refreshes the day before yesterday (agent
+decision, CL4 red stage: the collector has no read port to ask which
+entries are unfinalised, and one more day of reads per run is cheap; so
+the window is three UTC days, not two). Reason: the measurement shows the CL2 behaviour
 (an exact `0`, finalised, never revisited) would be wrong at the first run
 after midnight.
 
@@ -377,7 +382,7 @@ Not used: **Amazon Security Lake** — a security-operations data lake in OCSF f
 - **Timeout:** 5 minutes (CloudTrail Lake SQL polling plus CloudWatch and Cost Explorer queries can take 2-3 minutes for large orgs)
 - **Memory:** 512 MB (sufficient for in-memory merge of all account data)
 - **Concurrency:** Reserved concurrency 1 (single instance, no parallel invocations needed — hourly cron; also the stale-run guard, implementation-phases — CL5)
-- **Retries:** none for a failed asynchronous invocation *(agent decision, CL5, 2026-12-09: the next hourly run re-collects yesterday and today, so a retry adds only Cost Explorer and CloudTrail Lake charges)*
+- **Retries:** none for a failed asynchronous invocation *(agent decision, CL5, 2026-12-09: the next hourly run re-collects the last three UTC days, so a retry adds only Cost Explorer and CloudTrail Lake charges)*
 - **Schedule:** an EventBridge rule, `cron(0 * * * ? *)` — every UTC hour, matching `nextScheduledAt` (T-CL16)
 - **Alarms:** Lambda `Errors` ≥ 1 in an hour, and the rule's `FailedInvocations` ≥ 1 in an hour, to the dashboard's existing SNS topic (Known Limitation 7). A `partial` run is not an error to Lambda; it shows in `SyncStatus`
 
@@ -411,7 +416,7 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 3. **Per-user/per-service cost is approximate**: Calculated proportionally from token usage ratio. Only account-level and model-level cost from Cost Explorer is exact.
 4. **Service tagging dependency**: `byService` data quality depends on teams routing calls through tagged **application inference profiles** (`service=<name>`). Usage not routed through a tagged profile falls into the `_untagged` bucket. Billing cost allocation tags in the AWS console do not populate `byService` in v1.
 5. **CloudTrail Lake query cost**: CloudTrail Lake charges per query scan. At high Bedrock call volumes, this cost should be monitored.
-6. **Cost Explorer API cost**: Each `GetCostAndUsage` call costs $0.01. Cost Explorer is queried once per day per run (yesterday + today) — 2 calls per hourly run, roughly $1.50/month regardless of the number of accounts.
+6. **Cost Explorer API cost**: Each `GetCostAndUsage` call costs $0.01. S `GetCostAndUsage` calls plus one `GetDimensionValues` per run (each $0.01, before pagination), S = Bedrock services (3 in the sandbox: Amazon Bedrock + 2 Edition services), independent of the number of accounts: about 4 calls x 24 x 30 x $0.01 = about $29/month for the sandbox, more with more Claude models. The earlier $1.50 figure understated even 2 hourly calls ($14.40). *(amended 2026-12-13, CL4: R2-B2; supersedes "queried once per day per run ... roughly $1.50/month".)*
 7. **Lambda overrun**: With reserved concurrency of 1 and an hourly trigger, a run exceeding 60 minutes would collide with the next invocation. The 5-minute timeout makes this effectively impossible, but EventBridge invocation failures are surfaced via a CloudWatch alarm.
 8. **Bedrock service charges only**: Charges for resources that Bedrock features run on but that bill under other Cost Explorer services are not collected in v1. Examples are OpenSearch Serverless OCUs behind a Knowledge Base vector store, S3 data sources, and Lambda action groups. The dashboard labels totals "Bedrock service charges only" (see *Adjacent services*).
 9. **Non-model cost is not attributed to users or services**: `nonModel` charges appear at account, team, and department level only (Data Model spec — *Non-model cost is account-level only*).
@@ -424,9 +429,9 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 
 **Amendment 2026-10-23.** Not every Bedrock usage type is model token usage. Guardrails, Provisioned Throughput, model storage, Custom Model Import, Knowledge Bases, Flows, Data Automation, and model evaluation each bill under their own usage types. The categories, billing units, and storage rules are in Data Model spec — *Non-Model Charges*.
 
-> **Unverified.** Every usage-type string and substring in this section is an **illustrative pattern family**, not a confirmed AWS value. Confirm exact `USAGE_TYPE` strings (including region prefixes such as `USE1-`), their `UsageQuantity` units, and the Cost Explorer `SERVICE` dimension value(s) against a real `GetCostAndUsage` response and the AWS pricing page in Phase 6, before the classification table is frozen in `packages/shared`. The `Service = AmazonBedrock` filter value used throughout this spec is itself a placeholder until the Phase 6 `SERVICE` ground-truth check (*Proposed collector amendments (audit A2)* item 4).
+> **Verified in part (amended 2026-12-13, CL4: G5, G6).** The APS2 prefix, the Nova, Marketplace and Guardrail usage-type rows and the `SERVICE` values are confirmed by the capture (*Ground-truth checks*, Answers G5, G6). The remaining usage-type strings and substrings in this section are **illustrative pattern families**, not confirmed AWS values. Confirm exact `USAGE_TYPE` strings (including region prefixes such as `USE1-`), their `UsageQuantity` units, and the Cost Explorer `SERVICE` dimension value(s) against a real `GetCostAndUsage` response and the AWS pricing page in Phase 6, before the classification table is frozen in `packages/shared`. The `Service = AmazonBedrock` filter value that older text of this spec used is superseded by the G5 list (amended 2026-12-13, CL4).
 
-The classifier is a pure function in `packages/shared`, `classifyUsageType(raw) → { kind: "model", key } | { kind: "nonModel", category } | { kind: "unclassified" }`, driven by an ordered pattern table. It does not return `recurring`; the collector derives that from the category (see Recurring flag below). The signature may gain an optional `service` argument in Phase 6 if the Cost Explorer `SERVICE` ground truth shows that some model families are identifiable only from `SERVICE`, not from `USAGE_TYPE` (see Third-party model billing below). In `{ kind: "nonModel", category }`, `category` is any `NonModelCategorySchema` key **except** `unclassified`; an unmatched usage type returns `{ kind: "unclassified" }`, which the collector writes to `nonModel.unclassified`. The classifier first strips a leading region prefix **at most once** with the placeholder regex `^[A-Z]{2,4}[0-9]+-` (e.g. `USE1-`, `EUC1-`, `APS2-`; unverified, confirm the prefix forms in Phase 6). The match is case-sensitive and runs before case folding. The prefix must end in a digit because the broader `^[A-Z0-9]+-` would also strip leading acronyms such as `BDA-`, hiding the row 9 marker. It then matches the remainder as a case-insensitive substring unless a row says otherwise, and the **first match wins**:
+The classifier is a pure function in `packages/shared`, `classifyUsageType(raw) → { kind: "model", key } | { kind: "nonModel", category } | { kind: "unclassified" }`, driven by an ordered pattern table. It does not return `recurring`; the collector derives that from the category (see Recurring flag below). The signature takes an optional `service` argument (amended 2026-12-13, CL4: G6 shows Marketplace rows are identifiable only from `SERVICE`; was "may gain") — see Third-party model billing below; originally it was to be added only if the Cost Explorer `SERVICE` ground truth shows that some model families are identifiable only from `SERVICE`, not from `USAGE_TYPE` (see Third-party model billing below). In `{ kind: "nonModel", category }`, `category` is any `NonModelCategorySchema` key **except** `unclassified`; an unmatched usage type returns `{ kind: "unclassified" }`, which the collector writes to `nonModel.unclassified`. The classifier first strips a leading region prefix **at most once** with the placeholder regex `^[A-Z]{2,4}[0-9]+-` (e.g. `USE1-`, `EUC1-`, `APS2-`; `APS2-` confirmed by G6, amended 2026-12-13, CL4). The match is case-sensitive and runs before case folding. The prefix must end in a digit because the broader `^[A-Z0-9]+-` would also strip leading acronyms such as `BDA-`, hiding the row 9 marker. It then matches the remainder as a case-insensitive substring unless a row says otherwise, and the **first match wins**:
 
 | Order | Pattern family (illustrative, unverified) | Result |
 |---|---|---|
@@ -442,7 +447,8 @@ The classifier is a pure function in `packages/shared`, `classifyUsageType(raw) 
 | 10 | Contains an evaluation marker (e.g. `Evaluation`, `HumanTask`) | `nonModel.model-evaluation` |
 | 11 | Contains a prompt-routing, prompt-optimization, or web-search marker (e.g. `PromptRouting`, `PromptOptimization`, `WebSearch`) | `nonModel.other-features` |
 | 12 | Contains a known model family. **Families come from `packages/shared/src/models.ts`** (`claude-opus`, `claude-sonnet`, `claude-haiku`); there is no second family table. The usage-type matcher accepts each family with or without separators and with an optional version, e.g. `ClaudeOpus` / `claude-opus` / `Claude4-Opus` → `claude-opus`, `ClaudeSonnet` / `Claude3-5-Sonnet` / `claude-sonnet` → `claude-sonnet`, `ClaudeHaiku` / `Claude3-5-Haiku` / `claude-haiku` → `claude-haiku`. Includes batch, cache-read/cache-write, cross-Region, and service-tier variants | `models[<key>]` (model cost) |
-| 13 | Contains a token-usage marker (e.g. `input-tokens`, `output-tokens`, `InputToken`, `OutputToken`; illustrative and unverified — input and output usage of an unmapped model must classify the same way) but no known model family | `models.other` (raw usage type appended to its `rawModelIds`) |
+| 12a | Marketplace token usage (`MP:*TokenCount-Units`) with an `(Amazon Bedrock Edition)` `SERVICE` (G6; amended 2026-12-13, CL4) | `models[<family from SERVICE>]`, else `models.other` |
+| 13 | Contains a token-usage marker (e.g. `input-tokens`, `output-tokens`, `InputToken`, `OutputToken`; illustrative and unverified — input and output usage of an unmapped model must classify the same way) but no known model family (also covers `NovaMicro` token usage, G6; amended 2026-12-13, CL4) | `models.other` (raw usage type appended to its `rawModelIds`) |
 | 14 | Anything else under the Bedrock service | `nonModel.unclassified` |
 
 Rules:
@@ -453,7 +459,7 @@ Rules:
 - **Recurring flag.** The collector derives `recurring` from the category; the classifier does not return it: `true` for `provisioned-throughput`, `custom-model-storage`, and `custom-model-import`. For `knowledge-bases` it is `true` when one of its `rawUsageTypes` contains `Storage` (unverified marker). It is `false` otherwise (Data Model spec — *Charge categories*).
 - **Units.** Sum `UsageQuantity` per category. Set `usageUnit` only when every folded usage type reports the same unit; otherwise omit both `usageQuantity` and `usageUnit`, never mixing units.
 - **Observability.** Log every usage type that lands in `nonModel.unclassified` or `models.other` to CloudWatch Logs as a structured warning, so operators can extend the table. Log entries carry the usage-type string and account ID only — never env values or credentials (Rule 50.6).
-- **Third-party model billing.** Some third-party models on Bedrock may bill under a separate Marketplace-style Cost Explorer `SERVICE` value rather than the Bedrock service. If so, the `Service = AmazonBedrock` filter silently drops them. Phase 6 must list the distinct `SERVICE` values carrying Bedrock usage in a real account and widen the filter to an explicit list if needed (unverified; see *Proposed collector amendments (audit A2)* item 4).
+- **Third-party model billing.** Anthropic models bill under Marketplace-style `SERVICE` values (`<Model> (Amazon Bedrock Edition)`), so a `Service = AmazonBedrock` filter would silently drop them. Confirmed by G5 and the filter widened to the G5 list, one query per service (amended 2026-12-13, CL4).
 
 ### Adjacent services
 
@@ -471,7 +477,7 @@ These are not Bedrock usage types, so the classifier never sees them.
 
 ### CloudTrail Lake — sample query (illustrative)
 
-Event data store holds org-wide management events. *Unverified (2026-12-01): the simulator spec states that Bedrock invocations are data events, which the trail must opt in to. Ground-truth check G1 settles it; until then both are possible.* Filter Bedrock invocations for yesterday + today (UTC), then aggregate in SQL or post-process `GetQueryResults` rows:
+Event data store holds org-wide management events. *Settled (amended 2026-12-13, CL4): G1 shows the invocations are management events, no data-event opt-in needed.* Filter Bedrock invocations for the three UTC days, then aggregate in SQL or post-process `GetQueryResults` rows:
 
 ```sql
 SELECT
@@ -485,16 +491,16 @@ SELECT
   COUNT(*) AS invocations
 FROM {event_data_store_id}
 WHERE eventSource = 'bedrock.amazonaws.com'
-  AND eventName IN ('InvokeModel', 'InvokeModelWithResponseStream')
+  AND eventName IN ('InvokeModel', 'InvokeModelWithResponseStream', 'Converse', 'ConverseStream')
   AND eventTime BETWEEN '{yesterdayStart}' AND '{todayEnd}'
 GROUP BY 1, 2, 3, 4
 ```
 
 **Service name extraction (application code, not SQL):** resolve `inferenceProfileArn` → resource tags (`service=<name>`). If missing, use `_untagged`. Map `modelId` through shared normalization.
 
-**SSO username:** use `userIdentity.type = 'AssumedRole'` session issuer / `userName` per org CloudTrail field layout; validate against a sample event in your org during Phase 6.
+**SSO username:** the session part of `userIdentity.arn` (G3; amended 2026-12-13, CL4: verified, replaces the `userName` guess).
 
-**Tokens:** the sample query counts invocations only. Phase 6 must also extract `inputTokenCount` / `outputTokenCount` from event fields (or aggregate from CloudWatch for totals and CloudTrail for attribution splits) — confirm field names on a real `InvokeModel` event.
+**Tokens:** the sample query counts invocations only. Phase 6 must also extract `inputTokenCount` / `outputTokenCount` from event fields (or aggregate from CloudWatch for totals and CloudTrail for attribution splits) — `additionalEventData.inputTokens`/`outputTokens` (G2; amended 2026-12-13, CL4: verified).
 
 ### Today's cost fallback
 
@@ -657,7 +663,7 @@ CloudTrail user/service token sums may not equal CloudWatch model totals (sampli
 1. **Resolve ARN-form model IDs before normalization.** CloudTrail and CloudWatch can report an application inference profile ARN (the v1 `byService` mechanism) or a provisioned-model ARN instead of a foundation-model ID. Today these normalize to `other`. Proposed: the collector resolves profile ARNs with `bedrock:GetInferenceProfile` and provisioned-model ARNs with `bedrock:GetProvisionedModelThroughput` to the underlying foundation model, then calls `normalizeModelId`. Results are cached per run, and the two read actions are added to the collector role (`llm-usage-lens-<env>-collector` since CL5). An unresolvable ARN stays `other` with the ARN in `rawModelIds` (Data Model spec — *Model ID Normalization*). Cross-account resolution needs the same validation as *Inference profile tag resolution* step 2.
 2. **Widen the CloudTrail event filter to the Converse API.** Step 3 and the sample query match only `InvokeModel`/`InvokeModelWithResponseStream`. Calls made through `Converse`/`ConverseStream` would then be missing from `byUser`/`byService`. Proposed: `eventName IN ('InvokeModel', 'InvokeModelWithResponseStream', 'Converse', 'ConverseStream')`; confirm the event names on real events in Phase 6. **Batch inference** jobs have no per-call CloudTrail invocation events, so batch tokens have no user or service attribution (Data Model spec — *Token-based charges that stay model cost*).
 3. **Zero-denominator rule for the proportional split.** When a model has cost on an account-day but zero CloudWatch tokens (for example batch-only usage, or a metric gap), `entity tokens ÷ CloudWatch model tokens` is undefined. Proposed: never divide by zero. Attribute the whole model cost to a reserved `_unattributed` key in both `byUser` and `byService` (`costEstimated: true`, zero tokens and invocations). Also put the residual there when CloudTrail attribution sums to less than the model cost, so the per-model attribution maps sum to the model cost. `_unattributed` is distinct from `_untagged`, which means a call with no service tag.
-4. **Ground-truth the Cost Explorer `SERVICE` filter (unverified, high impact).** Third-party models, possibly including Anthropic Claude, may bill through AWS Marketplace under per-model `SERVICE` names rather than the Bedrock service. If so, `Service = AmazonBedrock` would miss Claude cost entirely. Phase 6 ground-truth check: run read-only `aws ce get-dimension-values --dimension SERVICE` over a recent window in the bedrock-simulator sandbox. Record every `SERVICE` value that carries Bedrock usage, and set the collector filter to that explicit list (see *Cost Explorer `USAGE_TYPE` classification* — Third-party model billing).
+4. **Ground-truth the Cost Explorer `SERVICE` filter (answered 2026-12-13, CL4: G5 confirms it; the filter is the G5 list).** Third-party models, possibly including Anthropic Claude, may bill through AWS Marketplace under per-model `SERVICE` names rather than the Bedrock service. If so, `Service = AmazonBedrock` would miss Claude cost entirely. Phase 6 ground-truth check: run read-only `aws ce get-dimension-values --dimension SERVICE` over a recent window in the bedrock-simulator sandbox. Record every `SERVICE` value that carries Bedrock usage, and set the collector filter to that explicit list (see *Cost Explorer `USAGE_TYPE` classification* — Third-party model billing).
 
 ### Inference profile tag resolution
 
@@ -977,4 +983,11 @@ CloudTrail Lake; the event JSON is the same record Lake stores.
 | G6 | Sydney prefix `APS2-` (the placeholder regex holds). Amazon models: `APS2-NovaMicro-input-tokens` / `-output-tokens`, unit `1K tokens`. Anthropic (Marketplace): `APS2-MP:APS2_InputTokenCount-Units` / `APS2-MP:APS2_OutputTokenCount-Units`, unit `1M tokens`; the model is **not** in the usage type, only in `SERVICE`, so `classifyUsageType` takes the optional `service` argument. Guardrails: `APS2-Guardrail-{ContentPolicy,SensitiveInformationPolicyPaid,TopicPolicy,WordPolicy}UnitsConsumed`, unit `TextUnit`. |
 | G7 | `RECORD_TYPE` values seen: `Usage` and `Tax`. Usage records only = filter `RECORD_TYPE = Usage`. |
 | G8 | Namespace `AWS/Bedrock`; metrics `Invocations`, `InputTokenCount`, `OutputTokenCount`, `InvocationLatency`, `InvocationClientErrors`, `TimeToFirstToken`, `EstimatedTPMQuotaUsage`; dimensions `ModelId`, `ProjectId` (and no dimension). `ModelId` is the system-profile id for a call through one (`au.anthropic.claude-sonnet-4-6`) and the **application-profile id** (the ARN's last segment) for a call through an application profile. |
-| G9 | Not answerable from the fixtures: the sanitiser removes a log event's `message` whole (bodies). The event envelope is `logStreamName`, `timestamp`, `ingestionTime`, `eventId`. Left for the Phase 6 set-up evaluation. |
+| G9 | A record is JSON: `timestamp`, `accountId`, `region`, `requestId`, `operation`, `modelId`, `input` {`inputContentType`, `inputBodyJson`, `inputTokenCount`}, `output` {`outputContentType`, `outputBodyJson`, `outputTokenCount`}, `identity.arn`, `inferenceRegion`, `projectArn`, `schemaType`, `schemaVersion` (41 of 62 records in `20261213`; the sanitiser removes the bodies, and removes the whole `message` of the other 21, which did not parse as that record). It carries token counts and the caller for every call, including the streaming calls CloudTrail logs without tokens (G2). Not used by v1; kept for the Phase 6 set-up evaluation. |
+
+*CloudTrail Lake row (agent decision, CL4, 2026-12-13; reason: the event
+JSON is the record the capture holds, so the adapter parses one shape):*
+the query selects `eventJson` for `eventSource = 'bedrock.amazonaws.com'`,
+the four runtime event names, no `errorCode`, in the window; each result
+row is `[{ eventJson: <string> }]` and the adapter parses it as the G1-G4
+fields above.

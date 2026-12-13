@@ -15,9 +15,7 @@
         "Total": {},
         "Groups": [
           {
-            "Keys": [
-              "Usage"
-            ],
+            "Keys": ["Usage"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.4350379692",
@@ -40,9 +38,7 @@
         "Total": {},
         "Groups": [
           {
-            "Keys": [
-              "Tax"
-            ],
+            "Keys": ["Tax"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.02",
@@ -55,9 +51,7 @@
             }
           },
           {
-            "Keys": [
-              "Usage"
-            ],
+            "Keys": ["Usage"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0974534314",

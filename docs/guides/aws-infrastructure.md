@@ -49,8 +49,10 @@ An EventBridge cron rule fires the Lambda **every hour**. Each run:
 6. Writes/overwrites `DailyRollup` items via `BatchWriteItem` (25/batch).
 7. Updates the `SyncStatus` item (`lastRunAt`, `nextScheduledAt`, status, counts).
 
-**Two-day refresh:** every run rewrites both yesterday and today. Yesterday is
-finalized (`costFinalized: true`); today is estimated. When Cost Explorer returns
+**Refresh window (amended 2026-12-13, unit CL4: three UTC days):** every run
+rewrites the day before yesterday, yesterday and today. A day two UTC days old
+is finalized (`costFinalized: true`); yesterday is finalized only when Cost
+Explorer has a row for every model with tokens; today is estimated. When Cost Explorer returns
 no rows for today, cost falls back to a token-based estimate from the shared
 static price table.
 

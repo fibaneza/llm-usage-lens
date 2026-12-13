@@ -62,6 +62,7 @@ const line = (
   accountId: REG_A,
   date: YESTERDAY,
   usageType,
+  service: "Amazon Bedrock",
   unit: "USD",
   amount,
   quantity: 1,
@@ -374,7 +375,10 @@ describe("buildRollups - which accounts get a rollup (T-CL9; Lambda Collector Fl
     expect(items).toEqual([]);
   });
 
-  it("writes an account with CloudWatch usage and no Cost Explorer rows", () => {
+  // System Architecture - Two-Day Refresh Strategy, "Measured": yesterday's
+  // model with tokens and no Cost Explorer row has no cost, is priceMissing,
+  // and the day is not finalised.
+  it("writes an account with CloudWatch usage and no Cost Explorer rows on yesterday: no cost, priceMissing, not finalised", () => {
     const { items } = run({
       cloudWatch: [
         usage(REG_A, YESTERDAY, { "claude-sonnet": counts(10, 10) }),
@@ -382,9 +386,11 @@ describe("buildRollups - which accounts get a rollup (T-CL9; Lambda Collector Fl
     });
     expect(items).toHaveLength(1);
     expect(items[0]?.models["claude-sonnet"]).toMatchObject({
-      cost: 0,
-      costEstimated: false,
+      costEstimated: true,
+      priceMissing: true,
     });
+    expect(items[0]?.models["claude-sonnet"]).not.toHaveProperty("cost");
+    expect(items[0]?.costFinalized).toBe(false);
   });
 
   it("writes no rollup for a day whose only Cost Explorer row was dropped as negative, and returns the warning", () => {

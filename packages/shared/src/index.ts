@@ -154,7 +154,12 @@ export {
   datePk,
   deptPk,
 } from "./table";
-export { classifyUsageType } from "./usage-type";
+export {
+  BEDROCK_COST_SERVICE,
+  BEDROCK_EDITION_SUFFIX,
+  classifyUsageType,
+  isBedrockCostService,
+} from "./usage-type";
 export type { UsageTypeClassification } from "./usage-type";
 export { GroupMappingInputSchema } from "./group-mapping";
 export type { GroupMappingInput } from "./group-mapping";

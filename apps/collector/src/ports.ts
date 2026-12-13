@@ -44,6 +44,8 @@ export type CostLine = {
   accountId: string;
   date: string;
   usageType: string;
+  // The Cost Explorer SERVICE; classifies Marketplace rows (G6).
+  service: string;
   unit: string;
   amount: number;
   quantity: number;
@@ -87,6 +89,8 @@ export type LogFields = {
   usageType?: string;
   accountId?: string;
   modelKey?: string;
+  /** A count only, e.g. rows skipped (amended 2026-12-13, CL4 W2). */
+  malformed?: number;
 };
 
 export type Logger = {
