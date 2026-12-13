@@ -1,7 +1,7 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand, DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
-import { E2E_TABLE } from "../../e2e/support/constants";
+import { E2E_TABLE, e2eDynamoEndpoint } from "../../e2e/support/constants";
 
 // Test-only: removes the stored LiteLLM connection from the DynamoDB Local
 // table the E2E dev server reads, so a spec that stored one can leave the
@@ -17,7 +17,7 @@ const LOCAL_HOSTNAMES = new Set([
 ]);
 
 function localEndpoint(): string {
-  const endpoint = process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000";
+  const endpoint = e2eDynamoEndpoint(process.env);
   let hostname = "";
   try {
     hostname = new URL(endpoint).hostname;

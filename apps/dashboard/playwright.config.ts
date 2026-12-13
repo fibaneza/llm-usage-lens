@@ -19,6 +19,7 @@ import {
   E2E_TABLE,
   basePathProjectRequested,
   devServerWarmUp,
+  e2eDynamoEndpoint,
 } from "./e2e/support/constants";
 
 // Unit BP (Platform spec - Base path; docs/guides/testing.md - Prefixed e2e
@@ -230,7 +231,7 @@ function devServer({
       // would render different sidebar text and fail hydration.
       NEXT_PUBLIC_ORG_NAME: "Organization",
       DYNAMODB_TABLE_NAME: table,
-      DYNAMODB_ENDPOINT: "http://localhost:8000",
+      DYNAMODB_ENDPOINT: e2eDynamoEndpoint(process.env),
       // L3c: the server-side LiteLLM calls reach the fake above.
       LITELLM_SERVICE_KEY: E2E_LITELLM_SERVICE_KEY,
       LITELLM_ALLOWED_HOSTS: E2E_LITELLM_HOST,

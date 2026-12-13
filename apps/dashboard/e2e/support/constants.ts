@@ -1,5 +1,40 @@
 export const E2E_PORT = 3211;
 
+// Twin of isLocalEndpoint in scripts/lib/dynamodb-local.ts (kept free of the
+// AWS SDK imports that module pulls in; the Playwright config loads this file).
+const LOCAL_HOSTNAMES = new Set([
+  "localhost",
+  "127.0.0.1",
+  "[::1]",
+  "dynamodb-local",
+]);
+
+function isLocalEndpoint(endpoint: string): boolean {
+  try {
+    return LOCAL_HOSTNAMES.has(new URL(endpoint).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// The one DynamoDB Local endpoint every e2e path uses: the webServer pin, the
+// prepare script and the e2e seed fixtures. A non-empty shell value wins, else
+// :8000 (testing guide - E2E table, ET-D9).
+// A non-local endpoint throws, so a direct `playwright test` never reaches one.
+export function e2eDynamoEndpoint(
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const value = env.DYNAMODB_ENDPOINT;
+  const endpoint =
+    value !== undefined && value !== "" ? value : "http://localhost:8000";
+  if (!isLocalEndpoint(endpoint)) {
+    throw new Error(
+      "e2e refuses a non-local DYNAMODB_ENDPOINT: the e2e suite writes to its table",
+    );
+  }
+  return endpoint;
+}
+
 // CI runs the suite against production builds (`next build` + `next start`)
 // instead of `next dev` (.github/ACTIONS.md — e2e job); local runs keep
 // `next dev`. Production refuses the dev-only login (auth guide — Dev-only

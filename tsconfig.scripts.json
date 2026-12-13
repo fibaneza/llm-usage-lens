@@ -2,7 +2,10 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    "declaration": false
+    "declaration": false,
+    "paths": {
+      "@next/env": ["./apps/dashboard/node_modules/@next/env"]
+    }
   },
   "include": ["scripts/**/*.ts"]
 }

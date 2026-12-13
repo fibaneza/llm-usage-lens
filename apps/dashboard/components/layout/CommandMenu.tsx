@@ -32,10 +32,8 @@ const MAX_SHOWN = 8;
 const MIN_USER_CHARS = 2;
 
 // Cmd+K quick-jump menu. The trigger is styled as a search box; the dialog is
-// also toggled by a global ⌘K / Ctrl+K listener. v1 is a skeleton search over
-// the nav destinations only — real department/team/user/service entries are
-// populated in Phase 5 (design-system — CommandMenu; implementation-phases
-// Phase 2.2). Pure client UI: no AWS/data imports (Rule 10).
+// also toggled by a global ⌘K / Ctrl+K listener. Pure client UI: no AWS/data
+// imports (Rule 10).
 export function CommandMenu({ scope }: { scope?: NavScope }) {
   const router = useRouter();
   // Quick-jumps carry the active global date range too, matching the sidebar
@@ -105,7 +103,7 @@ export function CommandMenu({ scope }: { scope?: NavScope }) {
         }}
       >
         <CommandInput
-          placeholder="Search pages…"
+          placeholder="Search pages, teams, users…"
           value={search}
           onValueChange={setSearch}
         />
@@ -175,7 +173,7 @@ function EntityCommandGroup({
         </div>
       ) : null}
       {group.status === "error" ? (
-        <p className="text-muted-foreground px-2 py-1.5 text-sm">
+        <p role="status" className="text-muted-foreground px-2 py-1.5 text-sm">
           {`Could not load ${lower}`}
         </p>
       ) : null}

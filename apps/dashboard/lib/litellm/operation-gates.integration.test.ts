@@ -586,3 +586,106 @@ describe("route-less requestBudgetReset stays available (MG-D11a, LW1 ruling)", 
     },
   );
 });
+
+// Source: docs/specs/2026-11-10-litellm.md - "Key requests (L7)", As built
+// (FU1, T-FU1-5): an error raised before /key/generate is sent proves no key
+// was created, so revealKeyRequest wraps it in LiteLLMNotSent (cause kept);
+// LiteLLMOperationRefused stays as it is and so does anything after the call.
+describe("revealKeyRequest: errors before the call are LiteLLMNotSent (T-FU1-5, LT42)", () => {
+  const VALID = {
+    litellmTeamId: TEAM_ID,
+    litellmUserId: USER_ID,
+    dashboardTeamId: "team-eng",
+    models: ["claude-sonnet"],
+    duration: "7d",
+  };
+
+  // revealKeyRequest is off by default (LD10); the gate needs both toggles on.
+  const enableReveal = () =>
+    storeToggles({ revealKeyRequest: true, generateMemberKey: true });
+
+  // Rule 60.2: a guard, not a non-null assertion.
+  function revealOf(ops: Awaited<ReturnType<typeof load>>) {
+    const fn = ops.revealKeyRequest;
+    if (!fn) throw new Error("revealKeyRequest is not exported");
+    return fn;
+  }
+
+  async function notSentClass() {
+    return (await import("./gateway")) as unknown as {
+      LiteLLMNotSent: new (...a: never[]) => Error;
+    };
+  }
+
+  it("input that fails its schema throws LiteLLMNotSent with the ZodError as cause, no call", async () => {
+    await enableReveal();
+    const ops = await load();
+    const { LiteLLMNotSent } = await notSentClass();
+    const error = await revealOf(ops)(
+      { ...VALID, models: "not-a-list" },
+      CTX,
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(LiteLLMNotSent);
+    expect((error as Error).cause).toMatchObject({ issues: expect.any(Array) });
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("a context that fails its schema throws LiteLLMNotSent, no call", async () => {
+    await enableReveal();
+    const ops = await load();
+    const { LiteLLMNotSent } = await notSentClass();
+    await expect(revealOf(ops)(VALID, { actor: {} })).rejects.toBeInstanceOf(
+      LiteLLMNotSent,
+    );
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("a failing toggle read throws LiteLLMNotSent carrying the read error, no call", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/data/litellm/toggles", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/data/litellm/toggles")>()),
+      getOperationToggles: () => Promise.reject(new Error("toggle read down")),
+    }));
+    const ops = await load();
+    const { LiteLLMNotSent } = await notSentClass();
+    const error = await revealOf(ops)(VALID, CTX).catch((e: unknown) => e);
+    vi.doUnmock("@/lib/data/litellm/toggles");
+    expect(error).toBeInstanceOf(LiteLLMNotSent);
+    expect((error as Error).cause).toMatchObject({
+      message: "toggle read down",
+    });
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("a switched-off toggle stays LiteLLMOperationRefused, not wrapped", async () => {
+    await storeToggles({ revealKeyRequest: false });
+    const ops = await load();
+    const { LiteLLMNotSent } = await notSentClass();
+    const error = await revealOf(ops)(VALID, CTX).catch((e: unknown) => e);
+    expect(error).toMatchObject(DISABLED);
+    expect(error).not.toBeInstanceOf(LiteLLMNotSent);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["a 502 from /key/generate", { status: 502, body: { error: "boom" } }],
+    ["an answer that fails its schema", { status: 200, body: { nope: 1 } }],
+  ])("%s is not wrapped (the key may exist)", async (_name, reply) => {
+    await enableReveal();
+    const base = gatewayHandler();
+    fake = createFakeLiteLLM((call, attempt) =>
+      call.method === "POST" && call.path === "/key/generate"
+        ? reply
+        : base(call, attempt),
+    );
+    vi.stubGlobal("fetch", fake.fetch);
+    const ops = await load();
+    const { LiteLLMNotSent } = await notSentClass();
+    const error = await revealOf(ops)(VALID, CTX).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(LiteLLMNotSent);
+    expect(fake.calls.filter((c) => c.path === "/key/generate")).toHaveLength(
+      1,
+    );
+  });
+});

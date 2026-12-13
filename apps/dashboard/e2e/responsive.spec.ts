@@ -1491,8 +1491,13 @@ test.describe("T-P5R3: sidebar form per width", () => {
     expect(closed.width).toBe(375);
 
     // P5R-D1: below md the top-bar toggle is visible and opens the sheet.
-    const topBar = page.locator('[data-slot="sidebar-inset"] > header');
+    const topBar = page.getByRole("banner");
     await expect(topBar).toBeVisible();
+    // T-FU1-4 (FU1-D2): the top bar is the one banner and sits outside the one
+    // main landmark.
+    await expect(page.getByRole("banner")).toHaveCount(1);
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("main").getByRole("banner")).toHaveCount(0);
     await topBar.getByRole("button", { name: "Toggle Sidebar" }).click();
     const sheet = page.getByRole("dialog", { name: "Sidebar" });
     await expect(sheet).toBeVisible();
@@ -1514,7 +1519,7 @@ test.describe("T-P5R3: sidebar form per width", () => {
       // P5R-D1: from md the top bar has no visible toggle (the rail's own
       // "Toggle Sidebar" edge is outside the top bar); the footer Collapse /
       // Expand button toggles the rail.
-      const topBar = page.locator('[data-slot="sidebar-inset"] > header');
+      const topBar = page.getByRole("banner");
       await expect(topBar).toBeVisible();
       await expect(
         topBar.getByRole("button", { name: "Toggle Sidebar" }),

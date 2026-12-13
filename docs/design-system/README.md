@@ -62,7 +62,7 @@ Light analytics aesthetic: soft blue-gray canvas, white card surfaces, generous 
 - **Model chart colors (fixed per model):**
   - Claude Opus: `#7C3AED` (deep purple)
   - Claude Sonnet: `#3B82F6` (blue)
-  - Claude Haiku: `#14B8A6` (teal)
+  - Claude Haiku: `#14B8A6` (teal) (this vendored reference, its previews and its UI kit still show `#14B8A6`; the app token is `#0D9488` since unit P5A, 2026-12-08, for 3:1 on the card. Design System spec, *Chart Colors*, wins)
   - Other: `#D97706` (amber)
 - **Typography.** **Space Grotesk for headings and all UI copy** (page titles, section headers, labels, buttons). **JetBrains Mono for all numeric/data content and code**. Both from Google Fonts. (The app self-hosts both families — Design System spec, *Typography*; this vendored reference still shows the Google Fonts import.)
   - Type scale: 12 / 14 / 16 / 18 / 24 / 32 / 48px.

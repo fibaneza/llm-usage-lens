@@ -5,7 +5,7 @@ import {
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 
-import { E2E_TABLE } from "../../e2e/support/constants";
+import { E2E_TABLE, e2eDynamoEndpoint } from "../../e2e/support/constants";
 
 // Test-only seeding of stored Identity rows in the DynamoDB Local table the E2E
 // dev server reads (playwright.config.ts: E2E_TABLE on :8000). The dev
@@ -21,7 +21,7 @@ const LOCAL_HOSTNAMES = new Set([
 const TABLE_NAME = E2E_TABLE;
 
 function localEndpoint(): string {
-  const endpoint = process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000";
+  const endpoint = e2eDynamoEndpoint(process.env);
   let hostname = "";
   try {
     hostname = new URL(endpoint).hostname;

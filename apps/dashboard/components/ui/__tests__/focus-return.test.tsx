@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -16,12 +16,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "../sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../sheet";
 
 // Design System - Accessibility audit (unit P5A), T-P5A2 and T-P5A7, WCAG
 // 2.4.3 (Focus Order): a Dialog, Sheet or AlertDialog mounted by state (no
@@ -131,9 +126,7 @@ describe.each(KINDS)("$name opened by state", (kind) => {
 
     await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(popup()).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(popup()).not.toBeInTheDocument());
     await waitFor(() => expect(opener).toHaveFocus());
   });
 
@@ -157,12 +150,102 @@ describe.each(KINDS)("$name opened by state", (kind) => {
 
     await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(popup()).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(popup()).not.toBeInTheDocument());
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(
       screen.queryByRole("button", { name: "Open it" }),
     ).not.toBeInTheDocument();
   });
+});
+
+// Design System - Accessibility audit, FU1-D4 (T-FU1-6; WCAG 2.4.3): a dialog
+// opened from a control inside a parent dialog returns focus, on close, to that
+// control inside the parent; the parent stays open and returns focus to its own
+// opener when it closes. Already green on the current shared content (the
+// P5A fix covers it); this pins it.
+describe.each([
+  { name: "Dialog", closeName: "Close", role: "dialog" },
+  { name: "AlertDialog", closeName: "Cancel", role: "alertdialog" },
+] as const)("a nested $name inside a Dialog (T-FU1-6, FU1-D4)", (nested) => {
+  function NestedHarness() {
+    const [a, setA] = useState(false);
+    const [b, setB] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setA(true)}>
+          Open A
+        </button>
+        <Dialog open={a} onOpenChange={setA}>
+          <DialogContent>
+            <DialogTitle>Parent</DialogTitle>
+            <DialogDescription>Parent body</DialogDescription>
+            <button type="button" onClick={() => setB(true)}>
+              Open B
+            </button>
+            {nested.name === "Dialog" ? (
+              <Dialog open={b} onOpenChange={setB}>
+                <DialogContent>
+                  <DialogTitle>Child</DialogTitle>
+                  <DialogDescription>Child body</DialogDescription>
+                </DialogContent>
+              </Dialog>
+            ) : (
+              <AlertDialog open={b} onOpenChange={setB}>
+                <AlertDialogContent>
+                  <AlertDialogTitle>Child</AlertDialogTitle>
+                  <AlertDialogDescription>Child body</AlertDialogDescription>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+
+  async function openBoth(user: ReturnType<typeof userEvent.setup>) {
+    const openA = screen.getByRole("button", { name: "Open A" });
+    openA.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Parent" });
+    const openB = screen.getByRole("button", { name: "Open B" });
+    openB.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole(nested.role, { name: "Child" });
+    return { openA, openB };
+  }
+
+  it.each(["Escape", "its close control"] as const)(
+    "closing B with %s puts focus back on B's opener inside A; A stays open; closing A returns focus to A's opener",
+    async (how) => {
+      const user = userEvent.setup();
+      render(<NestedHarness />);
+      const { openA, openB } = await openBoth(user);
+
+      if (how === "Escape") await user.keyboard("{Escape}");
+      else {
+        await user.click(
+          within(screen.getByRole(nested.role, { name: "Child" })).getByRole(
+            "button",
+            { name: nested.closeName },
+          ),
+        );
+      }
+
+      await waitFor(() =>
+        expect(screen.queryByRole(nested.role, { name: "Child" })).toBeNull(),
+      );
+      await waitFor(() => expect(openB).toHaveFocus());
+      expect(
+        screen.getByRole("dialog", { name: "Parent" }),
+      ).toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() => expect(openA).toHaveFocus());
+    },
+  );
 });

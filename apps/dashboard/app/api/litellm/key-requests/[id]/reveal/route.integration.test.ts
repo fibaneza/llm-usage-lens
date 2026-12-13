@@ -60,6 +60,11 @@ vi.mock("@/lib/data/litellm/key-requests", async (importOriginal) => {
     await importOriginal<typeof import("@/lib/data/litellm/key-requests")>();
   return {
     ...mod,
+    beginReveal: async (...args: Parameters<typeof mod.beginReveal>) => {
+      const begun = await mod.beginReveal(...args);
+      preNetwork.toggleFails = preNetwork.armToggleFailure;
+      return begun;
+    },
     completeReveal: (...args: Parameters<typeof mod.completeReveal>) =>
       failComplete.on
         ? Promise.reject(new Error("final write failed"))
@@ -67,11 +72,30 @@ vi.mock("@/lib/data/litellm/key-requests", async (importOriginal) => {
   };
 });
 
+// FU1 (T-FU1-5): a failing toggle read inside revealKeyRequest's gate (armed
+// right after beginReveal, so the route's earlier toggle reads are unaffected).
+const preNetwork = vi.hoisted(() => ({
+  armToggleFailure: false,
+  toggleFails: false,
+}));
+vi.mock("@/lib/data/litellm/toggles", async (importOriginal) => {
+  const mod =
+    await importOriginal<typeof import("@/lib/data/litellm/toggles")>();
+  return {
+    ...mod,
+    getOperationToggles: () =>
+      preNetwork.toggleFails
+        ? Promise.reject(new Error("toggle read down"))
+        : mod.getOperationToggles(),
+  };
+});
 const STRAY_KEY_EVENT = "key-request.reveal.stray-key";
 beforeAll(() => installFakeOtel());
 beforeEach(() => {
   recordedSpans.length = 0;
   failComplete.on = false;
+  preNetwork.armToggleFailure = false;
+  preNetwork.toggleFails = false;
 });
 const strayEvents = () =>
   recordedSpans.flatMap((s) =>
@@ -393,6 +417,63 @@ describe("POST .../reveal: a LiteLLM failure fails closed and is audited (flow 5
     expectNoValueRecorded();
     expect((await reveal("memberA", id)).status).toBe(409);
     expect(generates()).toHaveLength(1);
+  });
+
+  // FU1 (T-FU1-5; LiteLLM spec - Key requests (L7), As built): an error before
+  // /key/generate is sent is definite - the request returns to approved, the
+  // reveal is audited failed, no stray-key event. The status is the one the
+  // cause already mapped to (a ZodError and an unclassified error are both 500).
+  // The ZodError branch is proved in lib/litellm/operation-gates.integration.test.ts
+  // (the route's own checks refuse every input the schema refuses, so only the
+  // toggle read can be driven from here).
+  it("a failing toggle read inside the gate (before /key/generate is sent) is definite: back to approved, audited failed, no call, no stray-key event (T-FU1-5, LT42)", async () => {
+    const id = await approvedRequest();
+    preNetwork.armToggleFailure = true;
+    const failed = await reveal("memberA", id);
+    preNetwork.armToggleFailure = false;
+    preNetwork.toggleFails = false;
+    expect(failed.status).toBe(500);
+    expect(failed.text).not.toContain(NEW_KEY_VALUE);
+    expect(generates()).toEqual([]);
+    expect((await requestRow(id))?.status).toBe("approved");
+    const records = (await keyRequestAudit()).filter(
+      (r) => r.action === "litellm.keyrequest.reveal",
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      result: "failed",
+      actor: CALLERS.memberA.oid,
+    });
+    expect(strayEvents()).toEqual([]);
+  });
+
+  // T-FU1-5: an answer that fails its schema is LiteLLMError contract_drift,
+  // which stays ambiguous: the key may exist.
+  it("an answer that fails its schema stays ambiguous: revealing, one generate call, one stray-key event (T-FU1-5, LT42)", async () => {
+    const id = await approvedRequest();
+    installKeyRequestFake(state);
+    const real = state.fake.fetch;
+    vi.stubGlobal("fetch", (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith("/key/generate")) {
+        await real(input, init);
+        return Response.json({ unexpected: true }, { status: 200 });
+      }
+      return real(input, init);
+    }) as typeof fetch);
+    const out = await reveal("memberA", id);
+    expect(out.status).toBeGreaterThanOrEqual(500);
+    expect(out.text).not.toContain(NEW_KEY_VALUE);
+    expect((await requestRow(id))?.status).toBe("revealing");
+    expect(generates()).toHaveLength(1);
+    expect(strayEvents()).toHaveLength(1);
+    expect(strayEvents()[0]?.attributes).toMatchObject({
+      requestId: id,
+      reason: "ambiguous",
+    });
   });
 
   it("a LiteLLM outage while reading the team is 503 LITELLM_UNAVAILABLE, no key call, the request stays approved", async () => {

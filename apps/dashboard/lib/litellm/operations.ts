@@ -18,7 +18,11 @@ import type { OperationDefinition } from "./allowlist";
 import { LiteLLMError } from "./client";
 import { callAllowlisted } from "./gateway";
 import type { LiteLLMActor } from "./gateway";
-import { LiteLLMActorSchema, LiteLLMOperationRefused } from "./gateway";
+import {
+  LiteLLMActorSchema,
+  LiteLLMNotSent,
+  LiteLLMOperationRefused,
+} from "./gateway";
 import { loadGatewayConfig } from "./gateway-config";
 import { resolveOperationSettings } from "./operation-settings";
 import { evictTeam, evictUser, readThrough } from "./read-cache";
@@ -1307,10 +1311,17 @@ export async function revealKeyRequest(
   input: z.input<typeof GenerateKeyInput>,
   ctx: OperationContext,
 ) {
-  await gate("revealKeyRequest");
-  await gate("generateMemberKey");
-  const i = GenerateKeyInput.parse(input);
-  const { actor } = Context.parse(ctx);
+  let i: z.output<typeof GenerateKeyInput>;
+  let actor: LiteLLMActor;
+  try {
+    await gate("revealKeyRequest");
+    await gate("generateMemberKey");
+    i = GenerateKeyInput.parse(input);
+    ({ actor } = Context.parse(ctx));
+  } catch (error) {
+    if (error instanceof LiteLLMOperationRefused) throw error;
+    throw new LiteLLMNotSent(error);
+  }
   return generateKey(i, actor, "key-request");
 }
 

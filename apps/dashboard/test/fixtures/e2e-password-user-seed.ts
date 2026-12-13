@@ -6,7 +6,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
-import { E2E_TABLE } from "../../e2e/support/constants";
+import { E2E_TABLE, e2eDynamoEndpoint } from "../../e2e/support/constants";
 
 // Test-only seeding of a password user (identity row + stored password user)
 // in the DynamoDB Local table the E2E dev server reads. Shapes follow
@@ -26,7 +26,7 @@ const TABLE_NAME = E2E_TABLE;
 const PLACEHOLDER_HASH = "e2e-placeholder-not-a-credential";
 
 function localEndpoint(): string {
-  const endpoint = process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000";
+  const endpoint = e2eDynamoEndpoint(process.env);
   let hostname = "";
   try {
     hostname = new URL(endpoint).hostname;

@@ -174,6 +174,46 @@ All users see the same data (no per-user cache fragmentation). Combined with Tan
   - *Measurement result (T-PF4-3, agent, 2026-12-13):* local production builds on the large seed, Playwright headless, median of 7 loads per range, two rounds each, PERF-3 build (`5443333`) against the current build. **30-day range:** the first KPI shows in 375 to 568 ms with the prefetch against 983 to 1,029 ms without, and the first paint makes no `/api/overview` request (2 before). **90-day range:** no gain (1,011 to 1,020 ms against 967 to 1,007 ms); the wait there is the client render of the larger series, not the request. **Cost:** time to first byte rose from 29 to 44 ms to 130 to 141 ms, so `PageHeader` shows about 80 to 100 ms later (179 to 259 ms against 129 to 174 ms). Decision: the gain is clear only for the default 30-day range and costs the shell about 0.1 s, so **no other page follows yet**; the Overview keeps the prefetch. Streaming the pending query instead of awaiting it, which would remove the first-byte cost, is the next step if the pilot is widened.
 - **Never cached, on any layer above the request:** authorization data (Rule 60.10), LiteLLM key metadata, users, spend logs and the audit log, any error, and any read made by a write path. **One exception:** the account list (`getAllAccountsCached`, the 1-hour server row above) is read from its cache on read and write paths alike, as the Phase 4R write routes already do through `lib/api/org-lookup.ts`. The account registry is organisational structure, not authorization data; its accepted residual risk is recorded in Data Model — *Access Patterns*.
 
+**Client cache and the signed-in identity (unit FU1, 2026-12-09; agent decisions, Rule 00.3).**
+
+- **FU1-D1 — the query client belongs to one identity.** Data cached in the
+  browser for user A is never served to user B in the same tab, including
+  through sign-out then sign-in. The root layout (`app/layout.tsx`) reads the
+  Auth.js session (`auth()`) and mounts `<QueryProvider key={identityKey}>`,
+  where `identityKey` is the session's `oid`, or `"anon"` when there is no
+  session or the read throws. A different key remounts the provider, so a
+  new `QueryClient` is created and the old one, with every entry, is
+  dropped. Reason: sign-out and sign-in are server actions that redirect,
+  which Next performs as a client-side navigation; the root layout and its
+  `QueryClient` survive it, so entries cached for A (the command menu's
+  organisation units, `/api/litellm/me`, rollups) would paint for B until
+  their `staleTime`/`gcTime` passed (*Additions*, PERF-2), and a Lead's team
+  names would reach a member (Access Control — *Enforcement*, scope filtering
+  after the cache read; Rule 60.10). Keying also covers a sign-in as another
+  user with no sign-out and a session that expired and was replaced. **Chosen
+  over `queryClient.clear()` on sign-out** because that needs a hook into
+  every exit path (the server action, session expiry, a second tab, the
+  master user) and misses a switch that never passes through sign-out; the key
+  is a pure function of the session. **Where:** the root layout, not
+  `app/dashboard/layout.tsx`, because `/account` and `/no-access` sit outside
+  the dashboard layout and `/sign-in` must also drop A's data before B's
+  first paint. **Cost:** `auth()` in the root layout makes every route
+  dynamic; every page already is (dashboard, account and no-access read the
+  session, `/sign-in` is `force-dynamic`), and with the JWT session
+  strategy `auth()` decodes the cookie with no network call. A failing read
+  falls back to `"anon"`, a key that differs from every user's, so a failure
+  can only discard the cache, never share it; the error is recorded on the
+  active span (Rule 60.17). The key stays in the page's own flight payload
+  and is the viewer's own `oid`, already in their session. The Next data
+  cache is untouched: it never holds per-user data (Rule 60.10).
+- **Not cached in browser storage** stays as above; nothing here adds a
+  second client cache.
+
+| Test | Proves |
+|---|---|
+| T-FU1-1 | **Security.** Data cached for user A is not served after the identity switches to user B in the same tab. A component test of the provider and the root layout seam: with `identityKey` A a query resolves and is cached; re-rendered with key B the same query key starts as pending (a new fetch, no A data on screen), and A's data is not in B's client; `"anon"` (sign-out) also starts empty; switching back to A does not restore A's entries. An e2e row, run alone in the e2e lock (`sign-in-role-choice`, the sign-out then sign-in specs): after sign-out and sign-in as a different role in one tab, the command menu shows no entry of the first user |
+
+
 ## Performance Patterns
 
 ### Suspense Boundaries (Non-Blocking Loads)
@@ -1350,6 +1390,7 @@ The top-bar `h1` reads "Account"; the page renders the sign-in facts as a key–
   - **Management → Team (the Lead's page):** a LiteLLM member with no app membership keeps RS1's note and now also has the two actions (Reset spend, Reset budget). Every member row's reset dialog also offers **"User spend (all of LiteLLM)"**: a Lead does not see the LiteLLM users tab, so this is where a Lead uses the user-level reset (the server allows it only for a member of a team in the Lead's scope, otherwise `404`).
   - **Toggle rule (coordinator decision R1, 2026-11-24, RS2 review round 2; reason: "absent, never dead" per control, and RS1's users-tab button must not disappear when only `resetMemberSpend` is on).** Each reset control appears exactly when its own operation is on, and the dialog opens when either is on. The users-tab button shows when `resetMemberSpend` or `resetUserSpend` is on (restores RS1); inside the dialog the per-team Reset and **Reset all listed** need `resetMemberSpend`, and **User spend (all of LiteLLM)** needs `resetUserSpend`. The Team-page member row offers the user-level option when `resetUserSpend` is on, even if `resetMemberSpend` is off.
   - **Dialog text (D-RS9):** a reset clears the spend counter LiteLLM checks against the budget; usage history, the dashboard's own cost data and the audit log do not change. The "User spend (all of LiteLLM)" option also says it clears the person's spend across **all of their teams**, not only this one. Confirm in an `AlertDialog` naming the person and the effect, Cancel focused first, as for other destructive actions.
+- **Link refused for an administrator (Access Control LK-D1, 2026-12-09).** `LiteLLMLinkCell` shows, for `PRIVILEGED_TARGET`, "That LiteLLM user is an administrator account. It links only to the person with the same email." *(A text for unit FU1's manual admin link, D39, was dropped before landing: the user kept LK-D1, 2026-12-13.)*
 - **User link states (D16, user, 2026-11-17; unit M3).** Each app user row shows **Linked**, **Match found** *(the state's name only: the badge is not shown from 2026-11-25, UP1, D-R3-12; a match shows the LiteLLM email and **Link**)* (a LiteLLM user whose email equals the app user's verified canonical email: a suggestion, linked only after "Link" in an `AlertDialog` that names both sides — ~~never automatic, Access Control D27~~ *amended 2026-11-18, unit SYNC1 (user): the LiteLLM user sync and the sign-in link link an exact Entra id or email match without a click, Access Control — LiteLLM user sync; this suggestion and its click stay for the manual link*) or **No LiteLLM user with that email**, with two actions: *Link to an existing LiteLLM user* (search, pick, and a required written reason, because the emails differ) and, on OSS only, *Create and link* *(renamed "Create LiteLLM user" 2026-11-25, UP1)* *(amended 2026-11-18, user, unit LW1: and only when SSO is not enabled; absent with SSO, see* Create and link follows the gate*)*. On Enterprise *Create and link* is absent and the row says "Sign in to LiteLLM once, then retry." Link and unlink controls render only for admin and org-admin and never on the caller's own row; the auditor reads.
 - **Team lead sign-in (D14, agent decision, 2026-11-17; item 1; unit M3; was "dev sign-in as a lead", renamed at the user's direction, 2026-11-18).** The dev sign-in form's role select gains **Team lead**, which signs in as the seeded team lead identity through the existing stored-identity path (Access Control — *Dev login*). Shown only where the dev login is (outside production, Entra not configured). (agent decision, 2026-11-18, unit M3: the Team lead choice posts the fixed seeded oid `local:team-lead@localhost` as the `identity` and no role; the dev resolver matches that exact oid before the email path, because the oid contains `@` but is not a valid email address; the typed identity field is disabled while Team lead is chosen.)
 
@@ -1893,13 +1934,26 @@ Findings, each fixed below unless marked accepted:
   text. One refresh changes exactly one region's text (the refresh
   button's announcer); the sync badge keeps its text (20 of 20 runs).
 
+- **FU1-D4 — focus returns from a nested dialog** *(unit FU1, 2026-12-09;
+  agent decision; P5A WARN)*. F4's rule (the shared dialog, sheet and
+  alert-dialog content remember the focused element at open and restore it on
+  close) also holds when the dialog is opened from inside another dialog: the
+  nested dialog's opener is a control inside the parent, so on close focus
+  lands there, not on `<body>` and not on the parent's own opener, and the
+  parent stays open and keeps its focus trap. No new code is expected;
+  the row proves it and fails if `useReturnFocus` regresses. **Test
+  T-FU1-6:** open dialog A from a button, open dialog B (a `Dialog` and an
+  `AlertDialog`) from a button inside A, close B with Escape and again with
+  its Close/Cancel control: focus is on B's opener inside A and A is still
+  open; then close A: focus is on A's opener.
+
 ### Responsive checks (unit P5R, 2026-12-01)
 
 | Test | Proves |
 |---|---|
 | T-P5R1 | No horizontal scroll at 375, 768, 1024 and 1440 on every page per role (the existing check, extended to the pages added since) |
 | T-P5R2 | Charts: at each breakpoint every chart's drawn width equals its container's, and a resize redraws it |
-| T-P5R3 | Sidebar: an overlay sheet below `md`, the icon rail and the full rail at the widths the spec names |
+| T-P5R3 | Sidebar: an overlay sheet below `md`, the icon rail and the full rail at the widths the spec names; the top bar is found by `getByRole("banner")` *(amended 2026-12-09, unit FU1, FU1-D2: it was `[data-slot="sidebar-inset"] > header`, which was not a landmark)* |
 | T-P5R4 | Touch targets: below `md` every interactive element is at least 44 by 44 CSS pixels, or has 44px of spacing (measured in the browser) |
 | T-P5R5 | `prefers-reduced-motion`: with the preference set, no animation or transition runs longer than the reduced-motion base rule allows, on every page |
 
@@ -1938,6 +1992,44 @@ Findings, each fixed below unless marked accepted:
   T-P5R5 for the motion that does run (transitions, spinners, charts).
   Revisit: *Open and close motion for overlays* in
   `docs/future-improvements.md`.
+- **FU1-D2 — the top bar is the page's banner landmark** *(unit FU1,
+  2026-12-09; agent decision; follow-up to T-P5R3)*. `AppHeader`'s
+  `<header>` sat inside `SidebarInset`, which rendered `<main>`; a
+  `<header>` inside `<main>` is not a banner, and `role="banner"` on it would
+  break axe's `landmark-banner-is-top-level` (a banner nested in another
+  landmark), a rule the floor never disables. **Move out, not `role="banner"`:**
+  `SidebarInset` (`components/ui/sidebar.tsx`) now renders a `<div
+  data-slot="sidebar-inset">` and `app/dashboard/layout.tsx` wraps the
+  content container in `<main id="main-content">`, so the header is a direct
+  child of the inset `<div>` and the one `<main>` is its next sibling. Reason:
+  the header stays where it was (sticky, same classes, same
+  `[data-slot="sidebar-inset"] > header` selector, same inset geometry),
+  `getByRole("main")` still contains every page's content, and the page gains
+  exactly one banner and one main with no ARIA override. The T-P5R3 locator
+  for the top bar becomes `page.getByRole("banner")` (it is the only banner on
+  a dashboard page); the other specs that use `[data-slot="sidebar-inset"] >
+  header` (`role-landing.spec.ts`, `litellm-a11y.spec.ts` `header + *`) keep
+  working and may move to the role. **Test T-FU1-4:** on a dashboard page
+  `getByRole("banner")` has count 1 and holds the page title and the account
+  menu; `getByRole("main")` has count 1 and does not contain the banner; axe
+  (WCAG tags, all impacts) still reports nothing on the shell (T-P5A6); the
+  sidebar sheet and rail checks of T-P5R3 pass unchanged.
+- **FU1-D3 — CommandMenu copy** *(unit FU1, 2026-12-09; agent decision; P5C
+  nits)*. The input placeholder "Search pages…" is stale since the menu also
+  searches departments, teams, services and users (P5C-D2); it becomes
+  "Search pages, teams, users…". The trigger button keeps "Search…" and its
+  accessible name (WCAG 2.5.3, the visible text is in the name). The
+  per-group error line ("Could not load teams", P5C-D5) becomes a
+  `role="status"` region, like the loading row beside it, so the failure is
+  announced once when it appears (T-P5A5; the region counts as announcing by
+  its text change). The comment above `CommandMenu` that says "v1 is a
+  skeleton search over the nav destinations only" is removed (it is wrong
+  since P5C). No e2e or unit test reads the old placeholder (grep of
+  `apps/dashboard/e2e`, `components`, `test`, `app`, `lib`: the only other
+  "Search pages" hit is an unrelated field in the LiteLLM team-links
+  section). **Test T-FU1-8:** the open menu's input has the placeholder
+  "Search pages, teams, users…"; a failing group renders its line inside a
+  `role="status"` element and the other groups still work.
 
 ### Layout defects on small and medium screens (unit RV1, 2026-12-03)
 

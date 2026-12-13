@@ -23,7 +23,7 @@ import {
 import { getTeamLink } from "@/lib/data/litellm/team-links";
 import type { LiteLLMErrorDetail } from "@/lib/litellm/client";
 import { LiteLLMError } from "@/lib/litellm/client";
-import { LiteLLMOperationRefused } from "@/lib/litellm/gateway";
+import { LiteLLMNotSent, LiteLLMOperationRefused } from "@/lib/litellm/gateway";
 import {
   PrivilegedTargetError,
   audit,
@@ -79,6 +79,7 @@ const NOT_CREATED: readonly LiteLLMErrorDetail[] = [
 
 const keyNotCreated = (error: unknown): boolean =>
   error instanceof LiteLLMOperationRefused ||
+  error instanceof LiteLLMNotSent ||
   (error instanceof LiteLLMError &&
     (NOT_CREATED.includes(error.detail) ||
       (error.detail === "upstream_error" &&
@@ -205,9 +206,10 @@ export const POST = withRoute(async (request, ctx, session) => {
     if (!(error instanceof LiteLLMOperationRefused)) {
       await recordRevealFailed(found, auditCtx);
     }
-    const response = liteLLMErrorResponse(error);
+    const cause = error instanceof LiteLLMNotSent ? error.cause : error;
+    const response = liteLLMErrorResponse(cause);
     if (response) return response;
-    throw error;
+    throw cause;
   }
 
   try {

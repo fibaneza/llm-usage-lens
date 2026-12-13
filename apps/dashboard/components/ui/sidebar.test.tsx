@@ -35,3 +35,25 @@ describe("sidebar_state cookie path (BP-D12, T40)", () => {
     expect(cookie).toMatch(/;\s*path=\/(;|$)/);
   });
 });
+
+// Design System - Accessibility audit, FU1-D2 (T-FU1-4; WCAG 1.3.1, axe
+// landmark-banner-is-top-level): the inset is a plain div, never a <main>, so
+// the top bar rendered inside it is a top-level banner. The page owns the one
+// <main> (app/dashboard/layout.tsx).
+describe("SidebarInset (T-FU1-4, FU1-D2)", () => {
+  it("renders a div with data-slot=sidebar-inset and no main landmark", async () => {
+    vi.resetModules();
+    const { SidebarInset, SidebarProvider } = await import("./sidebar");
+    const { container } = render(
+      <SidebarProvider>
+        <SidebarInset>
+          <header>Top bar</header>
+        </SidebarInset>
+      </SidebarProvider>,
+    );
+    const inset = container.querySelector('[data-slot="sidebar-inset"]');
+    expect(inset?.tagName).toBe("DIV");
+    expect(container.querySelector("main")).toBeNull();
+    expect(inset?.querySelector(":scope > header")).not.toBeNull();
+  });
+});

@@ -1,9 +1,11 @@
+import { trace } from "@opentelemetry/api";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { QueryProvider } from "@/components/providers/QueryProvider";
+import { getRequestSession } from "@/lib/request-session";
 
 import "./globals.css";
 
@@ -28,9 +30,26 @@ export const metadata: Metadata = {
   description: "AWS Bedrock usage and cost tracking across the organization.",
 };
 
-export default function RootLayout({
+// Keyed by the session identity so a sign-out and a sign-in as someone else in
+// the same tab get a new QueryClient (Design System - Caching Strategy, FU1-D1).
+async function identityKey(): Promise<string> {
+  try {
+    const session = await getRequestSession();
+    return session?.user?.oid ?? "anon";
+  } catch (error) {
+    trace
+      .getActiveSpan()
+      ?.recordException(
+        error instanceof Error ? error : new Error("session read failed"),
+      );
+    return "anon";
+  }
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const key = await identityKey();
   return (
     <html
       lang="en"
@@ -38,7 +57,7 @@ export default function RootLayout({
     >
       <body className="min-h-dvh antialiased">
         <NuqsAdapter>
-          <QueryProvider>{children}</QueryProvider>
+          <QueryProvider key={key}>{children}</QueryProvider>
         </NuqsAdapter>
       </body>
     </html>

@@ -682,3 +682,11 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
 - **Why deferred:** Today those classes are inert and nothing animates; the dashboard reads the same without them, and adding a dependency changes the Rule 40 stack (unit P5R, Design System — P5R-D4, 2026-12-08).
 - **Adopt when:** a design request asks for open and close motion; the reduced-motion base rule and T-P5R5 must cover the new keyframes.
 - **References:** [Design System](specs/2026-05-15-design-system.md) — *Responsive checks*, P5R-D4.
+
+### Skip link to #main-content
+
+- **Status:** Deferred.
+- **What:** Add a visible-on-focus "Skip to main content" link as the first focusable element of the dashboard layout, targeting the `<main id="main-content">` that unit FU1 added (Design System — FU1-D2).
+- **Why deferred:** The id exists for the landmark change, not for a skip link; the sidebar is short enough that keyboard users reach the content in a few tabs, and the P5A audit (T-P5A) found no WCAG 2.4.1 failure with the landmarks in place.
+- **Adopt when:** an accessibility review or a user asks for a bypass-blocks control, or the sidebar grows past a screenful of focusable items.
+- **References:** [Design System](specs/2026-05-15-design-system.md) — FU1-D2, *Accessibility audit*.

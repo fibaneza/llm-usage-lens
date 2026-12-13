@@ -46,6 +46,16 @@ export class LiteLLMOperationRefused extends Error {
   }
 }
 
+// An error raised before /key/generate was sent (toggle gate, input or context
+// parse): no key can exist, so the reveal route treats it as definite. The
+// original error is the `cause` (LiteLLM spec - Key requests (L7), FU1, LT42).
+export class LiteLLMNotSent extends Error {
+  constructor(cause: unknown) {
+    super("The LiteLLM request was not sent", { cause });
+    this.name = "LiteLLMNotSent";
+  }
+}
+
 export type LiteLLMActor = { oid: string; email?: string | null };
 
 export const LiteLLMActorSchema = z.strictObject({

@@ -1343,6 +1343,21 @@ Tier 3, the rest of Phase 5:
   Built 2026-12-09: five `e2e/journey-*.spec.ts` files (T-P5J1, T-P5J3–T-P5J6), each passed alone locally in the lock; T-P5J2 is covered by `overview.spec.ts` (coverage table, T-P5J7). Ticked: CI green on `main` at `b186a0b`, 2026-12-09.
 - [x] **P5W** Compact workspace: close-out (`chore/phase-5-compact-workspace-close`; last; the user validates the UI in person)
   Verify: the Slice A *Verify* line and every Slice B bullet matched to code or to a superseding spec line (Design System — *Compact workspace close-out*) *Ticked: CI green on `main` at `b186a0b`, 2026-12-09; the user's in-person validation stays open under the compact-workspace task (Phase 5).*
+**Unit FU1 — Round 6 follow-ups** (`chore/round6-followups`; user directions
+2026-12-09; agent decisions recorded in the specs named, Rule 00.3). One
+branch, one squash commit (Rule 30.4). Items 1–8, in this order; the CI-dependent
+bullets stay unticked until the user has pushed and CI is green.
+- [x] 1. **Query client keyed per identity** (Design System — *Client cache and the signed-in identity*, FU1-D1; T-FU1-1)
+- [x] 2. **E2E endpoint and table pins** survive a copied `.env*` file and a shell `DYNAMODB_ENDPOINT` (Testing guide — ET-D9; T-FU1-2)
+- [x] 3. **ESLint ignores** `playwright-report/` and `test-results/` (config only; no test)
+- [x] 4. **Top bar is the banner landmark** (Design System — FU1-D2; T-FU1-4; locator in T-P5R3 amended). *The e2e specs (`responsive.spec.ts`, `sign-in-role-choice.spec.ts`) run in CI after the push.*
+- [x] 5. **L7 follow-ups:** the `key-request.reveal.stray-key` alarm in `docs/guides/operations.md`; errors before any LiteLLM request in reveal are definite (LiteLLM — *Key requests (L7)*; T-FU1-5)
+- [x] 6. **P5A follow-ups:** nested-dialog focus return (Design System — FU1-D4; T-FU1-6); the Haiku `#14B8A6` / `#0D9488` note in `docs/design-system/README.md`
+- [x] 7. **Docs `--` form:** `pnpm test:e2e <spec>` in `.claude/agents/playwright-ui-reviewer.md`, `.claude/commands/ui-review.md`, `.claude/commands/verify-phase.md` (docs only; no test)
+- [x] 8. **CommandMenu copy:** placeholder, `role="status"` error line, stale comment removed (Design System — FU1-D3; T-FU1-8)
+- ~~9. **An `internal-admin` may link a LiteLLM administrator** (D39)~~ *Dropped before landing (user, 2026-12-13): LK-D1, already on `main` (Access Control — *LiteLLM user links*), is kept; see Access Control D39.*
+- [ ] Verify: T-FU1-1, -2, -4, -5, -6, -8 green; the CI e2e of the touched specs green on `main`.
+  *Numbering note (2026-12-09): T-FU1-3 and T-FU1-7 are unused; items 3 and 7 are configuration and docs with nothing to test.*
 
 Not part of this round: the deploy and the *One-Time AWS Setup*; the
 backfill on a deployed table; PERF-0, PERF-1, PERF-2, PERF-3, PERF-4; the

@@ -9,7 +9,10 @@ import type { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { TABLE_NAME_DEFAULT } from "@llm-usage-lens/shared";
 
-import { E2E_TABLE } from "../apps/dashboard/e2e/support/constants";
+import {
+  E2E_TABLE,
+  e2eDynamoEndpoint,
+} from "../apps/dashboard/e2e/support/constants";
 import {
   APPTEAMS_GSI1PK,
   META_SK,
@@ -20,7 +23,6 @@ import {
 } from "../apps/dashboard/lib/data/access/keys";
 import { createTable } from "./create-table";
 import {
-  DEFAULT_ENDPOINT,
   createScriptClient,
   createScriptDocClient,
   isLocalEndpoint,
@@ -54,7 +56,7 @@ export function e2ePrepareTarget(
   env: Readonly<Record<string, string | undefined>>,
 ): { endpoint: string; tableName: string } {
   return {
-    endpoint: env.DYNAMODB_ENDPOINT ?? DEFAULT_ENDPOINT,
+    endpoint: e2eDynamoEndpoint(env),
     tableName: E2E_TABLE,
   };
 }

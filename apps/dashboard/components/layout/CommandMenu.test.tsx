@@ -871,6 +871,35 @@ describe("CommandMenu with real data (P5C)", () => {
       expect(screen.queryByText("Could not load teams")).toBeNull();
     });
 
+    // T-FU1-8 (FU1-D3; P5C nits): the placeholder names what the menu searches,
+    // and a group's error line is a live status, so it is announced.
+    it("the input's placeholder is 'Search pages, teams, users…' (T-FU1-8, FU1-D3)", async () => {
+      stubFetch(listsHandler({}));
+      await openMenu(READER);
+
+      expect(
+        screen.getByPlaceholderText("Search pages, teams, users…"),
+      ).toBeVisible();
+    });
+
+    it("a failing group's error line is a status element and the other groups still render (T-FU1-8, FU1-D3)", async () => {
+      stubFetch(
+        listsHandler({
+          teams: [team("team-a", "Alpha")],
+          fail: ["/api/services"],
+        }),
+      );
+      await openMenu(READER);
+
+      const line = await screen.findByText("Could not load services");
+      expect(line.closest('[role="status"]')).not.toBeNull();
+      expect(
+        await within(await group("Teams")).findByRole("option", {
+          name: /Alpha/,
+        }),
+      ).toBeVisible();
+    });
+
     it("a lead's failing org-units read shows 'Could not load teams'", async () => {
       stubFetch(listsHandler({ fail: ["/api/access/org-units"] }));
       await openMenu(LEAD);

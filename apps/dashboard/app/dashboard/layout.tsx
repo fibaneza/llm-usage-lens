@@ -1,7 +1,6 @@
 import { trace } from "@opentelemetry/api";
 import { type CSSProperties, type ReactNode, Suspense } from "react";
 
-import { auth } from "@/auth";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppSidebar, AppSidebarFallback } from "@/components/layout/AppSidebar";
 import { SyncInvalidator } from "@/components/status/SyncInvalidator";
@@ -11,6 +10,7 @@ import { scopeFor } from "@/lib/api/scoped-rollups";
 import { getAppConfig } from "@/lib/config/app-config";
 import { resolveDefaultDateRange } from "@/lib/config/resolvers";
 import { managementAccessFor } from "@/lib/manage-access";
+import { getRequestSession } from "@/lib/request-session";
 import type { NavScope } from "@/lib/nav";
 
 // Shell: a collapsible sidebar (brand + grouped nav) beside the content inset.
@@ -23,7 +23,7 @@ import type { NavScope } from "@/lib/nav";
 // here.
 async function navScopeOrUndefined(): Promise<NavScope | undefined> {
   try {
-    const session = await auth();
+    const session = await getRequestSession();
     if (!session) return undefined;
     const full = await scopeFor(session, []);
     const access = await managementAccessFor(session);
@@ -95,9 +95,12 @@ export default async function DashboardLayout({
         </Suspense>
         <SidebarInset className="min-w-0">
           <AppHeader scope={scope} />
-          <div className="w-full flex-1 p-4 md:p-6 min-[90rem]:p-8">
+          <main
+            id="main-content"
+            className="w-full flex-1 p-4 md:p-6 min-[90rem]:p-8"
+          >
             {children}
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     </DefaultPresetProvider>

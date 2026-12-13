@@ -29,7 +29,7 @@ once with `pnpm --dir apps/dashboard exec playwright install --with-deps chromiu
    reviewed commit and no commit since touched UI or `e2e/` files, do not
    re-run.
    Otherwise run only the specs that lack evidence or failed:
-   `pnpm test:e2e -- <spec…>`. Run the whole suite (`pnpm test:e2e`, root —
+   `pnpm test:e2e <spec…>`. Run the whole suite (`pnpm test:e2e`, root —
    equivalent to `pnpm --filter @llm-usage-lens/dashboard exec playwright
    test`) only when shared UI or e2e infrastructure changed and no full-run
    evidence exists for the reviewed commit. Delta re-reviews run no e2e

@@ -1,0 +1,74 @@
+import { isValidElement } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { QueryProvider } from "@/components/providers/QueryProvider";
+
+import RootLayout from "./layout";
+
+// Source: docs/specs/2026-05-15-design-system.md - Caching Strategy, FU1-D1
+// (T-FU1-1; Access Control - Enforcement, threat of cross-user data): the
+// root layout keys the QueryProvider by the session oid ("anon" with no
+// session, or when auth() throws), so a sign-out and a sign-in as another
+// person in the same tab get a new QueryClient and never see the first
+// person's cached answers.
+vi.mock("next/font/local", () => ({
+  default: () => ({ variable: "font-var", className: "font-cls" }),
+}));
+vi.mock("nuqs/adapters/next/app", () => ({
+  NuqsAdapter: ({ children }: { children: ReactNode }) => children,
+}));
+const authMock = vi.fn();
+vi.mock("@/auth", () => ({ auth: () => authMock() }));
+const recordException = vi.fn();
+vi.mock("@opentelemetry/api", () => ({
+  trace: { getActiveSpan: () => ({ recordException }) },
+}));
+
+function findProvider(node: ReactNode): ReactElement | null {
+  if (!isValidElement(node)) return null;
+  if (node.type === QueryProvider) return node;
+  const children = (node.props as { children?: ReactNode }).children;
+  const list = Array.isArray(children) ? children : [children];
+  for (const child of list) {
+    const hit = findProvider(child as ReactNode);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+async function keyFor(): Promise<string | null> {
+  const tree = await RootLayout({ children: <p>page</p> });
+  return findProvider(tree)?.key ?? null;
+}
+
+beforeEach(() => {
+  authMock.mockReset();
+  recordException.mockReset();
+});
+
+describe("RootLayout keys the QueryProvider by identity (T-FU1-1, FU1-D1)", () => {
+  it("uses the session oid", async () => {
+    authMock.mockResolvedValue({ user: { oid: "oid-a" } });
+    expect(await keyFor()).toBe("oid-a");
+  });
+
+  it("two different people get two different keys", async () => {
+    authMock.mockResolvedValueOnce({ user: { oid: "oid-a" } });
+    const a = await keyFor();
+    authMock.mockResolvedValueOnce({ user: { oid: "oid-b" } });
+    const b = await keyFor();
+    expect(a).not.toBe(b);
+  });
+
+  it("uses 'anon' with no session (signed out)", async () => {
+    authMock.mockResolvedValue(null);
+    expect(await keyFor()).toBe("anon");
+  });
+
+  it("uses 'anon' and records the error when auth() throws", async () => {
+    authMock.mockRejectedValue(new Error("jwt decode failed"));
+    expect(await keyFor()).toBe("anon");
+    expect(recordException).toHaveBeenCalledTimes(1);
+  });
+});

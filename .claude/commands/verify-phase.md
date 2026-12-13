@@ -18,7 +18,7 @@ Steps:
      Local, then `scan --table-name bedrock-usage --select COUNT`
    - "Route Handlers return validated data" → `curl` a sample endpoint and
      show the Zod-validated response shape
-   - "responsive at all breakpoints" → `pnpm test:e2e -- responsive` (the
+   - "responsive at all breakpoints" → `pnpm test:e2e responsive` (the
      headless breakpoint specs in `apps/dashboard/e2e/responsive.spec.ts`),
      plus a manual pass for anything visual the overflow check can't see
 3. Report each bullet as **pass / fail / manual** with the evidence
