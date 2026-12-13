@@ -180,8 +180,18 @@ All users see the same data (no per-user cache fragmentation). Combined with Tan
   browser for user A is never served to user B in the same tab, including
   through sign-out then sign-in. The root layout (`app/layout.tsx`) reads the
   Auth.js session (`auth()`) and mounts `<QueryProvider key={identityKey}>`,
-  where `identityKey` is the session's `oid`, or `"anon"` when there is no
-  session or the read throws. A different key remounts the provider, so a
+  where `identityKey` is ~~the session's `oid`~~ *superseded 2026-12-14 (agent
+  decision, fix after CI run 49059555576 on main):* the session's `oid` and its
+  sorted, de-duplicated global roles joined with `|` (`<oid>|<role>|<role>`;
+  reason: the local dev login keeps one `oid` across role choices, and a role
+  change in one tab must not reuse data read under the previous role), or
+  `"anon"` when there is no session or the read throws. *Accepted limit
+  (agent decision, 2026-12-14):* the key holds only the session's global roles;
+  a stored role grant or a lead or department scope that changes while the tab
+  stays open keeps the same key, so data read under the old grants can paint
+  for the same person until its `staleTime` passes. Accepted because it is the
+  same person and the server re-checks scope on every request (Access Control —
+  *Enforcement*). A different key remounts the provider, so a
   new `QueryClient` is created and the old one, with every entry, is
   dropped. Reason: sign-out and sign-in are server actions that redirect,
   which Next performs as a client-side navigation; the root layout and its

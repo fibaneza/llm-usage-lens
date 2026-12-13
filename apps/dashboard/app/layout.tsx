@@ -35,7 +35,10 @@ export const metadata: Metadata = {
 async function identityKey(): Promise<string> {
   try {
     const session = await getRequestSession();
-    return session?.user?.oid ?? "anon";
+    const user = session?.user;
+    if (!user) return "anon";
+    const roles = [...new Set(user.roles ?? [])].sort().join("|");
+    return `${user.oid}|${roles}`;
   } catch (error) {
     trace
       .getActiveSpan()

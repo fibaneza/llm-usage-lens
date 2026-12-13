@@ -8,10 +8,11 @@ import RootLayout from "./layout";
 
 // Source: docs/specs/2026-05-15-design-system.md - Caching Strategy, FU1-D1
 // (T-FU1-1; Access Control - Enforcement, threat of cross-user data): the
-// root layout keys the QueryProvider by the session oid ("anon" with no
+// root layout keys the QueryProvider by the session oid plus the session's
+// global roles, sorted and de-duplicated ("oid|internal-admin"; "anon" with no
 // session, or when auth() throws), so a sign-out and a sign-in as another
-// person in the same tab get a new QueryClient and never see the first
-// person's cached answers.
+// person, or as the same person under another role, in the same tab get a new
+// QueryClient and never see answers read under the previous role.
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "font-var", className: "font-cls" }),
 }));
@@ -48,15 +49,60 @@ beforeEach(() => {
 });
 
 describe("RootLayout keys the QueryProvider by identity (T-FU1-1, FU1-D1)", () => {
-  it("uses the session oid", async () => {
-    authMock.mockResolvedValue({ user: { oid: "oid-a" } });
-    expect(await keyFor()).toBe("oid-a");
+  it("uses the session oid plus its global roles", async () => {
+    authMock.mockResolvedValue({
+      user: { oid: "oid-a", roles: ["internal-admin"] },
+    });
+    expect(await keyFor()).toBe("oid-a|internal-admin");
+  });
+
+  it("the same oid under different roles gets different keys (FU1-D1)", async () => {
+    authMock.mockResolvedValueOnce({
+      user: { oid: "oid-a", roles: ["internal-admin"] },
+    });
+    const admin = await keyFor();
+    authMock.mockResolvedValueOnce({
+      user: { oid: "oid-a", roles: ["internal-auditor"] },
+    });
+    const auditor = await keyFor();
+    expect(admin).not.toBe(auditor);
+  });
+
+  it("the same roles in another order, or repeated, give the same key (FU1-D1)", async () => {
+    authMock.mockResolvedValueOnce({
+      user: { oid: "oid-a", roles: ["internal-admin", "internal-auditor"] },
+    });
+    const first = await keyFor();
+    authMock.mockResolvedValueOnce({
+      user: {
+        oid: "oid-a",
+        roles: ["internal-auditor", "internal-admin", "internal-auditor"],
+      },
+    });
+    const second = await keyFor();
+    expect(first).toBe(second);
+    expect(first).toBe("oid-a|internal-admin|internal-auditor");
+  });
+
+  it("no roles still differs from another role set of the same oid (FU1-D1)", async () => {
+    authMock.mockResolvedValueOnce({ user: { oid: "oid-a" } });
+    const none = await keyFor();
+    authMock.mockResolvedValueOnce({
+      user: { oid: "oid-a", roles: ["internal-admin"] },
+    });
+    const admin = await keyFor();
+    expect(none).not.toBeNull();
+    expect(none).not.toBe(admin);
   });
 
   it("two different people get two different keys", async () => {
-    authMock.mockResolvedValueOnce({ user: { oid: "oid-a" } });
+    authMock.mockResolvedValueOnce({
+      user: { oid: "oid-a", roles: ["internal-admin"] },
+    });
     const a = await keyFor();
-    authMock.mockResolvedValueOnce({ user: { oid: "oid-b" } });
+    authMock.mockResolvedValueOnce({
+      user: { oid: "oid-b", roles: ["internal-admin"] },
+    });
     const b = await keyFor();
     expect(a).not.toBe(b);
   });
