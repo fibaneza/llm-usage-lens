@@ -7,6 +7,7 @@ import { runCollector } from "./handler";
 import type { CollectorResult } from "./handler";
 import { createAccountRegistry } from "./sinks/account-registry";
 import { createRollupWriter } from "./sinks/rollup-writer";
+import type { Logger } from "./ports";
 import { createSources } from "./sources/create-sources";
 import type { CollectorSources } from "./sources/create-sources";
 import { stdoutLogger } from "./stdout-logger";
@@ -18,7 +19,7 @@ import { stdoutLogger } from "./stdout-logger";
 // reserved concurrency of 1 is the stale-run guard (CollectorStack).
 export type LambdaFactories = {
   documentClient(config: CollectorConfig): DynamoDBDocumentClient;
-  sources(config: CollectorConfig): CollectorSources;
+  sources(config: CollectorConfig, logger?: Logger): CollectorSources;
 };
 
 const defaultFactories: LambdaFactories = {
@@ -34,7 +35,7 @@ export function createLambdaHandler(
   return async () => {
     const config = loadConfig(env);
     const client = factories.documentClient(config);
-    const sources = factories.sources(config);
+    const sources = factories.sources(config, stdoutLogger);
     return runCollector({
       registry: createAccountRegistry({ client, tableName: config.tableName }),
       sink: createRollupWriter({ client, tableName: config.tableName }),

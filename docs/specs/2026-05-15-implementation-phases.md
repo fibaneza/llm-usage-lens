@@ -1193,7 +1193,7 @@ User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lak
   Verify: T-CL4–T-CL14 (System Architecture — *Lambda Collector Flow*, *Three-source merge rules*, *Today's cost fallback*, *Price table*; Data Model — *DailyRollup*)
 - [x] **CL3** Handler, writer, sync status, local run (`feature/phase-6-collector-handler`; 2026-12-01)
   Verify: T-CL15–T-CL20 (System Architecture — *Lambda Collector Flow* steps 6–7, *Collector code layout*; Platform — *Data isolation*)
-- [ ] **CL4** Source adapters against captured simulator data (`feature/phase-6-collector-sources`; after the user's capture; the user-run capture steps: [collector-capture.md](../guides/collector-capture.md), 2026-12-09)
+- [x] **CL4** Source adapters against captured simulator data (`feature/phase-6-collector-sources`; after the user's capture; the user-run capture steps: [collector-capture.md](../guides/collector-capture.md), 2026-12-09)
   Verify: T-CL21–T-CL27; the ground-truth table G1–G9 filled in (System Architecture — *Ground-truth checks*); the Cost Explorer lag measured from the capture and the *finalised day with no Cost Explorer row* proposal built or amended (System Architecture — *Two-Day Refresh Strategy*); the source clients take the region from `loadConfig` and the default credential chain only (2026-12-01, CL3 review)
 - [ ] **CL5** `CollectorStack`, synth only (`feature/phase-6-collector-stack`; after Q-56-1 and Q-56-2)
   Verify: T-CL28–T-CL30 (Platform — *Created resources*, *Data isolation*); synth only — the deploy that follows waits for PM1 (done, unit PM1), the Sydney prices and PERF-1b (*Tasks* — Deploy, prerequisite); the Lambda entry calls `loadConfig` (the T-CL19 region guard) before building any client and builds clients through the default credential chain only; a stale-run guard: the function's reserved concurrency is 1, so two hourly runs never overlap (agent decision, 2026-12-01, CL3 review: simpler than a condition on `SYNC#LATEST.lastRunAt` and covers the rollups too)
@@ -1683,17 +1683,18 @@ Phase 4 (all sub-phases complete).
 - [ ] Implement Lambda handler (`bedrock-cost-collector`)
   - Read account registry from DynamoDB (all active accounts)
   - Assume `CostExplorerReadRole` in the management account, query Cost Explorer
-    - `GetCostAndUsage` for yesterday (finalized) + today (partial)
-    - Filtered to `AmazonBedrock` service (placeholder until the `SERVICE` ground-truth check — System Architecture spec — *Proposed collector amendments (audit A2)* item 4)
+    - `GetCostAndUsage` for three UTC days: the day before yesterday, yesterday and today (partial) (amended 2026-12-13, CL4; supersedes "yesterday (finalized) + today (partial)")
+    - One query per Bedrock service from `GetDimensionValues` (the G5 list: `Amazon Bedrock` and every `* (Amazon Bedrock Edition)`), `RECORD_TYPE = Usage` (G7); supersedes the `AmazonBedrock` placeholder filter (amended 2026-12-13, CL4: AWS allows two `GroupBy` keys)
     - Grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`, requesting `UnblendedCost` + `UsageQuantity`
-    - Request usage records only: Cost Explorer can return negative amounts (credits, refunds), and the v1 `nonModel` schema is nonnegative. Exact `RECORD_TYPE` filter handling is unverified; confirm it here (Data Model spec — *Schema decisions*)
+    - Request usage records only: Cost Explorer can return negative amounts (credits, refunds), and the v1 `nonModel` schema is nonnegative. ~~Exact `RECORD_TYPE` filter handling is unverified; confirm it here~~ *(superseded 2026-12-13, CL4: settled by G7, the filter is `RECORD_TYPE = Usage`)* (Data Model spec — *Schema decisions*)
     - Classify each usage type with `classifyUsageType` (`@llm-usage-lens/shared`): model → `models[<key>]`, charge category → `nonModel[<category>]`, unknown → `nonModel.unclassified` (System Architecture spec — *Cost Explorer `USAGE_TYPE` classification*)
   - Query CloudTrail Lake locally (org event data store)
     - `StartQuery`, then poll `GetQueryResults` until complete (async SQL)
-    - Bedrock InvokeModel/InvokeModelWithResponseStream calls grouped by account, SSO username, inference profile (→ service), model ID
-    - Time range: yesterday + today
+    - Bedrock `InvokeModel`/`InvokeModelWithResponseStream`/`Converse`/`ConverseStream` calls grouped by account, SSO username, inference profile (→ service), model ID *(superseded 2026-12-13, CL4: the four event names, G1; the earlier text named two)*
+    - Time range: the three UTC days, day before yesterday, yesterday and today *(superseded 2026-12-13, CL4: was yesterday + today; System Architecture — Lambda Collector Flow)*
   - Query CloudWatch via cross-account observability
     - `GetMetricData` with account-scoped queries for all source accounts — no role assumption
+    - `ListMetrics` with `IncludeLinkedAccounts` yields the owning account per `ModelId`, and each query names that `AccountId` *(superseded 2026-12-13, CL4: R2-W1, review B2)*
     - Per ModelId: InputTokenCount, OutputTokenCount, Invocations, InvocationLatency
   - Normalize raw Bedrock model IDs to canonical keys (`@llm-usage-lens/shared`)
   - Apply today's cost fallback when Cost Explorer returns zero (shared price table + token counts)
@@ -1703,8 +1704,8 @@ Phase 4 (all sub-phases complete).
   - Resolve inference profile tags per Tag resolution appendix
   - Write/overwrite DailyRollup items to DynamoDB via `BatchWriteItem` (25/batch), each carrying `date` and validated with `DailyRollupItemSchema` (Data Model spec — *`date` attribute*)
   - Update SyncStatus item
-- [ ] Implement two-day refresh strategy (UTC calendar days)
-  - Yesterday: costFinalized = true
+- [ ] Implement two-day refresh strategy (UTC calendar days) *(superseded 2026-12-13, CL4: three-day refresh, the day before yesterday always finalised; System Architecture — *Measured*)*
+  - Yesterday: costFinalized = true *(amended 2026-12-13, CL4: only when Cost Explorer has caught up)*
   - Today: costFinalized = false
 - [ ] Verify the 3.1a classification table against reality, then replace the placeholder patterns:
   - capture a real `GetCostAndUsage` response (grouped by `USAGE_TYPE`) from an account with Guardrails, Provisioned Throughput, batch, and prompt-cache usage — the bedrock-simulator sandbox can generate these

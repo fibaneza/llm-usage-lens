@@ -24,6 +24,7 @@ import { AccountRegistryNotMigratedError } from "./sinks/account-registry";
 // layout (Partial failure; Writes), Two-Day Refresh Strategy. Every test runs
 // the handler against in-memory ports; nothing touches AWS.
 const YESTERDAY = "2026-11-30";
+const DAY_BEFORE_YESTERDAY = "2026-11-29";
 const TODAY = "2026-12-01";
 const NOW = "2026-12-01T09:30:00.000Z";
 const SONNET = "anthropic.claude-sonnet-4-20250514-v1:0";
@@ -57,6 +58,7 @@ const costLine = (
   accountId,
   date,
   usageType,
+  service: "Amazon Bedrock",
   unit: "USD",
   amount,
   quantity: 1,
@@ -154,8 +156,10 @@ describe("runCollector - a clean run (Lambda Collector Flow steps 1, 6, 7)", () 
         [ACCOUNT_B],
         [ACCOUNT_A],
       ]);
+      // Two-Day Refresh Strategy, Measured (unit CL4): the run also covers
+      // the day before yesterday, whose entries may still be unfinalised.
       for (const call of calls) {
-        expect(call.range).toEqual({ from: YESTERDAY, to: TODAY });
+        expect(call.range).toEqual({ from: DAY_BEFORE_YESTERDAY, to: TODAY });
       }
     }
   });

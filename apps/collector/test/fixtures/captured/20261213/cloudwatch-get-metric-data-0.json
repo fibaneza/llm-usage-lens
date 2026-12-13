@@ -18,474 +18,302 @@
       {
         "Id": "m2",
         "Label": "TimeToFirstToken",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          482
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [482],
         "StatusCode": "Complete"
       },
       {
         "Id": "m3",
         "Label": "default TimeToFirstToken",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          482
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [482],
         "StatusCode": "Complete"
       },
       {
         "Id": "m4",
         "Label": "au.anthropic.claude-opus-4-6-v1 default InvocationLatency",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          3247
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [3247],
         "StatusCode": "Complete"
       },
       {
         "Id": "m5",
         "Label": "au.anthropic.claude-opus-4-6-v1 default OutputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          175
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [175],
         "StatusCode": "Complete"
       },
       {
         "Id": "m6",
         "Label": "au.anthropic.claude-opus-4-6-v1 default EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          905
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [905],
         "StatusCode": "Complete"
       },
       {
         "Id": "m7",
         "Label": "au.anthropic.claude-opus-4-6-v1 default InputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          30
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [30],
         "StatusCode": "Complete"
       },
       {
         "Id": "m8",
         "Label": "au.anthropic.claude-opus-4-6-v1 InvocationLatency",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          3247
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [3247],
         "StatusCode": "Complete"
       },
       {
         "Id": "m9",
         "Label": "au.anthropic.claude-opus-4-6-v1 InputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          30
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [30],
         "StatusCode": "Complete"
       },
       {
         "Id": "m10",
         "Label": "au.anthropic.claude-opus-4-6-v1 EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          905
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [905],
         "StatusCode": "Complete"
       },
       {
         "Id": "m11",
         "Label": "au.anthropic.claude-opus-4-6-v1 OutputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          175
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [175],
         "StatusCode": "Complete"
       },
       {
         "Id": "m12",
         "Label": "au.anthropic.claude-opus-4-6-v1 Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          7
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [7],
         "StatusCode": "Complete"
       },
       {
         "Id": "m13",
         "Label": "au.anthropic.claude-opus-4-6-v1 default Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          7
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [7],
         "StatusCode": "Complete"
       },
       {
         "Id": "m14",
         "Label": "3no6h1libami default OutputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          473
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [473],
         "StatusCode": "Complete"
       },
       {
         "Id": "m15",
         "Label": "3no6h1libami Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          5
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [5],
         "StatusCode": "Complete"
       },
       {
         "Id": "m16",
         "Label": "3no6h1libami EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          2545
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [2545],
         "StatusCode": "Complete"
       },
       {
         "Id": "m17",
         "Label": "3no6h1libami OutputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          473
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [473],
         "StatusCode": "Complete"
       },
       {
         "Id": "m18",
         "Label": "3no6h1libami default EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          2545
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [2545],
         "StatusCode": "Complete"
       },
       {
         "Id": "m19",
         "Label": "3no6h1libami InputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          180
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [180],
         "StatusCode": "Complete"
       },
       {
         "Id": "m20",
         "Label": "3no6h1libami default Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          5
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [5],
         "StatusCode": "Complete"
       },
       {
         "Id": "m21",
         "Label": "3no6h1libami default InvocationLatency",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          4765
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [4765],
         "StatusCode": "Complete"
       },
       {
         "Id": "m22",
         "Label": "3no6h1libami InvocationLatency",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          4765
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [4765],
         "StatusCode": "Complete"
       },
       {
         "Id": "m23",
         "Label": "3no6h1libami default InputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          180
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [180],
         "StatusCode": "Complete"
       },
       {
         "Id": "m24",
         "Label": "au.anthropic.claude-opus-4-6-v1 default InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          6
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [6],
         "StatusCode": "Complete"
       },
       {
         "Id": "m25",
         "Label": "au.anthropic.claude-opus-4-6-v1 InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          6
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [6],
         "StatusCode": "Complete"
       },
       {
         "Id": "m26",
         "Label": "default InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          18
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [18],
         "StatusCode": "Complete"
       },
       {
         "Id": "m27",
         "Label": "au.anthropic.claude-sonnet-4-6 default InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          8
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [8],
         "StatusCode": "Complete"
       },
       {
         "Id": "m28",
         "Label": "au.anthropic.claude-sonnet-4-6 InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          8
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [8],
         "StatusCode": "Complete"
       },
       {
         "Id": "m29",
         "Label": "au.anthropic.claude-sonnet-4-5-20250929-v1:0 Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          4
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [4],
         "StatusCode": "Complete"
       },
       {
         "Id": "m30",
         "Label": "au.anthropic.claude-sonnet-4-5-20250929-v1:0 default Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          4
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [4],
         "StatusCode": "Complete"
       },
       {
         "Id": "m31",
         "Label": "au.anthropic.claude-sonnet-4-5-20250929-v1:0 InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          4
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [4],
         "StatusCode": "Complete"
       },
       {
         "Id": "m32",
         "Label": "au.anthropic.claude-sonnet-4-5-20250929-v1:0 default InvocationClientErrors",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          4
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [4],
         "StatusCode": "Complete"
       },
       {
         "Id": "m33",
         "Label": "p43h8egegcot default InputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          30
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [30],
         "StatusCode": "Complete"
       },
       {
         "Id": "m34",
         "Label": "p43h8egegcot default InvocationLatency",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          2558
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [2558],
         "StatusCode": "Complete"
       },
       {
         "Id": "m35",
         "Label": "p43h8egegcot InvocationLatency",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          2558
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [2558],
         "StatusCode": "Complete"
       },
       {
         "Id": "m36",
         "Label": "p43h8egegcot Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [1],
         "StatusCode": "Complete"
       },
       {
         "Id": "m37",
         "Label": "p43h8egegcot InputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          30
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [30],
         "StatusCode": "Complete"
       },
       {
         "Id": "m38",
         "Label": "p43h8egegcot OutputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          252
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [252],
         "StatusCode": "Complete"
       },
       {
         "Id": "m39",
         "Label": "p43h8egegcot default OutputTokenCount",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          252
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [252],
         "StatusCode": "Complete"
       },
       {
         "Id": "m40",
         "Label": "p43h8egegcot EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1290
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [1290],
         "StatusCode": "Complete"
       },
       {
         "Id": "m41",
         "Label": "p43h8egegcot default Invocations",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [1],
         "StatusCode": "Complete"
       },
       {
         "Id": "m42",
         "Label": "p43h8egegcot default EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1290
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [1290],
         "StatusCode": "Complete"
       },
       {
         "Id": "m43",
         "Label": "au.anthropic.claude-sonnet-4-6 default TimeToFirstToken",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          482
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [482],
         "StatusCode": "Complete"
       },
       {
         "Id": "m44",
         "Label": "au.anthropic.claude-sonnet-4-6 TimeToFirstToken",
-        "Timestamps": [
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          482
-        ],
+        "Timestamps": ["2026-12-11T05:00:00.000Z"],
+        "Values": [482],
         "StatusCode": "Complete"
       },
       {
@@ -497,12 +325,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          59,
-          259,
-          790,
-          9
-        ],
+        "Values": [59, 259, 790, 9],
         "StatusCode": "Complete"
       },
       {
@@ -513,11 +336,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          2,
-          4,
-          1
-        ],
+        "Values": [2, 4, 1],
         "StatusCode": "Complete"
       },
       {
@@ -528,11 +347,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          297,
-          1583,
-          6
-        ],
+        "Values": [297, 1583, 6],
         "StatusCode": "Complete"
       },
       {
@@ -543,11 +358,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          59,
-          106,
-          1
-        ],
+        "Values": [59, 106, 1],
         "StatusCode": "Complete"
       },
       {
@@ -558,11 +369,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1077,
-          4425,
-          215
-        ],
+        "Values": [1077, 4425, 215],
         "StatusCode": "Complete"
       },
       {
@@ -573,11 +380,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          238,
-          1477,
-          5
-        ],
+        "Values": [238, 1477, 5],
         "StatusCode": "Complete"
       },
       {
@@ -588,11 +391,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          2,
-          4,
-          1
-        ],
+        "Values": [2, 4, 1],
         "StatusCode": "Complete"
       },
       {
@@ -603,11 +402,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          59,
-          106,
-          1
-        ],
+        "Values": [59, 106, 1],
         "StatusCode": "Complete"
       },
       {
@@ -618,11 +413,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          238,
-          1477,
-          5
-        ],
+        "Values": [238, 1477, 5],
         "StatusCode": "Complete"
       },
       {
@@ -633,11 +424,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1077,
-          4425,
-          215
-        ],
+        "Values": [1077, 4425, 215],
         "StatusCode": "Complete"
       },
       {
@@ -648,141 +435,77 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          297,
-          1583,
-          6
-        ],
+        "Values": [297, 1583, 6],
         "StatusCode": "Complete"
       },
       {
         "Id": "m56",
         "Label": "0jwaz92sqrek InputTokenCount",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          14,
-          105
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [14, 105],
         "StatusCode": "Complete"
       },
       {
         "Id": "m57",
         "Label": "0jwaz92sqrek EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          121,
-          1448
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [121, 1448],
         "StatusCode": "Complete"
       },
       {
         "Id": "m58",
         "Label": "0jwaz92sqrek Invocations",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1,
-          5
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [1, 5],
         "StatusCode": "Complete"
       },
       {
         "Id": "m59",
         "Label": "0jwaz92sqrek default InputTokenCount",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          14,
-          105
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [14, 105],
         "StatusCode": "Complete"
       },
       {
         "Id": "m60",
         "Label": "0jwaz92sqrek default InvocationLatency",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1024,
-          4632
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [1024, 4632],
         "StatusCode": "Complete"
       },
       {
         "Id": "m61",
         "Label": "0jwaz92sqrek default EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          121,
-          1448
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [121, 1448],
         "StatusCode": "Complete"
       },
       {
         "Id": "m62",
         "Label": "0jwaz92sqrek default Invocations",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1,
-          5
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [1, 5],
         "StatusCode": "Complete"
       },
       {
         "Id": "m63",
         "Label": "0jwaz92sqrek InvocationLatency",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          1024,
-          4632
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [1024, 4632],
         "StatusCode": "Complete"
       },
       {
         "Id": "m64",
         "Label": "0jwaz92sqrek OutputTokenCount",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          107,
-          1343
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [107, 1343],
         "StatusCode": "Complete"
       },
       {
         "Id": "m65",
         "Label": "0jwaz92sqrek default OutputTokenCount",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          107,
-          1343
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [107, 1343],
         "StatusCode": "Complete"
       },
       {
@@ -794,12 +517,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          7,
-          43,
-          2
-        ],
+        "Values": [1, 7, 43, 2],
         "StatusCode": "Complete"
       },
       {
@@ -810,11 +528,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          448,
-          2864,
-          33
-        ],
+        "Values": [448, 2864, 33],
         "StatusCode": "Complete"
       },
       {
@@ -825,11 +539,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          777,
-          6268,
-          645
-        ],
+        "Values": [777, 6268, 645],
         "StatusCode": "Complete"
       },
       {
@@ -840,11 +550,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          777,
-          6268,
-          645
-        ],
+        "Values": [777, 6268, 645],
         "StatusCode": "Complete"
       },
       {
@@ -855,11 +561,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          28,
-          129,
-          8
-        ],
+        "Values": [28, 129, 8],
         "StatusCode": "Complete"
       },
       {
@@ -870,11 +572,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          448,
-          2864,
-          33
-        ],
+        "Values": [448, 2864, 33],
         "StatusCode": "Complete"
       },
       {
@@ -885,11 +583,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          28,
-          129,
-          8
-        ],
+        "Values": [28, 129, 8],
         "StatusCode": "Complete"
       },
       {
@@ -900,11 +594,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          84,
-          547,
-          5
-        ],
+        "Values": [84, 547, 5],
         "StatusCode": "Complete"
       },
       {
@@ -915,11 +605,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          84,
-          547,
-          5
-        ],
+        "Values": [84, 547, 5],
         "StatusCode": "Complete"
       },
       {
@@ -930,11 +616,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          7,
-          1
-        ],
+        "Values": [1, 7, 1],
         "StatusCode": "Complete"
       },
       {
@@ -945,11 +627,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          7,
-          1
-        ],
+        "Values": [1, 7, 1],
         "StatusCode": "Complete"
       },
       {
@@ -961,12 +639,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          9,
-          49,
-          2
-        ],
+        "Values": [1, 9, 49, 2],
         "StatusCode": "Complete"
       },
       {
@@ -977,11 +650,7 @@
           "2026-12-12T21:00:00.000Z",
           "2026-12-11T05:00:00.000Z"
         ],
-        "Values": [
-          59,
-          158,
-          210
-        ],
+        "Values": [59, 158, 210],
         "StatusCode": "Complete"
       },
       {
@@ -994,13 +663,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          1,
-          9,
-          49,
-          3
-        ],
+        "Values": [1, 1, 9, 49, 3],
         "StatusCode": "Complete"
       },
       {
@@ -1011,11 +674,7 @@
           "2026-12-12T21:00:00.000Z",
           "2026-12-11T05:00:00.000Z"
         ],
-        "Values": [
-          59,
-          158,
-          210
-        ],
+        "Values": [59, 158, 210],
         "StatusCode": "Complete"
       },
       {
@@ -1026,11 +685,7 @@
           "2026-12-12T21:00:00.000Z",
           "2026-12-11T05:00:00.000Z"
         ],
-        "Values": [
-          1,
-          5,
-          16
-        ],
+        "Values": [1, 5, 16],
         "StatusCode": "Complete"
       },
       {
@@ -1041,37 +696,21 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          6369,
-          35645,
-          39
-        ],
+        "Values": [6369, 35645, 39],
         "StatusCode": "Complete"
       },
       {
         "Id": "m83",
         "Label": "au.anthropic.claude-sonnet-4-6 default InvocationLatency",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          12167,
-          56781
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [12167, 56781],
         "StatusCode": "Complete"
       },
       {
         "Id": "m84",
         "Label": "au.anthropic.claude-sonnet-4-6 default EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          5503,
-          25010
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [5503, 25010],
         "StatusCode": "Complete"
       },
       {
@@ -1082,37 +721,21 @@
           "2026-12-12T21:00:00.000Z",
           "2026-12-11T05:00:00.000Z"
         ],
-        "Values": [
-          98,
-          1069,
-          4960
-        ],
+        "Values": [98, 1069, 4960],
         "StatusCode": "Complete"
       },
       {
         "Id": "m86",
         "Label": "au.anthropic.claude-sonnet-4-6 EstimatedTPMQuotaUsage",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          5503,
-          25010
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [5503, 25010],
         "StatusCode": "Complete"
       },
       {
         "Id": "m87",
         "Label": "au.anthropic.claude-sonnet-4-6 InvocationLatency",
-        "Timestamps": [
-          "2026-12-12T21:00:00.000Z",
-          "2026-12-11T05:00:00.000Z"
-        ],
-        "Values": [
-          12167,
-          56781
-        ],
+        "Timestamps": ["2026-12-12T21:00:00.000Z", "2026-12-11T05:00:00.000Z"],
+        "Values": [12167, 56781],
         "StatusCode": "Complete"
       },
       {
@@ -1123,11 +746,7 @@
           "2026-12-12T21:00:00.000Z",
           "2026-12-11T05:00:00.000Z"
         ],
-        "Values": [
-          98,
-          1069,
-          4960
-        ],
+        "Values": [98, 1069, 4960],
         "StatusCode": "Complete"
       },
       {
@@ -1138,11 +757,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          6369,
-          35645,
-          39
-        ],
+        "Values": [6369, 35645, 39],
         "StatusCode": "Complete"
       },
       {
@@ -1154,12 +769,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          98,
-          1498,
-          9227,
-          10
-        ],
+        "Values": [98, 1498, 9227, 10],
         "StatusCode": "Complete"
       },
       {
@@ -1171,12 +781,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          59,
-          259,
-          790,
-          9
-        ],
+        "Values": [59, 259, 790, 9],
         "StatusCode": "Complete"
       },
       {
@@ -1187,11 +792,7 @@
           "2026-12-12T21:00:00.000Z",
           "2026-12-11T05:00:00.000Z"
         ],
-        "Values": [
-          1,
-          5,
-          16
-        ],
+        "Values": [1, 5, 16],
         "StatusCode": "Complete"
       },
       {
@@ -1203,12 +804,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          98,
-          1498,
-          9227,
-          10
-        ],
+        "Values": [98, 1498, 9227, 10],
         "StatusCode": "Complete"
       },
       {
@@ -1219,11 +815,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          15045,
-          82676,
-          860
-        ],
+        "Values": [15045, 82676, 860],
         "StatusCode": "Complete"
       },
       {
@@ -1234,11 +826,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          15045,
-          82676,
-          860
-        ],
+        "Values": [15045, 82676, 860],
         "StatusCode": "Complete"
       },
       {
@@ -1250,12 +838,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          7,
-          34,
-          2
-        ],
+        "Values": [1, 7, 34, 2],
         "StatusCode": "Complete"
       },
       {
@@ -1266,11 +849,7 @@
           "2026-12-11T05:00:00.000Z",
           "2026-12-11T04:00:00.000Z"
         ],
-        "Values": [
-          1,
-          18,
-          1
-        ],
+        "Values": [1, 18, 1],
         "StatusCode": "Complete"
       }
     ],

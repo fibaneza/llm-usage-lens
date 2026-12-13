@@ -19,10 +19,7 @@
         "Total": {},
         "Groups": [
           {
-            "Keys": [
-              "123456789012",
-              "APS1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "APS1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -35,10 +32,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "APS2-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -51,10 +45,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-CloudShell-Standard"
-            ],
+            "Keys": ["123456789012", "APS2-CloudShell-Standard"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -67,10 +58,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-NovaMicro-input-tokens"
-            ],
+            "Keys": ["123456789012", "APS2-NovaMicro-input-tokens"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000000111",
@@ -83,10 +71,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-NovaMicro-output-tokens"
-            ],
+            "Keys": ["123456789012", "APS2-NovaMicro-output-tokens"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000022052",
@@ -99,10 +84,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "APS2-Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000011",
@@ -115,10 +97,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-TimedStorage-ByteHrs"
-            ],
+            "Keys": ["123456789012", "APS2-TimedStorage-ByteHrs"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0000000062",
@@ -131,10 +110,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-VendedLog-Bytes"
-            ],
+            "Keys": ["123456789012", "APS2-VendedLog-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -147,10 +123,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-on-demand"
-            ],
+            "Keys": ["123456789012", "APS2-on-demand"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.4249998",
@@ -163,10 +136,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "CAN1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "CAN1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -179,10 +149,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EU-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "EU-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -195,10 +162,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EUW2-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "EUW2-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -211,10 +175,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EUW3-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "EUW3-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -227,10 +188,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "Global-Bucket-Hrs-FreeTier"
-            ],
+            "Keys": ["123456789012", "Global-Bucket-Hrs-FreeTier"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -243,10 +201,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "SAE1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "SAE1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -259,10 +214,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE1-APIRequest"
-            ],
+            "Keys": ["123456789012", "USE1-APIRequest"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.01",
@@ -275,10 +227,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "USE1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -291,10 +240,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE2-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "USE2-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -307,10 +253,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE2-Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "USE2-Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000005",
@@ -333,10 +276,7 @@
         "Total": {},
         "Groups": [
           {
-            "Keys": [
-              "123456789012",
-              "APS1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "APS1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -349,10 +289,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS1-Requests"
-            ],
+            "Keys": ["123456789012", "APS1-Requests"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0002",
@@ -365,10 +302,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS1-Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "APS1-Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000005",
@@ -381,10 +315,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-CW:Requests"
-            ],
+            "Keys": ["123456789012", "APS2-CW:Requests"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -397,10 +328,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "APS2-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -413,10 +341,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-DataTransfer-In-Bytes"
-            ],
+            "Keys": ["123456789012", "APS2-DataTransfer-In-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -429,10 +354,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-DataTransfer-Out-Bytes"
-            ],
+            "Keys": ["123456789012", "APS2-DataTransfer-Out-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -445,10 +367,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-DeliveryAttempts-SMTP"
-            ],
+            "Keys": ["123456789012", "APS2-DeliveryAttempts-SMTP"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -493,10 +412,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Guardrail-TopicPolicyUnitsConsumed"
-            ],
+            "Keys": ["123456789012", "APS2-Guardrail-TopicPolicyUnitsConsumed"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0012",
@@ -509,10 +425,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Guardrail-WordPolicyUnitsConsumed"
-            ],
+            "Keys": ["123456789012", "APS2-Guardrail-WordPolicyUnitsConsumed"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -525,10 +438,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Lambda-GB-Second-ARM"
-            ],
+            "Keys": ["123456789012", "APS2-Lambda-GB-Second-ARM"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -541,10 +451,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-MP:APS2_InputTokenCount-Units"
-            ],
+            "Keys": ["123456789012", "APS2-MP:APS2_InputTokenCount-Units"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0011407",
@@ -557,10 +464,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-MP:APS2_OutputTokenCount-Units"
-            ],
+            "Keys": ["123456789012", "APS2-MP:APS2_OutputTokenCount-Units"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.1116355",
@@ -573,10 +477,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-NovaMicro-input-tokens"
-            ],
+            "Keys": ["123456789012", "APS2-NovaMicro-input-tokens"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000007844",
@@ -589,10 +490,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-NovaMicro-output-tokens"
-            ],
+            "Keys": ["123456789012", "APS2-NovaMicro-output-tokens"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0004181",
@@ -605,10 +503,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Request-ARM"
-            ],
+            "Keys": ["123456789012", "APS2-Request-ARM"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -621,10 +516,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "APS2-Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0002915",
@@ -637,10 +529,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Requests-Tier2"
-            ],
+            "Keys": ["123456789012", "APS2-Requests-Tier2"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.00004048",
@@ -653,10 +542,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-Resource-Operation-Count"
-            ],
+            "Keys": ["123456789012", "APS2-Resource-Operation-Count"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -669,10 +555,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-TimedStorage-ByteHrs"
-            ],
+            "Keys": ["123456789012", "APS2-TimedStorage-ByteHrs"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0000000074",
@@ -685,10 +568,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "APS2-VendedLog-Bytes"
-            ],
+            "Keys": ["123456789012", "APS2-VendedLog-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -701,10 +581,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "CAN1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "CAN1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -717,10 +594,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "DataTransfer-In-Bytes"
-            ],
+            "Keys": ["123456789012", "DataTransfer-In-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -733,10 +607,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "DataTransfer-Out-Bytes"
-            ],
+            "Keys": ["123456789012", "DataTransfer-Out-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -749,10 +620,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "DeliveryAttempts-SMTP"
-            ],
+            "Keys": ["123456789012", "DeliveryAttempts-SMTP"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -765,10 +633,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EU-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "EU-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -781,10 +646,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EUW2-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "EUW2-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -797,10 +659,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EUW3-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "EUW3-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -813,10 +672,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EUW3-Requests"
-            ],
+            "Keys": ["123456789012", "EUW3-Requests"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0004",
@@ -829,10 +685,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "EUW3-Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "EUW3-Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.0000053",
@@ -845,10 +698,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "Global-Bucket-Hrs-FreeTier"
-            ],
+            "Keys": ["123456789012", "Global-Bucket-Hrs-FreeTier"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -861,10 +711,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "Lambda-GB-Second-ARM"
-            ],
+            "Keys": ["123456789012", "Lambda-GB-Second-ARM"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -877,10 +724,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "Request-ARM"
-            ],
+            "Keys": ["123456789012", "Request-ARM"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -893,10 +737,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.00007",
@@ -909,10 +750,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "Requests-Tier2"
-            ],
+            "Keys": ["123456789012", "Requests-Tier2"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000034",
@@ -925,10 +763,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "SAE1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "SAE1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -941,10 +776,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE1-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "USE1-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -957,10 +789,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE1-Resource-Operation-Count"
-            ],
+            "Keys": ["123456789012", "USE1-Resource-Operation-Count"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -973,10 +802,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE1-VendedLog-Bytes"
-            ],
+            "Keys": ["123456789012", "USE1-VendedLog-Bytes"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -989,10 +815,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE2-Catalog-Request"
-            ],
+            "Keys": ["123456789012", "USE2-Catalog-Request"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0",
@@ -1005,10 +828,7 @@
             }
           },
           {
-            "Keys": [
-              "123456789012",
-              "USE2-Requests-Tier1"
-            ],
+            "Keys": ["123456789012", "USE2-Requests-Tier1"],
             "Metrics": {
               "UnblendedCost": {
                 "Amount": "0.000005",

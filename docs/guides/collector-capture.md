@@ -176,7 +176,7 @@ Lambda invoke in §0a instead of the `gh workflow run` lines below.*
 
 The capture window is the last `--days` **full UTC days**, ending at the start
 of today. Run on two UTC days so the `costFinalized` and two-day refresh paths
-both have data. Sydney is UTC+11 in December, so "UTC day D" starts at 11:00
+both have data (amended 2026-12-13, CL4: the collector now refreshes three UTC days, and yesterday is finalised only once Cost Explorer has caught up). Sydney is UTC+11 in December, so "UTC day D" starts at 11:00
 AEDT.
 
 ```bash

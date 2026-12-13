@@ -16,6 +16,7 @@ function line(overrides: Partial<CostLine> & { usageType: string }): CostLine {
   return {
     accountId: A,
     date: D1,
+    service: "Amazon Bedrock",
     unit: "USD",
     amount: 1,
     quantity: 1,

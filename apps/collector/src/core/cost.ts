@@ -111,7 +111,7 @@ export function buildAccountDayCosts(lines: readonly CostLine[]): {
       days.set(dayKey, day);
     }
 
-    const result = classifyUsageType(line.usageType);
+    const result = classifyUsageType(line.usageType, line.service);
     if (result.kind === "model") {
       if (result.key === "other") {
         warn({

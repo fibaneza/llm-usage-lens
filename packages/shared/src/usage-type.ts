@@ -55,7 +55,33 @@ const FAMILY_ROWS: ReadonlyArray<readonly [RegExp, ModelKey]> =
 
 const TOKEN_MARKER = /input-?tokens?|output-?tokens?/;
 
-export function classifyUsageType(raw: string): UsageTypeClassification {
+// Source: System Architecture - Ground-truth checks, Answers G5 and G6.
+export const BEDROCK_COST_SERVICE = "Amazon Bedrock";
+export const BEDROCK_EDITION_SUFFIX = " (Amazon Bedrock Edition)";
+
+export function isBedrockCostService(service: string): boolean {
+  return (
+    service === BEDROCK_COST_SERVICE ||
+    (service.endsWith(BEDROCK_EDITION_SUFFIX) &&
+      service.length > BEDROCK_EDITION_SUFFIX.length)
+  );
+}
+
+// G6: `APS2-MP:APS2_InputTokenCount-Units` names no model; the model is in the
+// Cost Explorer SERVICE (`Claude <Family> <ver> (Amazon Bedrock Edition)`).
+const MARKETPLACE_TOKENS = /^mp:.*(?:input|output)tokencount-units$/;
+const EDITION_FAMILY = /^claude (opus|sonnet|haiku)\b/i;
+
+function modelFromService(service: string): ModelKey {
+  const family = EDITION_FAMILY.exec(service)?.[1]?.toLowerCase();
+  const key = `claude-${family}`;
+  return MODEL_KEYS.find((candidate) => candidate === key) ?? "other";
+}
+
+export function classifyUsageType(
+  raw: string,
+  service?: string,
+): UsageTypeClassification {
   const text = raw.replace(REGION_PREFIX, "").toLowerCase();
 
   for (const [pattern, category] of NON_MODEL_ROWS) {
@@ -63,6 +89,13 @@ export function classifyUsageType(raw: string): UsageTypeClassification {
   }
   for (const [pattern, key] of FAMILY_ROWS) {
     if (pattern.test(text)) return { kind: "model", key };
+  }
+  if (
+    service !== undefined &&
+    service.endsWith(BEDROCK_EDITION_SUFFIX) &&
+    MARKETPLACE_TOKENS.test(text)
+  ) {
+    return { kind: "model", key: modelFromService(service) };
   }
   if (TOKEN_MARKER.test(text)) return { kind: "model", key: "other" };
   return { kind: "unclassified" };

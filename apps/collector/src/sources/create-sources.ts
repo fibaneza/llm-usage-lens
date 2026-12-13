@@ -1,12 +1,16 @@
+import { BEDROCK_PRICES_AP_SOUTHEAST_2 } from "@llm-usage-lens/shared";
 import type { BedrockPriceEntry } from "@llm-usage-lens/shared";
 
-import type { CostSource, HourlySource, UsageProvider } from "../ports";
+import type { CollectorConfig } from "../config";
+import type { CostSource, HourlySource, Logger, UsageProvider } from "../ports";
+import { createAwsClients } from "./aws-clients";
+import { createCloudTrailLakeSource } from "./cloudtrail-lake";
+import { createCloudWatchSource } from "./cloudwatch";
+import { createCostExplorerSource } from "./cost-explorer";
+import { createProfileResolver } from "./profile-resolver";
 
-// Source: implementation-phases - Round 5. The Cost Explorer, CloudWatch and
-// CloudTrail Lake adapters are unit CL4, built against the user's captured
-// simulator data; until then the deployed entry has no source to call. The
-// stack is synthesised only (CL5), and the deploy waits for CL4, PR1 and
-// CL6, so this refusal is never reached in a deployed run.
+// Source: System Architecture - Collector code layout. The clients use the
+// default credential chain; nothing here calls AWS until a port is used.
 export type CollectorSources = {
   costs: CostSource;
   cloudWatch: UsageProvider;
@@ -15,8 +19,30 @@ export type CollectorSources = {
   prices: readonly BedrockPriceEntry[];
 };
 
-export function createSources(): CollectorSources {
-  throw new Error(
-    "The collector source adapters are not built yet (unit CL4); the collector cannot run.",
-  );
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function createSources(
+  config: CollectorConfig,
+  logger?: Logger,
+): CollectorSources {
+  const clients = createAwsClients(config);
+  const resolver = createProfileResolver({ client: clients.bedrock });
+  const cloudWatch = createCloudWatchSource({
+    client: clients.cloudWatch,
+    resolver,
+  });
+  return {
+    costs: createCostExplorerSource({ client: clients.costExplorer }),
+    cloudWatch,
+    hourly: cloudWatch,
+    cloudTrail: createCloudTrailLakeSource({
+      client: clients.cloudTrail,
+      eventDataStoreId: config.eventDataStoreId,
+      resolver,
+      wait: sleep,
+      ...(logger ? { logger } : {}),
+    }),
+    prices: BEDROCK_PRICES_AP_SOUTHEAST_2,
+  };
 }

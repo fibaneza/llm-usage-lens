@@ -101,8 +101,10 @@ export async function runCollector(
   deps: CollectorDeps,
 ): Promise<CollectorResult> {
   const started = deps.clock.now();
+  // Three UTC days: the day before yesterday is re-read while its cost may
+  // still be unfinalised (Two-Day Refresh Strategy, Measured; amended 2026-12-13).
   const range = {
-    from: utcDay(new Date(started.getTime() - DAY_MS)),
+    from: utcDay(new Date(started.getTime() - 2 * DAY_MS)),
     to: utcDay(started),
   };
   const accounts = await deps.registry.activeAccounts();

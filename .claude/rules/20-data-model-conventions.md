@@ -11,7 +11,10 @@ Source: `docs/specs/2026-05-15-data-model.md`.
    Cost Explorer) is exact; the rollup `cost` equals `Σ models[*].cost +
    Σ nonModel[*].cost` within 1e-6. Per-user and per-service cost is a
    proportional estimate and always carries `costEstimated: true`. Today's
-   rollup is `costFinalized: false`; yesterday's is `costFinalized: true`.
+   rollup is `costFinalized: false`; yesterday's is `costFinalized: true` only
+   when Cost Explorer has a row for every model with tokens that day, and a day two
+   UTC days old always is (System Architecture — *Measured*; amended 2026-12-13,
+   CL4, so the rule does not contradict the spec, Rule 00.4).
 4. **Model-first breakdown.** `DailyRollup.models` is keyed by canonical model
    ID. `byUser` and `byService` are nested *inside* each model entry — not at
    the top level.
