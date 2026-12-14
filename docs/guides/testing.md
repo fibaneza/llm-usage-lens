@@ -167,6 +167,13 @@ uncompiled route took about 3.3 s with seven workers compiling. Axe scans first 
 (`e2e/support/animations.ts`), because a scan mid-transition reads
 interpolated colours.
 
+**Run local e2e outside a sandbox** (found 2026-12-14). A Claude Code
+session whose Bash runs in a sandbox cannot start the e2e run: the warm-up
+times out before any test, because the sandbox limits localhost and the
+processes Chromium and the `next dev` servers need. The same command outside
+the sandbox passed on the same Mac (3 of 3, 34 s) and in a Linux container.
+It is not a repo defect; run `pnpm test:e2e` with the sandbox off.
+
 ### E2E table (unit ET1)
 
 Replaces the sentences that said e2e uses the seeded `bedrock-usage` table
