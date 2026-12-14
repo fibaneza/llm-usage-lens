@@ -1358,7 +1358,8 @@ bullets stay unticked until the user has pushed and CI is green.
 - [x] 7. **Docs `--` form:** `pnpm test:e2e <spec>` in `.claude/agents/playwright-ui-reviewer.md`, `.claude/commands/ui-review.md`, `.claude/commands/verify-phase.md` (docs only; no test)
 - [x] 8. **CommandMenu copy:** placeholder, `role="status"` error line, stale comment removed (Design System — FU1-D3; T-FU1-8)
 - ~~9. **An `internal-admin` may link a LiteLLM administrator** (D39)~~ *Dropped before landing (user, 2026-12-13): LK-D1, already on `main` (Access Control — *LiteLLM user links*), is kept; see Access Control D39.*
-- [ ] Verify: T-FU1-1, -2, -4, -5, -6, -8 green; the CI e2e of the touched specs green on `main`.
+- [x] Verify: T-FU1-1, -2, -4, -5, -6, -8 green; the CI e2e of the touched specs green on `main`.
+  *Ticked 2026-12-14: CI green on `main` at `3db2601` (quality, test, build, e2e, e2e-dev). CI's `e2e-dev` job is the browser check for T-FU1-1; the local browser run was not possible then because the warm-up timed out; the cause was the Claude sandbox, not the repo (testing guide — *E2E dev-server warm-up*, 2026-12-14). The stale-grant limit of FU1-D1 (app-stored grants are not part of the cache key) stays open.*
   *Numbering note (2026-12-09): T-FU1-3 and T-FU1-7 are unused; items 3 and 7 are configuration and docs with nothing to test.*
 
 Not part of this round: the deploy and the *One-Time AWS Setup*; the
