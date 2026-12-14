@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "capture": "tsx scripts/capture.ts",
-    "run:local": "tsx scripts/run-local.ts"
+    "run:local": "tsx scripts/run-local.ts",
+    "run:sandbox": "tsx scripts/run-sandbox.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock": "^3.1170.0",
