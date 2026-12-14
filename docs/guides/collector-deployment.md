@@ -22,13 +22,13 @@ Related documents:
 
 ```mermaid
 flowchart LR
-    subgraph MGMT["Management account (payer)"]
+    subgraph MGMT["Management account (payer), optional"]
         CER["CostExplorerReadRole<br/>infra/management/cost-explorer-read-role.yaml<br/>ce:GetCostAndUsage, ce:GetDimensionValues"]
     end
     subgraph OBS["Dev account (observability), ap-southeast-2"]
         F["LlmUsageLens-dev-Infra<br/>FoundationStack: bedrock-usage table, CMK,<br/>SSM parameters, registry marker (PB6)"]
         C["LlmUsageLens-dev-Collector<br/>CollectorStack: Lambda, role, log group,<br/>hourly rule, 2 alarms"]
-        EDS[("CloudTrail Lake<br/>event data store")]
+        EDS[("CloudTrail Lake<br/>event data store, optional")]
         CW[("CloudWatch<br/>AWS/Bedrock metrics")]
         SNS[["Existing SNS<br/>alarm topic"]]
     end
@@ -41,15 +41,29 @@ flowchart LR
     C -.->|alarms| SNS
 ```
 
-A dev account that is **not** in an AWS Organization, or is its own payer,
-works too: deploy the Cost Explorer role in the same account and give that
-account's id as `ObservabilityAccountId`.
+## Choose a shape
+
+The Cost Explorer role and the CloudTrail Lake store are **each optional**
+(Platform spec — *Inputs*, SC-D6 to SC-D8):
+
+| Shape | Context keys | You get | You give up |
+|---|---|---|---|
+| **Single dev account** (simplest) | `collectorEnabled=true` | Tokens and invocations from CloudWatch; Cost Explorer cost of the dev account, read with the collector's own role | Per-user and per-service breakdowns; other accounts' costs |
+| **+ Lake** | `eventDataStoreId=<id>` | Adds per-user and per-service breakdowns | Lake ingestion and scan charges |
+| **Organization** | `costExplorerRoleArn=<arn>` (+ `eventDataStoreId`) | Cost for every member account, through `CostExplorerReadRole` in the management account (step 1) | One stack in the management account |
+
+Without the role every run logs the warning `cost-explorer-own-account`;
+without the store, `cloudtrail-lake-skipped`. Both are expected for that shape.
+If the dev account is its own payer (not in an organization), its own role
+already sees all its costs, so step 1 is not needed.
 
 ## Deploy order
 
 ```mermaid
 flowchart TD
-    P["0. Prerequisites"] --> CER["1. CostExplorerReadRole<br/>(management account)"]
+    P["0. Prerequisites"] --> Q{"Organization<br/>cost?"}
+    Q -->|yes| CER["1. CostExplorerReadRole<br/>(management account)"]
+    Q -->|no| SY
     CER --> SY["2. Synth with the collector inputs"]
     SY --> F["3. FoundationStack<br/>(writes the registry marker)"]
     F --> R["4. Register the account"]
@@ -99,7 +113,7 @@ aws sts get-caller-identity                    # check you are in the dev accoun
 - [ ] An **SNS topic** for alarms (its ARN is `alarmTopicArn`). If none exists:
       `aws sns create-topic --name llm-usage-lens-dev-alarms --region ap-southeast-2`,
       then subscribe your email to it.
-- [ ] A **CloudTrail Lake event data store** in `ap-southeast-2` that receives
+- [ ] *Optional, for per-user and per-service data:* a **CloudTrail Lake event data store** in `ap-southeast-2` that receives
       Bedrock management events (its id is `eventDataStoreId`). In an
       organization it is the org store in the CloudTrail delegated
       administrator account; in a lone dev account an account-level store.
@@ -115,7 +129,10 @@ aws sts get-caller-identity                    # check you are in the dev accoun
 
 ---
 
-## 1. `CostExplorerReadRole` (management account)
+## 1. `CostExplorerReadRole` (management account; organization shape only)
+
+Skip this step for a single dev account: leave `costExplorerRoleArn` unset and
+the collector reads Cost Explorer with its own role.
 
 The template is committed at
 [`infra/management/cost-explorer-read-role.yaml`](../../infra/management/cost-explorer-read-role.yaml).
@@ -167,24 +184,27 @@ There is one CDK app for all three stacks, so synth needs the dashboard's
 context too ([dashboard-deployment.md](dashboard-deployment.md) §3), even if
 you deploy only the FoundationStack and the CollectorStack now. Keep the values
 in an uncommitted file, for example `infra/cdk.context.local.json`, or pass
-them with `-c`. The two collector keys turn the CollectorStack on; one alone
-fails synth (Platform spec — *Inputs*):
+them with `-c`. Any collector key, or `collectorEnabled=true`, turns the
+CollectorStack on (Platform spec — *Inputs*):
 
 | Key | Value |
 |---|---|
 | `env` | `dev` |
 | `account` | the dev account id |
 | `alarmTopicArn` | the SNS topic of step 0 |
-| `costExplorerRoleArn` | the ARN printed in step 1 |
-| `eventDataStoreId` | the bare Lake store id |
+| `collectorEnabled` | `true` (needed only when neither key below is set) |
+| `costExplorerRoleArn` | *optional:* the ARN printed in step 1 |
+| `eventDataStoreId` | *optional:* the bare Lake store id |
 | the other dashboard keys | as in the deployment guide |
 
 ```sh
 cd infra
+# Single dev account:
 pnpm exec cdk synth --profile <dev-profile> \
-  -c env=dev -c account=<dev-account-id> \
-  -c costExplorerRoleArn=<costExplorerRoleArn> -c eventDataStoreId=<eds-id> \
+  -c env=dev -c account=<dev-account-id> -c collectorEnabled=true \
   -c alarmTopicArn=<topic-arn> ...        # + the dashboard keys
+# Organization: replace collectorEnabled with
+#   -c costExplorerRoleArn=<costExplorerRoleArn> -c eventDataStoreId=<eds-id>
 pnpm exec cdk ls ...                      # lists LlmUsageLens-dev-Infra, -App, -Collector
 ```
 
@@ -256,8 +276,10 @@ sim --action-names dynamodb:Query --resource-arns "$IDX"
 # c) implicitDeny: no key
 sim --action-names dynamodb:Scan --resource-arns "${IDX%/index/GSI1}"
 # d) implicitDeny: no Scan
+# e) with costExplorerRoleArn: allowed, the one cross-account hop
 sim --action-names sts:AssumeRole --resource-arns <costExplorerRoleArn>
-# e) allowed: the one cross-account hop
+# e) without it: allowed, Cost Explorer with the collector's own role
+sim --action-names ce:GetCostAndUsage ce:GetDimensionValues --resource-arns '*'
 ```
 
 Any other answer: stop. The fix is a spec change, never a broader grant.
@@ -280,10 +302,10 @@ Explorer once a day*, CE1):
 
 | Invoked | Run | Cost Explorer |
 |---|---|---|
-| 12:00–12:59 UTC (23:00–23:59 AEDT, 22:00–22:59 AEST) | daily cost run, last three UTC days | assumes `CostExplorerReadRole` |
+| 12:00–12:59 UTC (23:00–23:59 AEDT, 22:00–22:59 AEST) | daily cost run, last three UTC days | through `CostExplorerReadRole`, or the collector's own role without it |
 | any other hour | hourly run, today only | not called; today is priced from the price table |
 
-So the first manual run usually does **not** exercise the Cost Explorer role.
+So the first manual run usually does **not** call Cost Explorer.
 The scheduled 12:00 UTC run does; check its log the next morning, or invoke by
 hand in that hour.
 
@@ -294,7 +316,8 @@ hand in that hour.
 - [ ] The log ends with `runComplete`; no `AccountRegistryNotMigratedError`,
       no `AccessDenied`.
 - [ ] After the 12:00 UTC run: no `AccessDenied` on `sts:AssumeRole` or on
-      `ce:*`.
+      `ce:*`. The warnings `cost-explorer-own-account` and
+      `cloudtrail-lake-skipped` are expected when that key is unset.
 - [ ] Dashboard **Settings → Sync and data** shows the new last run, in Sydney time.
 - [ ] Overview shows today for the dev account. A model with no price shows
       "price missing", not `$0.00` (PM1).
@@ -304,7 +327,7 @@ hand in that hour.
 **Cost of a dev deploy** (CLAUDE.md — *Cost posture*): Lambda and EventBridge
 at 24 runs a day are within the free tier for most accounts; Cost Explorer is
 about $0.01 per call, about $1.20 a month at one daily run; CloudTrail Lake
-ingestion and scans; the CMK ($1 a month, created by the FoundationStack);
+ingestion and scans, only with a store; the CMK ($1 a month, created by the FoundationStack);
 CloudWatch Logs for 90 days.
 
 ---

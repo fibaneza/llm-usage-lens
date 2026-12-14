@@ -267,8 +267,9 @@ describe("parseAppInputs litellmUserSyncSchedule", () => {
   });
 });
 
-// Platform spec - "Inputs" (unit CL5): the collector inputs are an optional
-// pair; both absent builds no CollectorStack. Placeholder ids (Rule 50.9).
+// Platform spec - "Inputs" (unit CL5; amended unit SC1, SC-D6 to SC-D8): each
+// collector input is optional on its own; none set and no collectorEnabled
+// builds no CollectorStack. Placeholder ids (Rule 50.9).
 describe("parseAppInputs collector inputs", () => {
   const CE = "arn:aws:iam::111122223333:role/CostExplorerReadRole";
   const EDS = "00000000-0000-0000-0000-000000000000";
@@ -295,7 +296,44 @@ describe("parseAppInputs collector inputs", () => {
   });
 
   it.each([
-    ["one of the pair alone", { costExplorerRoleArn: CE }],
+    [
+      "the role alone",
+      { costExplorerRoleArn: CE },
+      { costExplorerRoleArn: CE },
+    ],
+    ["the store alone", { eventDataStoreId: EDS }, { eventDataStoreId: EDS }],
+    ["collectorEnabled=true alone", { collectorEnabled: "true" }, {}],
+    [
+      "collectorEnabled=true with empty keys",
+      {
+        collectorEnabled: "true",
+        costExplorerRoleArn: "",
+        eventDataStoreId: "",
+      },
+      {},
+    ],
+  ])("SC-D6 to SC-D8: builds the collector from %s", (_name, extra, want) => {
+    expect(
+      parseAppInputs({ ...contextFor("import"), ...extra }).collector,
+    ).toEqual(want);
+  });
+
+  it("SC-D8: collectorEnabled=false alone builds no collector", () => {
+    expect(
+      parseAppInputs({ ...contextFor("import"), collectorEnabled: "false" })
+        .collector,
+    ).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "collectorEnabled=false with a collector key (SC-D8)",
+      { collectorEnabled: "false", eventDataStoreId: EDS },
+    ],
+    [
+      "a collectorEnabled that is not true or false",
+      { collectorEnabled: "yes" },
+    ],
     [
       "a role ARN that is not an IAM role",
       {

@@ -92,15 +92,17 @@ table name and ARN and the CMK ARN from the FoundationStack's SSM parameters
 (`/llm-usage-lens/<env>/infra/*`), never from CloudFormation exports. Undeploying
 the collector never touches the table.
 
-The CollectorStack exists in the CDK app only when both collector inputs are
-set (Platform spec — *Inputs*):
+The CollectorStack exists in the CDK app when either collector key is set or
+`collectorEnabled=true`; each key is optional on its own (Platform spec —
+*Inputs*, SC-D6 to SC-D8; unit SC1, 2026-12-14, previously a required pair):
 
-| Context key | Example | Notes |
-|---|---|---|
-| `costExplorerRoleArn` | `arn:aws:iam::000000000000:role/CostExplorerReadRole` | The role of §5a, in the management account |
-| `eventDataStoreId` | the CloudTrail Lake event data store id | Letters, digits, `-`, `_` only (it enters the Lake query text) |
+| Context key | Example | Notes | Unset |
+|---|---|---|---|
+| `costExplorerRoleArn` | `arn:aws:iam::000000000000:role/CostExplorerReadRole` | The role of §5a, in the management account: the organization option | Cost Explorer with the collector's own role (`ce:GetCostAndUsage`, `ce:GetDimensionValues`); costs of that account only; every run logs `cost-explorer-own-account` |
+| `eventDataStoreId` | the CloudTrail Lake event data store id | Letters, digits, `-`, `_` only (it enters the Lake query text) | No Lake query; per-user and per-service breakdowns stay empty; every run logs `cloudtrail-lake-skipped` |
+| `collectorEnabled` | `true` | Builds the collector with neither key | `false` with a key fails synth |
 
-With them set, the FoundationStack also lets the collector role past the table
+With a CollectorStack, the FoundationStack also lets the collector role past the table
 resource policy and grants it key use on the CMK, so the FoundationStack is
 redeployed first.
 
@@ -112,9 +114,10 @@ are inlined, because a `workspace:*` package cannot be resolved at runtime.
 **What the role may do** (System Architecture — *IAM Architecture*; asserted by
 `infra/test/collector-stack.test.ts`, T-CL28): CloudWatch `GetMetricData` and
 `ListMetrics`; CloudTrail Lake `StartQuery` and `GetQueryResults` on the one
-event data store; Bedrock `GetInferenceProfile`, `ListTagsForResource` and
+event data store (only with `eventDataStoreId`); Bedrock `GetInferenceProfile`, `ListTagsForResource` and
 `GetProvisionedModelThroughput` on Sydney profile and provisioned-model ARNs;
-`sts:AssumeRole` on `CostExplorerReadRole` only; DynamoDB `PutItem` and
+`sts:AssumeRole` on `CostExplorerReadRole` only (with `costExplorerRoleArn`;
+without it, `ce:GetCostAndUsage` and `ce:GetDimensionValues` instead); DynamoDB `PutItem` and
 `BatchWriteItem` on `ACCT#*` and `SYSTEM`, `GetItem` and `Query` on `ACCT#*`,
 `Query` on `index/GSI1` for the `ACCOUNTS` partition only (the account
 registry, unit CL6), `GetItem` on `SYSTEM` (the PERF-1b migration marker) and
@@ -269,6 +272,8 @@ scoped to the CollectorStack, is part of the Phase 6 deploy tasks
 | The function logs "source adapters are not built yet" | Unit CL4 has not landed; the stack must not be deployed before it |
 | The function fails at start with `Invalid collector environment: AWS_REGION` | The stack was deployed outside `ap-southeast-2` (Rule 50.7) |
 | `AccessDenied` assuming `CostExplorerReadRole` | The role's trust does not name `llm-usage-lens-<env>-collector` (the stack of §5a was deployed with another `AppEnv`), or that stack is not deployed |
+| Warning `cost-explorer-own-account` in every run | Expected without `costExplorerRoleArn`: only the collector account's costs. Deploy §5a and set the key for the organization |
+| Warning `cloudtrail-lake-skipped` in every run | Expected without `eventDataStoreId`: no per-user or per-service breakdown |
 | `AccessDeniedException` on `ce:GetDimensionValues` | The role predates unit SC1 (it allowed only `GetCostAndUsage`): update the stack from the committed template |
 | `AccessDeniedException` from DynamoDB | The FoundationStack was not redeployed with the collector keys, so the table resource policy does not list the collector role |
 | Deploy fails setting reserved concurrency | The account's unreserved concurrency would fall below 10; raise the Lambda concurrency quota |

@@ -96,3 +96,53 @@ describe("createAwsClients - Cost Explorer assumes the management-account role (
     );
   });
 });
+
+// Platform spec - Inputs, SC-D6 and SC-D7 (unit SC1, user 2026-12-14).
+describe("optional collector inputs (SC-D6, SC-D7)", () => {
+  const bare = loadConfig({
+    DYNAMODB_TABLE_NAME: "bedrock-usage",
+    AWS_REGION: "ap-southeast-2",
+  });
+  const logged = () => {
+    const warn = vi.fn();
+    return { logger: { info: vi.fn(), warn }, warn };
+  };
+
+  it("SC-D6: without the role, assumes no role for Cost Explorer", () => {
+    const assumeRole = vi.fn();
+    createAwsClients(bare, { assumeRole });
+    expect(assumeRole).not.toHaveBeenCalled();
+  });
+
+  it("SC-D6: with the role, assumes it for Cost Explorer", () => {
+    const assumeRole = vi.fn(() => async () => ({
+      accessKeyId: "x",
+      secretAccessKey: "y",
+    }));
+    createAwsClients(config, { assumeRole });
+    expect(assumeRole).toHaveBeenCalledWith(
+      expect.objectContaining({ roleArn: config.costExplorerRoleArn }),
+    );
+  });
+
+  it("SC-D6: without the role, warns that Cost Explorer covers the collector's own account", () => {
+    const { logger, warn } = logged();
+    createSources(bare, logger);
+    expect(warn).toHaveBeenCalledWith("cost-explorer-own-account");
+  });
+
+  it("SC-D7: without the store, skips CloudTrail Lake with a warning and returns no usage", async () => {
+    const { logger, warn } = logged();
+    const sources = createSources(bare, logger);
+    expect(warn).toHaveBeenCalledWith("cloudtrail-lake-skipped");
+    await expect(
+      sources.cloudTrail.usage([], { from: "2026-12-14", to: "2026-12-14" }),
+    ).resolves.toEqual([]);
+  });
+
+  it("SC-D6, SC-D7: with both inputs, logs neither warning", () => {
+    const { logger, warn } = logged();
+    createSources(config, logger);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

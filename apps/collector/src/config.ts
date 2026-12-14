@@ -14,9 +14,23 @@ const RETENTION_MAX = 3650;
 const EnvSchema = z.object({
   DYNAMODB_TABLE_NAME: z.string().min(1),
   AWS_REGION: z.literal(COLLECTOR_REGION),
-  COST_EXPLORER_ROLE_ARN: z.string().regex(/^arn:aws:iam::\d{12}:role\/\S+$/),
+  // Both optional (Platform - Inputs, SC-D6, SC-D7): no role means Cost
+  // Explorer with the collector's own role; no store means no Lake query.
+  COST_EXPLORER_ROLE_ARN: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .regex(/^arn:aws:iam::\d{12}:role\/\S+$/)
+      .optional(),
+  ),
   // Enters the CloudTrail Lake query text: no quote, space or other character.
-  EVENT_DATA_STORE_ID: z.string().regex(/^[A-Za-z0-9_-]+$/),
+  EVENT_DATA_STORE_ID: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .optional(),
+  ),
   USAGE_SOURCE: z.preprocess(
     unsetIfEmpty,
     z.enum(["cloudwatch", "otel"]).default("cloudwatch"),
@@ -36,8 +50,8 @@ const EnvSchema = z.object({
 export type CollectorConfig = {
   tableName: string;
   region: typeof COLLECTOR_REGION;
-  costExplorerRoleArn: string;
-  eventDataStoreId: string;
+  costExplorerRoleArn?: string;
+  eventDataStoreId?: string;
   usageSource: "cloudwatch" | "otel";
   retentionDays: number;
   endpoint?: string;
@@ -57,8 +71,12 @@ export function loadConfig(
   return {
     tableName: value.DYNAMODB_TABLE_NAME,
     region: value.AWS_REGION,
-    costExplorerRoleArn: value.COST_EXPLORER_ROLE_ARN,
-    eventDataStoreId: value.EVENT_DATA_STORE_ID,
+    ...(value.COST_EXPLORER_ROLE_ARN
+      ? { costExplorerRoleArn: value.COST_EXPLORER_ROLE_ARN }
+      : {}),
+    ...(value.EVENT_DATA_STORE_ID
+      ? { eventDataStoreId: value.EVENT_DATA_STORE_ID }
+      : {}),
     usageSource: value.USAGE_SOURCE,
     retentionDays: value.DAILY_ROLLUP_RETENTION_DAYS,
     ...(value.DYNAMODB_ENDPOINT ? { endpoint: value.DYNAMODB_ENDPOINT } : {}),

@@ -328,9 +328,9 @@ before the CollectorStack exists — Platform spec, *Data isolation*.)*
 Permissions (exactly these; asserted by `infra/test/collector-stack.test.ts`,
 T-CL28):
 - `cloudwatch:GetMetricData`, `cloudwatch:ListMetrics` — cross-account observability queries (the observability account is the monitoring account); neither supports a resource-level permission
-- `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries, on the one event data store (`eventDataStoreId`)
+- `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries, on the one event data store (`eventDataStoreId`); absent when `eventDataStoreId` is unset, and the run then skips the Lake source (Platform — SC-D7)
 - `bedrock:GetInferenceProfile`, `bedrock:ListTagsForResource` on `ap-southeast-2` inference-profile and application-inference-profile ARNs of any account, and `bedrock:GetProvisionedModelThroughput` on `ap-southeast-2` provisioned-model ARNs — profile ARN to model (*Proposed collector amendments*, item 1) and the service tag (*Inference profile tag resolution*); validate the cross-account calls against a sample event in Phase 6
-- `sts:AssumeRole` on `arn:aws:iam::{managementAccountId}:role/CostExplorerReadRole`
+- `sts:AssumeRole` on `arn:aws:iam::{managementAccountId}:role/CostExplorerReadRole` — only when `costExplorerRoleArn` is set; without it, `ce:GetCostAndUsage` and `ce:GetDimensionValues` on `*` instead (the collector's own account scope; unit SC1, user, 2026-12-14; Platform — SC-D6)
 - `dynamodb:PutItem`, `dynamodb:BatchWriteItem` on the `bedrock-usage` table, `dynamodb:LeadingKeys` ∈ `ACCT#*`, `SYSTEM`; `dynamodb:GetItem`, `dynamodb:Query` on the table, `dynamodb:LeadingKeys` ∈ `ACCT#*`; `dynamodb:Query` on `index/GSI1` only, `dynamodb:LeadingKeys` ∈ `ACCOUNTS` (the registry read); `dynamodb:GetItem` only on the table, `dynamodb:LeadingKeys` ∈ `SYSTEM` (the migration marker); no `dynamodb:Scan` (unit CL6, T-CL33; *Superseded 2026-12-09:* until CL6 the role held `dynamodb:Scan` on the table for the CL3 registry reader)
 - `kms:Decrypt`, `kms:GenerateDataKey` on the CMK that encrypts the table
 - `logs:CreateLogStream`, `logs:PutLogEvents` on its own log group `/llm-usage-lens/<env>/collector` — no `logs:CreateLogGroup`, because the stack creates the group (agent decision, CL5)

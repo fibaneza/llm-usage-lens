@@ -59,13 +59,18 @@ export function createAwsClients(
 ) {
   const assumeRole = deps.assumeRole ?? stsAssumeRole;
   return {
+    // Without the role, the collector's own credentials (Platform - SC-D6).
     costExplorer: new CostExplorerClient({
       region: COST_EXPLORER_REGION,
-      credentials: assumeRole({
-        roleArn: config.costExplorerRoleArn,
-        roleSessionName: ROLE_SESSION_NAME,
-        region: COST_EXPLORER_REGION,
-      }),
+      ...(config.costExplorerRoleArn
+        ? {
+            credentials: assumeRole({
+              roleArn: config.costExplorerRoleArn,
+              roleSessionName: ROLE_SESSION_NAME,
+              region: COST_EXPLORER_REGION,
+            }),
+          }
+        : {}),
     }),
     cloudWatch: new CloudWatchClient({ region: config.region }),
     cloudTrail: new CloudTrailClient({ region: config.region }),

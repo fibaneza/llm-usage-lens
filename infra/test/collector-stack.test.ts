@@ -18,12 +18,17 @@ export const CE_ROLE_ARN =
 export const EVENT_DATA_STORE_ID = "00000000-0000-0000-0000-000000000000";
 
 // Skips esbuild here; the bundle itself is T-CL30 (collector-bundle.test.ts).
-export function synthCollector(env: "dev" | "prod" = "dev"): Template {
+export function synthCollector(
+  env: "dev" | "prod" = "dev",
+  inputs: { costExplorerRoleArn?: string; eventDataStoreId?: string } = {
+    costExplorerRoleArn: CE_ROLE_ARN,
+    eventDataStoreId: EVENT_DATA_STORE_ID,
+  },
+): Template {
   const app = new App({ context: { "aws:cdk:bundling-stacks": [] } });
   const stack = new CollectorStack(app, "Collector", {
     appEnv: env,
-    costExplorerRoleArn: CE_ROLE_ARN,
-    eventDataStoreId: EVENT_DATA_STORE_ID,
+    ...inputs,
     alarmTopicArn: TOPIC_ARN,
     env: { account: ACCOUNT, region: REGION },
   });
@@ -279,3 +284,48 @@ describe.each(["dev", "prod"] as const)(
     });
   },
 );
+
+// Platform spec - Inputs, SC-D6 and SC-D7 (unit SC1, user 2026-12-14): each
+// collector input is optional on its own.
+describe("CollectorStack with optional collector inputs (SC-D6, SC-D7)", () => {
+  const variablesOf = (t: Template): Json => {
+    const [fn] = Object.values(t.findResources("AWS::Lambda::Function"));
+    return (fn?.Properties as Json).Environment.Variables as Json;
+  };
+
+  it("SC-D6: without the role, grants its own Cost Explorer reads and no sts:AssumeRole", () => {
+    const t = synthCollector("dev", { eventDataStoreId: EVENT_DATA_STORE_ID });
+    const statements = roleStatements(t);
+    const actions = statements.flatMap(actionsOf);
+    expect(actions).not.toContain("sts:AssumeRole");
+    const ce = statements.filter((st) =>
+      actionsOf(st).some((a) => a.startsWith("ce:")),
+    );
+    expect(ce).toHaveLength(1);
+    expect(actionsOf(ce[0] as Json).sort()).toEqual([
+      "ce:GetCostAndUsage",
+      "ce:GetDimensionValues",
+    ]);
+    expect((ce[0] as Json).Resource).toBe("*");
+    expect(variablesOf(t).COST_EXPLORER_ROLE_ARN).toBeUndefined();
+  });
+
+  it("SC-D6: with the role, grants no ce:* action to the collector role", () => {
+    const actions = roleStatements(synthCollector("dev")).flatMap(actionsOf);
+    expect(actions.some((a) => a.startsWith("ce:"))).toBe(false);
+  });
+
+  it("SC-D7: without the event data store, grants no CloudTrail action and sets no store id", () => {
+    const t = synthCollector("dev", { costExplorerRoleArn: CE_ROLE_ARN });
+    const actions = roleStatements(t).flatMap(actionsOf);
+    expect(actions.some((a) => a.startsWith("cloudtrail:"))).toBe(false);
+    expect(variablesOf(t).EVENT_DATA_STORE_ID).toBeUndefined();
+    expect(variablesOf(t).COST_EXPLORER_ROLE_ARN).toBe(CE_ROLE_ARN);
+  });
+
+  it("SC-D6, SC-D7: with neither, the environment holds only the table name", () => {
+    expect(Object.keys(variablesOf(synthCollector("dev", {})))).toEqual([
+      "DYNAMODB_TABLE_NAME",
+    ]);
+  });
+});
