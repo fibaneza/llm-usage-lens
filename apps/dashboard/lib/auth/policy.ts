@@ -1,4 +1,5 @@
 import {
+  canonicalUsageIdentity,
   DEFAULT_DEPARTMENT_VISIBILITY,
   DEFAULT_TEAM_VISIBILITY,
   isAdminScopeSuspended,
@@ -235,8 +236,13 @@ export function can(scope: Scope, action: "read", resource: Resource): boolean {
     case "user-row": {
       const level = effectiveUserLevel(scope, resource);
       if (level === "all") return true;
+      // Access Control - Canonical usage identity, fix AK2
       return (
-        level === "own" && scope.usageKeys.has(resource.usageKey.toLowerCase())
+        level === "own" &&
+        (scope.usageKeys.has(resource.usageKey.toLowerCase()) ||
+          scope.usageKeys.has(
+            canonicalUsageIdentity(resource.usageKey).key.toLowerCase(),
+          ))
       );
     }
   }
