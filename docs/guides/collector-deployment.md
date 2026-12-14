@@ -52,6 +52,9 @@ The Cost Explorer role and the CloudTrail Lake store are **each optional**
 | **+ Lake** | `eventDataStoreId=<id>` | Adds per-user and per-service breakdowns | Lake ingestion and scan charges |
 | **Organization** | `costExplorerRoleArn=<arn>` (+ `eventDataStoreId`) | Cost for every member account, through `CostExplorerReadRole` in the management account (step 1) | One stack in the management account |
 
+Without the role, register **only the dev account** in step 4: Cost
+Explorer then has no rows for any other registered account, so those
+accounts' days keep the price-table estimate (Rule 20.3, Platform — SC-D6).
 Without the role every run logs the warning `cost-explorer-own-account`;
 without the store, `cloudtrail-lake-skipped`. Both are expected for that shape.
 If the dev account is its own payer (not in an organization), its own role
@@ -218,7 +221,7 @@ Synth bundles the Lambda with esbuild and makes no AWS change.
 pnpm exec cdk deploy LlmUsageLens-dev-Infra --profile <dev-profile> ...   # same -c keys
 ```
 
-With the collector keys set, this deploy also adds the collector role to the
+With a collector key or `collectorEnabled=true` set, this deploy also adds the collector role to the
 table's resource policy and the CMK key policy. If the FoundationStack already
 exists without them, redeploy it now; otherwise the first run fails with
 `AccessDeniedException` from DynamoDB.
@@ -339,7 +342,7 @@ pnpm exec cdk destroy LlmUsageLens-dev-Collector --exclusively --profile <dev-pr
 ```
 
 The table and its data stay (FoundationStack). To remove the collector's access
-to the table, drop the two collector keys and redeploy the FoundationStack. To
+to the table, drop the collector keys and `collectorEnabled` and redeploy the FoundationStack. To
 remove the Cost Explorer role:
 
 ```sh

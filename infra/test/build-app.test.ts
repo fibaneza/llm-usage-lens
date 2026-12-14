@@ -88,7 +88,7 @@ describe("buildApp with the collector", () => {
 // Platform spec - Inputs, SC-D8 (unit SC1): collectorEnabled builds the
 // collector with neither collector key.
 describe("buildApp with collectorEnabled only", () => {
-  it("SC-D8: builds the CollectorStack and lets its role past the table policy", () => {
+  it("SC-D8: builds the CollectorStack", () => {
     const { collector } = buildApp(new App(), {
       ...contextFor("import"),
       collectorEnabled: "true",

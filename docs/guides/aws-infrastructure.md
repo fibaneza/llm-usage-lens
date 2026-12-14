@@ -205,7 +205,8 @@ step-by-step dev runbook is [collector-deployment.md](collector-deployment.md).
 ### 5b. FoundationStack, then the CollectorStack (observability account)
 
 The CDK context is the dashboard's (see
-[dashboard-deployment.md](dashboard-deployment.md)) plus the two collector keys:
+[dashboard-deployment.md](dashboard-deployment.md)) plus the collector keys, each
+optional, or `collectorEnabled=true` (§3); the organization shape:
 
 ```sh
 cd infra
@@ -275,7 +276,7 @@ scoped to the CollectorStack, is part of the Phase 6 deploy tasks
 | Warning `cost-explorer-own-account` in every run | Expected without `costExplorerRoleArn`: only the collector account's costs. Deploy §5a and set the key for the organization |
 | Warning `cloudtrail-lake-skipped` in every run | Expected without `eventDataStoreId`: no per-user or per-service breakdown |
 | `AccessDeniedException` on `ce:GetDimensionValues` | The role predates unit SC1 (it allowed only `GetCostAndUsage`): update the stack from the committed template |
-| `AccessDeniedException` from DynamoDB | The FoundationStack was not redeployed with the collector keys, so the table resource policy does not list the collector role |
+| `AccessDeniedException` from DynamoDB | The FoundationStack was not redeployed with the collector keys or `collectorEnabled=true`, so the table resource policy does not list the collector role |
 | Deploy fails setting reserved concurrency | The account's unreserved concurrency would fall below 10; raise the Lambda concurrency quota |
 | `SyncStatus` never updates | The run fails before step 7 — check the log group and the `CollectorErrorsAlarm` |
 | Today's cost is 0 | Expected if Cost Explorer has no rows yet; the token-based fallback fills it when the price table has entries (unit PR1) |
