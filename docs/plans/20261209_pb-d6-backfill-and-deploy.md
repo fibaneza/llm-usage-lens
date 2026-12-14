@@ -130,7 +130,7 @@ flowchart TD
 ### 1. FoundationStack
 
 - [ ] `pnpm exec cdk deploy LlmUsageLens-<env>-Infra` with the dashboard and
-      collector context keys (aws-infrastructure — *5b*).
+      collector context keys ([aws-infrastructure.md](../guides/aws-infrastructure.md) §5b).
 - [ ] With (C): confirm the marker exists, read-only, as break-glass or from
       the dashboard's first account list (step 3). Expected item:
       `PK = SYSTEM`, `SK = MIGRATION#ACCOUNT_REGISTRY`.
@@ -143,8 +143,11 @@ flowchart TD
 
 ### 4. CostExplorerReadRole (management account)
 
-- [ ] Deploy the template in aws-infrastructure — *5a* with
-      `CollectorRoleName=llm-usage-lens-<env>-collector`.
+- [ ] Deploy the committed template `infra/management/cost-explorer-read-role.yaml`
+      with `ObservabilityAccountId=<observability-account-id> AppEnv=<env>`
+      ([collector-deployment.md](../guides/collector-deployment.md) step 1;
+      amended 2026-12-14, unit SC1: previously a hand-saved snippet with a
+      `CollectorRoleName` parameter).
 
 ### 5. CollectorStack
 
@@ -210,7 +213,7 @@ aws logs tail /llm-usage-lens/<env>/collector --since 10m \
       no price show "price missing" (PM1), not `$0.00`.
 - [ ] Error alarm is `OK`; the next hourly run also succeeds.
 - [ ] Rollback if needed: `cdk destroy LlmUsageLens-<env>-Collector
-      --exclusively` (the table and its data stay; aws-infrastructure §6).
+      --exclusively` (the table and its data stay; [aws-infrastructure.md](../guides/aws-infrastructure.md) §6).
 
 ## 5. Decision asked of the user
 

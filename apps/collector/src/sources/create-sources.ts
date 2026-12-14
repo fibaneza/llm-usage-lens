@@ -19,6 +19,8 @@ export type CollectorSources = {
   prices: readonly BedrockPriceEntry[];
 };
 
+const noUsage: UsageProvider = { usage: async () => [] };
+
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -32,17 +34,31 @@ export function createSources(
     client: clients.cloudWatch,
     resolver,
   });
-  return {
-    costs: createCostExplorerSource({ client: clients.costExplorer }),
-    cloudWatch,
-    hourly: cloudWatch,
-    cloudTrail: createCloudTrailLakeSource({
+  // Platform - Inputs, SC-D6: without the role, Cost Explorer answers for
+  // the collector's own account only (the whole organization only when the
+  // collector runs in the management account).
+  if (config.costExplorerRoleArn === undefined) {
+    logger?.warn("cost-explorer-own-account");
+  }
+  // SC-D7: without the store, no Lake query; per-user and per-service stay
+  // empty, as in scripts/run-sandbox.ts.
+  let cloudTrail: UsageProvider = noUsage;
+  if (config.eventDataStoreId === undefined) {
+    logger?.warn("cloudtrail-lake-skipped");
+  } else {
+    cloudTrail = createCloudTrailLakeSource({
       client: clients.cloudTrail,
       eventDataStoreId: config.eventDataStoreId,
       resolver,
       wait: sleep,
       ...(logger ? { logger } : {}),
-    }),
+    });
+  }
+  return {
+    costs: createCostExplorerSource({ client: clients.costExplorer }),
+    cloudWatch,
+    hourly: cloudWatch,
+    cloudTrail,
     prices: BEDROCK_PRICES_AP_SOUTHEAST_2,
   };
 }

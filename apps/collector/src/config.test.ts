@@ -48,6 +48,21 @@ describe("loadConfig - a valid environment (T-CL19)", () => {
     });
   });
 
+  // Platform spec - Inputs, SC-D6 and SC-D7 (unit SC1): each is optional.
+  it.each([
+    ["absent", undefined],
+    ["empty", ""],
+  ])(
+    "SC-D6, SC-D7: leaves out COST_EXPLORER_ROLE_ARN and EVENT_DATA_STORE_ID when %s",
+    (_name, value) => {
+      const config = loadConfig(
+        withEnv({ COST_EXPLORER_ROLE_ARN: value, EVENT_DATA_STORE_ID: value }),
+      );
+      expect(config).not.toHaveProperty("costExplorerRoleArn");
+      expect(config).not.toHaveProperty("eventDataStoreId");
+    },
+  );
+
   it("defaults USAGE_SOURCE to cloudwatch, the v1 default, when unset", () => {
     expect(loadConfig(withEnv({ USAGE_SOURCE: undefined })).usageSource).toBe(
       "cloudwatch",
@@ -70,8 +85,8 @@ describe("loadConfig - fail fast on a bad environment (T-CL19, Rules 50.7, 60.19
     ["DYNAMODB_TABLE_NAME", undefined],
     ["DYNAMODB_TABLE_NAME", ""],
     ["AWS_REGION", undefined],
-    ["COST_EXPLORER_ROLE_ARN", undefined],
-    ["EVENT_DATA_STORE_ID", undefined],
+    // COST_EXPLORER_ROLE_ARN and EVENT_DATA_STORE_ID are optional since unit
+    // SC1 (Platform - SC-D6, SC-D7); a malformed value is still refused below.
   ])(
     "refuses a missing or empty %s (%j), naming the variable",
     (name, value) => {

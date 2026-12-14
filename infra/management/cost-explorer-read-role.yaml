@@ -1,0 +1,69 @@
+# CostExplorerReadRole: read-only Cost Explorer access for the LLM Usage Lens
+# collector. Deployed once, as plain CloudFormation, in the AWS Organizations
+# management account (System Architecture - "Cost Explorer Role (Management
+# Account)"; Platform spec - "IaC layout", SC-D1).
+#
+# No account id is written here (Rule 50.9): the observability account id is a
+# parameter given at deploy time. Runbook: docs/guides/collector-deployment.md.
+# Tests: infra/test/cost-explorer-read-role.test.ts.
+#
+# Long-form intrinsics (Fn::Sub, Fn::GetAtt) on purpose: any YAML parser reads
+# the file, so the test needs no CloudFormation tag schema.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Read-only Cost Explorer access for the LLM Usage Lens collector (CostExplorerReadRole)
+
+Parameters:
+  ObservabilityAccountId:
+    Type: String
+    Description: The account that runs the collector (the dashboard's account)
+    AllowedPattern: "^[0-9]{12}$"
+    ConstraintDescription: twelve digits
+  AppEnv:
+    Type: String
+    Description: The collector environment this role trusts (role llm-usage-lens-<AppEnv>-collector)
+    AllowedValues:
+      - dev
+      - prod
+
+Resources:
+  CostExplorerReadRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CostExplorerReadRole
+      Description: Assumed by the LLM Usage Lens collector to read Cost Explorer
+      MaxSessionDuration: 3600
+      # The trust names the observability account root and narrows it by
+      # aws:PrincipalArn, so this role can be created before or after the
+      # collector role exists (System Architecture, amended 2026-12-09, CL5).
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS:
+                Fn::Sub: "arn:${AWS::Partition}:iam::${ObservabilityAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn:
+                  Fn::Sub: "arn:${AWS::Partition}:iam::${ObservabilityAccountId}:role/llm-usage-lens-${AppEnv}-collector"
+      Policies:
+        - PolicyName: cost-explorer-read
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # The two calls of apps/collector/src/sources/cost-explorer.ts.
+              # Cost Explorer has no resource-level permissions, so "*".
+              - Effect: Allow
+                Action:
+                  - ce:GetCostAndUsage
+                  - ce:GetDimensionValues
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Description: The CollectorStack's costExplorerRoleArn context value
+    Value:
+      Fn::GetAtt:
+        - CostExplorerReadRole
+        - Arn

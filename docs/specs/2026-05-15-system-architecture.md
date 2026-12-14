@@ -328,9 +328,9 @@ before the CollectorStack exists — Platform spec, *Data isolation*.)*
 Permissions (exactly these; asserted by `infra/test/collector-stack.test.ts`,
 T-CL28):
 - `cloudwatch:GetMetricData`, `cloudwatch:ListMetrics` — cross-account observability queries (the observability account is the monitoring account); neither supports a resource-level permission
-- `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries, on the one event data store (`eventDataStoreId`)
+- `cloudtrail:StartQuery`, `cloudtrail:GetQueryResults` — local CloudTrail Lake queries, on the one event data store (`eventDataStoreId`); absent when `eventDataStoreId` is unset, and the run then skips the Lake source (Platform — SC-D7)
 - `bedrock:GetInferenceProfile`, `bedrock:ListTagsForResource` on `ap-southeast-2` inference-profile and application-inference-profile ARNs of any account, and `bedrock:GetProvisionedModelThroughput` on `ap-southeast-2` provisioned-model ARNs — profile ARN to model (*Proposed collector amendments*, item 1) and the service tag (*Inference profile tag resolution*); validate the cross-account calls against a sample event in Phase 6
-- `sts:AssumeRole` on `arn:aws:iam::{managementAccountId}:role/CostExplorerReadRole`
+- `sts:AssumeRole` on `arn:aws:iam::{managementAccountId}:role/CostExplorerReadRole` — only when `costExplorerRoleArn` is set; without it, `ce:GetCostAndUsage` and `ce:GetDimensionValues` on `*` instead (the collector's own account scope; unit SC1, user, 2026-12-14; Platform — SC-D6)
 - `dynamodb:PutItem`, `dynamodb:BatchWriteItem` on the `bedrock-usage` table, `dynamodb:LeadingKeys` ∈ `ACCT#*`, `SYSTEM`; `dynamodb:GetItem`, `dynamodb:Query` on the table, `dynamodb:LeadingKeys` ∈ `ACCT#*`; `dynamodb:Query` on `index/GSI1` only, `dynamodb:LeadingKeys` ∈ `ACCOUNTS` (the registry read); `dynamodb:GetItem` only on the table, `dynamodb:LeadingKeys` ∈ `SYSTEM` (the migration marker); no `dynamodb:Scan` (unit CL6, T-CL33; *Superseded 2026-12-09:* until CL6 the role held `dynamodb:Scan` on the table for the CL3 registry reader)
 - `kms:Decrypt`, `kms:GenerateDataKey` on the CMK that encrypts the table
 - `logs:CreateLogStream`, `logs:PutLogEvents` on its own log group `/llm-usage-lens/<env>/collector` — no `logs:CreateLogGroup`, because the stack creates the group (agent decision, CL5)
@@ -341,9 +341,10 @@ T-CL28):
 
 Permissions:
 - `ce:GetCostAndUsage`
+- `ce:GetDimensionValues` — the Bedrock service list of step 2 (G5) *(added 2026-12-14, unit SC1: the CL4 adapter calls it on this role; Platform — SC-D2)*
 
 Trust policy:
-- Allows the observability account root, narrowed by `aws:PrincipalArn` = `arn:aws:iam::{observabilityAccountId}:role/llm-usage-lens-<env>-collector` (amended 2026-12-09, CL5: a principal condition, so the role can be created before or after the collector role; template in `docs/guides/aws-infrastructure.md` §5a)
+- Allows the observability account root, narrowed by `aws:PrincipalArn` = `arn:aws:iam::{observabilityAccountId}:role/llm-usage-lens-<env>-collector` (amended 2026-12-09, CL5: a principal condition, so the role can be created before or after the collector role; template committed at `infra/management/cost-explorer-read-role.yaml`, unit SC1, 2026-12-14, Platform — SC-D1; previously a snippet in `docs/guides/aws-infrastructure.md` §5a)
 
 This is the **only** cross-account role assumption in the design — a single hop, independent of the number of member accounts.
 
@@ -412,9 +413,9 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 | `cost-explorer-read-role` | Plain CloudFormation (YAML) | Management | `CostExplorerReadRole` only — trust policy to the collector role |
 | `LlmUsageLens-<env>-Collector` | AWS CDK (`infra/lib/collector-stack.ts`) | Observability (the dashboard's account, Q-56-1) | Lambda function, execution role, log group, EventBridge hourly rule, two failure alarms |
 
-**Why CDK for the collector (D-C-1).** The table, its resource policy, the CMK and the SSM parameters are already CDK in `infra/`, so one IaC tool and one test project (`pnpm test:infra`) cover every stack of the observability account. The stack is built only when the collector inputs `costExplorerRoleArn` and `eventDataStoreId` are set (Platform spec — *Inputs*).
+**Why CDK for the collector (D-C-1).** The table, its resource policy, the CMK and the SSM parameters are already CDK in `infra/`, so one IaC tool and one test project (`pnpm test:infra`) cover every stack of the observability account. The stack is built when either collector input (`costExplorerRoleArn`, `eventDataStoreId`) is set or `collectorEnabled` is `true`; each input is optional on its own (Platform spec — *Inputs*, SC-D6 to SC-D8). *(amended 2026-12-14, unit SC1; previously "only when the collector inputs `costExplorerRoleArn` and `eventDataStoreId` are set".)*
 
-**Why plain CFN for `CostExplorerReadRole`.** A single IAM role in a different account, deployed once. Keep it a minimal standalone template; the runbook holds it, because it carries real account ids as parameters (Rule 50.9).
+**Why plain CFN for `CostExplorerReadRole`.** A single IAM role in a different account, deployed once. Keep it a minimal standalone template, committed at `infra/management/cost-explorer-read-role.yaml`; the account ids are deploy-time parameters, so the file holds none (Rule 50.9). It needs no CDK bootstrap in the management account. *(amended 2026-12-14, unit SC1, Platform — SC-D1; previously "the runbook holds it, because it carries real account ids as parameters".)*
 
 **DynamoDB table ownership.** The production `bedrock-usage` table belongs to the CDK FoundationStack (Platform spec — *Created resources*). The CollectorStack reads its name, ARN and CMK ARN from the FoundationStack's SSM parameters, never from exports, and undeploying the collector leaves the table. `scripts/create-table.ts` is **DynamoDB-Local-only** and never touches AWS.
 

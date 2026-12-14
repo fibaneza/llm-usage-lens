@@ -83,7 +83,7 @@ Two stacks, both deployed through the CloudFormation control plane
 | Stack | Tool | Account | Contents |
 |-------|------|---------|----------|
 | `LlmUsageLens-<env>-Collector` | AWS CDK (`infra/lib/collector-stack.ts`) | Observability (the dashboard's account, Q-56-1) | Lambda `llm-usage-lens-<env>-collector`, its role `llm-usage-lens-<env>-collector`, the log group `/llm-usage-lens/<env>/collector` (CMK, 90 days), the hourly EventBridge rule, two alarms to the existing SNS topic |
-| `cost-explorer-read-role` | Plain CloudFormation (YAML, §5a) | Management | `CostExplorerReadRole` (trusts the collector role) |
+| `cost-explorer-read-role` | Plain CloudFormation (`infra/management/cost-explorer-read-role.yaml`, §5a) | Management | `CostExplorerReadRole` (trusts the collector role) |
 
 The **`bedrock-usage` table is not in the collector stack.** It belongs to the
 CDK FoundationStack ([Platform spec](../specs/2026-11-10-platform.md) —
@@ -92,15 +92,17 @@ table name and ARN and the CMK ARN from the FoundationStack's SSM parameters
 (`/llm-usage-lens/<env>/infra/*`), never from CloudFormation exports. Undeploying
 the collector never touches the table.
 
-The CollectorStack exists in the CDK app only when both collector inputs are
-set (Platform spec — *Inputs*):
+The CollectorStack exists in the CDK app when either collector key is set or
+`collectorEnabled=true`; each key is optional on its own (Platform spec —
+*Inputs*, SC-D6 to SC-D8; unit SC1, 2026-12-14, previously a required pair):
 
-| Context key | Example | Notes |
-|---|---|---|
-| `costExplorerRoleArn` | `arn:aws:iam::000000000000:role/CostExplorerReadRole` | The role of §5a, in the management account |
-| `eventDataStoreId` | the CloudTrail Lake event data store id | Letters, digits, `-`, `_` only (it enters the Lake query text) |
+| Context key | Example | Notes | Unset |
+|---|---|---|---|
+| `costExplorerRoleArn` | `arn:aws:iam::000000000000:role/CostExplorerReadRole` | The role of §5a, in the management account: the organization option | Cost Explorer with the collector's own role (`ce:GetCostAndUsage`, `ce:GetDimensionValues`); costs of that account only; every run logs `cost-explorer-own-account` |
+| `eventDataStoreId` | the CloudTrail Lake event data store id | Letters, digits, `-`, `_` only (it enters the Lake query text) | No Lake query; per-user and per-service breakdowns stay empty; every run logs `cloudtrail-lake-skipped` |
+| `collectorEnabled` | `true` | Builds the collector with neither key | `false` with a key fails synth |
 
-With them set, the FoundationStack also lets the collector role past the table
+With a CollectorStack, the FoundationStack also lets the collector role past the table
 resource policy and grants it key use on the CMK, so the FoundationStack is
 redeployed first.
 
@@ -112,9 +114,10 @@ are inlined, because a `workspace:*` package cannot be resolved at runtime.
 **What the role may do** (System Architecture — *IAM Architecture*; asserted by
 `infra/test/collector-stack.test.ts`, T-CL28): CloudWatch `GetMetricData` and
 `ListMetrics`; CloudTrail Lake `StartQuery` and `GetQueryResults` on the one
-event data store; Bedrock `GetInferenceProfile`, `ListTagsForResource` and
+event data store (only with `eventDataStoreId`); Bedrock `GetInferenceProfile`, `ListTagsForResource` and
 `GetProvisionedModelThroughput` on Sydney profile and provisioned-model ARNs;
-`sts:AssumeRole` on `CostExplorerReadRole` only; DynamoDB `PutItem` and
+`sts:AssumeRole` on `CostExplorerReadRole` only (with `costExplorerRoleArn`;
+without it, `ce:GetCostAndUsage` and `ce:GetDimensionValues` instead); DynamoDB `PutItem` and
 `BatchWriteItem` on `ACCT#*` and `SYSTEM`, `GetItem` and `Query` on `ACCT#*`,
 `Query` on `index/GSI1` for the `ACCOUNTS` partition only (the account
 registry, unit CL6), `GetItem` on `SYSTEM` (the PERF-1b migration marker) and
@@ -125,13 +128,15 @@ no `Scan`; `kms:Decrypt` and
 
 ## 4. Prerequisites
 
-> **Not deployable yet.** CL5 is synth only. The first deploy waits for unit
-> CL4 (the source adapters; until then the function refuses to run), unit PR1
-> (the Sydney prices) and the PERF-1b backfill on the deployed table (unit
-> CL6, the registry read by `Query` without `dynamodb:Scan`, is built) — without
-> the backfill's marker every collector run stops before reading any source
-> and leaves `SyncStatus` as it was (System Architecture, CL6-D3)
-> (implementation-phases — Phase 6 *Tasks*, Deploy prerequisite).
+> **Deploy gates.** The first deploy waited for unit CL4 (the source
+> adapters; without them the function refuses to run), unit PR1 (the Sydney
+> prices) and the account-registry marker on the deployed table; all three are
+> met: CL4 and PR1 are built, and the FoundationStack writes the marker itself
+> when it creates the table (unit PB6, Data Model — PB-D6), so there is no
+> backfill step. Without the marker every collector run stops before reading
+> any source and leaves `SyncStatus` as it was (System Architecture, CL6-D3)
+> (implementation-phases — Phase 6 *Tasks*, Deploy prerequisite). *(amended
+> 2026-12-14, unit SC1; previously "Not deployable yet".)*
 >
 > **First dev deploy check (CL6-D2).** With the collector role, a `Query` on
 > `index/GSI1` for `gsi1pk = ACCOUNTS` must succeed and one for
@@ -168,64 +173,40 @@ Phase 6 *One-Time AWS Setup*):
 ## 5. Deploy (user action)
 
 Runs never deploy (Platform spec). Order: FoundationStack → CollectorStack →
-`CostExplorerReadRole`.
+`CostExplorerReadRole` (any order works for the role: its trust matches the
+collector role by ARN). For a first dev deploy, follow
+[collector-deployment.md](collector-deployment.md) step by step.
 
 ### 5a. `CostExplorerReadRole` (management account, one-time)
 
-The trust names the observability account root and narrows by
-`aws:PrincipalArn`, so the role can be created before or after the collector
-role exists. Save as `cost-explorer-read-role.yaml` (not committed: it carries
-real account ids, Rule 50.9):
-
-```yaml
-AWSTemplateFormatVersion: "2010-09-09"
-Description: Read-only Cost Explorer access for the LLM Usage Lens collector
-Parameters:
-  ObservabilityAccountId:
-    Type: String
-    AllowedPattern: "^[0-9]{12}$"
-  CollectorRoleName:
-    Type: String
-    Default: llm-usage-lens-prod-collector
-Resources:
-  CostExplorerReadRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: CostExplorerReadRole
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              AWS: !Sub arn:${AWS::Partition}:iam::${ObservabilityAccountId}:root
-            Action: sts:AssumeRole
-            Condition:
-              ArnEquals:
-                aws:PrincipalArn: !Sub arn:${AWS::Partition}:iam::${ObservabilityAccountId}:role/${CollectorRoleName}
-      Policies:
-        - PolicyName: cost-explorer-read
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: ce:GetCostAndUsage   # no resource-level permission
-                Resource: "*"
-```
+The template is committed:
+[`infra/management/cost-explorer-read-role.yaml`](../../infra/management/cost-explorer-read-role.yaml)
+(unit SC1, 2026-12-14; Platform spec — *IaC layout*, SC-D1). It holds no
+account id: the observability account id and the environment are parameters
+(Rule 50.9). It allows `ce:GetCostAndUsage` and `ce:GetDimensionValues`, and
+its trust names the observability account root narrowed by `aws:PrincipalArn`
+to `llm-usage-lens-<AppEnv>-collector`, so the role can be created before or
+after the collector role exists. `infra/test/cost-explorer-read-role.test.ts`
+asserts all of this.
 
 ```sh
 aws cloudformation deploy \
-  --template-file cost-explorer-read-role.yaml \
+  --template-file infra/management/cost-explorer-read-role.yaml \
   --stack-name cost-explorer-read-role \
-  --parameter-overrides ObservabilityAccountId=<observability-account-id> \
+  --parameter-overrides ObservabilityAccountId=<observability-account-id> AppEnv=<env> \
   --capabilities CAPABILITY_NAMED_IAM \
   --profile <management-profile> \
   --region ap-southeast-2
 ```
 
+The stack output `RoleArn` is the `costExplorerRoleArn` context value. The
+step-by-step dev runbook is [collector-deployment.md](collector-deployment.md).
+
 ### 5b. FoundationStack, then the CollectorStack (observability account)
 
 The CDK context is the dashboard's (see
-[dashboard-deployment.md](dashboard-deployment.md)) plus the two collector keys:
+[dashboard-deployment.md](dashboard-deployment.md)) plus the collector keys, each
+optional, or `collectorEnabled=true` (§3); the organization shape:
 
 ```sh
 cd infra
@@ -291,8 +272,11 @@ scoped to the CollectorStack, is part of the Phase 6 deploy tasks
 | `cdk synth` fails with `esbuild` not found | Dependencies not installed: run `pnpm install` at the repo root |
 | The function logs "source adapters are not built yet" | Unit CL4 has not landed; the stack must not be deployed before it |
 | The function fails at start with `Invalid collector environment: AWS_REGION` | The stack was deployed outside `ap-southeast-2` (Rule 50.7) |
-| `AccessDenied` assuming `CostExplorerReadRole` | The role's trust does not name `llm-usage-lens-<env>-collector`, or the stack of §5a is not deployed |
-| `AccessDeniedException` from DynamoDB | The FoundationStack was not redeployed with the collector keys, so the table resource policy does not list the collector role |
+| `AccessDenied` assuming `CostExplorerReadRole` | The role's trust does not name `llm-usage-lens-<env>-collector` (the stack of §5a was deployed with another `AppEnv`), or that stack is not deployed |
+| Warning `cost-explorer-own-account` in every run | Expected without `costExplorerRoleArn`: only the collector account's costs. Deploy §5a and set the key for the organization |
+| Warning `cloudtrail-lake-skipped` in every run | Expected without `eventDataStoreId`: no per-user or per-service breakdown |
+| `AccessDeniedException` on `ce:GetDimensionValues` | The role predates unit SC1 (it allowed only `GetCostAndUsage`): update the stack from the committed template |
+| `AccessDeniedException` from DynamoDB | The FoundationStack was not redeployed with the collector keys or `collectorEnabled=true`, so the table resource policy does not list the collector role |
 | Deploy fails setting reserved concurrency | The account's unreserved concurrency would fall below 10; raise the Lambda concurrency quota |
 | `SyncStatus` never updates | The run fails before step 7 — check the log group and the `CollectorErrorsAlarm` |
 | Today's cost is 0 | Expected if Cost Explorer has no rows yet; the token-based fallback fills it when the price table has entries (unit PR1) |

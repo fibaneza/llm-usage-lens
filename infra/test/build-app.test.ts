@@ -84,3 +84,15 @@ describe("buildApp with the collector", () => {
     expect(collector).toBeUndefined();
   });
 });
+
+// Platform spec - Inputs, SC-D8 (unit SC1): collectorEnabled builds the
+// collector with neither collector key.
+describe("buildApp with collectorEnabled only", () => {
+  it("SC-D8: builds the CollectorStack", () => {
+    const { collector } = buildApp(new App(), {
+      ...contextFor("import"),
+      collectorEnabled: "true",
+    });
+    expect(collector?.stackName).toBe("LlmUsageLens-dev-Collector");
+  });
+});

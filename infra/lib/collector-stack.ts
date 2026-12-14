@@ -112,8 +112,13 @@ export class CollectorStack extends Stack {
       // but COLLECTOR_REGION (T-CL19).
       environment: {
         DYNAMODB_TABLE_NAME: tableName,
-        COST_EXPLORER_ROLE_ARN: props.costExplorerRoleArn,
-        EVENT_DATA_STORE_ID: props.eventDataStoreId,
+        // Each optional (Platform - Inputs, SC-D6, SC-D7).
+        ...(props.costExplorerRoleArn
+          ? { COST_EXPLORER_ROLE_ARN: props.costExplorerRoleArn }
+          : {}),
+        ...(props.eventDataStoreId
+          ? { EVENT_DATA_STORE_ID: props.eventDataStoreId }
+          : {}),
       },
       bundling: {
         format: nodejs.OutputFormat.CJS,
@@ -180,22 +185,43 @@ export class CollectorStack extends Stack {
         resourceName: "*",
         arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
       });
+    const optional: iam.PolicyStatement[] = [];
+    // SC-D7: Lake statement only with a store.
+    if (props.eventDataStoreId) {
+      const eventDataStoreId = props.eventDataStoreId;
+      optional.push(
+        new iam.PolicyStatement({
+          actions: ["cloudtrail:StartQuery", "cloudtrail:GetQueryResults"],
+          resources: [
+            this.formatArn({
+              service: "cloudtrail",
+              resource: "eventdatastore",
+              resourceName: eventDataStoreId,
+              arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+            }),
+          ],
+        }),
+      );
+    }
+    // SC-D6: assume the management-account role, or read Cost Explorer with
+    // this role (neither action supports a resource-level permission).
+    optional.push(
+      props.costExplorerRoleArn
+        ? new iam.PolicyStatement({
+            actions: ["sts:AssumeRole"],
+            resources: [props.costExplorerRoleArn],
+          })
+        : new iam.PolicyStatement({
+            actions: ["ce:GetCostAndUsage", "ce:GetDimensionValues"],
+            resources: ["*"],
+          }),
+    );
     return [
+      ...optional,
       // GetMetricData and ListMetrics support no resource-level permission.
       new iam.PolicyStatement({
         actions: ["cloudwatch:GetMetricData", "cloudwatch:ListMetrics"],
         resources: ["*"],
-      }),
-      new iam.PolicyStatement({
-        actions: ["cloudtrail:StartQuery", "cloudtrail:GetQueryResults"],
-        resources: [
-          this.formatArn({
-            service: "cloudtrail",
-            resource: "eventdatastore",
-            resourceName: props.eventDataStoreId,
-            arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
-          }),
-        ],
       }),
       // Profile ARN to model (audit A2, item 1) and the service tag
       // (Inference profile tag resolution). Member accounts own the
@@ -210,10 +236,6 @@ export class CollectorStack extends Stack {
       new iam.PolicyStatement({
         actions: ["bedrock:GetProvisionedModelThroughput"],
         resources: [bedrockArn("provisioned-model")],
-      }),
-      new iam.PolicyStatement({
-        actions: ["sts:AssumeRole"],
-        resources: [props.costExplorerRoleArn],
       }),
       new iam.PolicyStatement({
         actions: ["dynamodb:PutItem", "dynamodb:BatchWriteItem"],
