@@ -34,7 +34,8 @@ flowchart LR
 Guards, checked before any AWS call:
 
 - `AWS_PROFILE` must be set. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or
-  `AWS_SESSION_TOKEN` in the environment is refused: no static keys (Rule 50.1).
+  `AWS_SESSION_TOKEN` in the environment is refused: no static keys (Rule 50.1). Use an SSO profile; the script checks
+  the environment, not what the profile resolves to.
 - `DYNAMODB_ENDPOINT` must be local (`localhost`, `127.0.0.1`, `[::1]`,
   `dynamodb-local`); the default is `http://localhost:8000`. The script never
   writes to a real table.
@@ -94,7 +95,9 @@ department show the sandbox account's days.
 
 A cost run (`profile` or `role`) is pinned to 12:00 UTC today so the
 collector's daily path runs (*Cost Explorer once a day*, CE1): it re-reads
-the last three UTC days. A `skip` run uses the real clock and reads today.
+the last three UTC days. Side effect: the local sync status shows 12:00 UTC
+today as its last run, so the dashboard's next-sync countdown is off until
+the next `skip` run. A `skip` run uses the real clock and reads today.
 
 ## Cost
 

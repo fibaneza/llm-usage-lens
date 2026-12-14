@@ -731,7 +731,7 @@ Both apps depend on `@llm-usage-lens/shared` (workspace package). Phase 1 scaffo
 | `src/sinks/**` | The DynamoDB writer and the account-registry reader | Writes only `ACCT#*` rollups and the `SYSTEM` sync status (T-CL17) |
 | `src/config.ts`, `src/handler.ts` | Zod-validated configuration; the handler that wires the ports | A region other than `COLLECTOR_REGION` is refused (T-CL19) |
 | `scripts/capture.ts`, `scripts/run-local.ts` | The read-only capture tool; a local run into DynamoDB Local | Never deployed |
-| `scripts/run-sandbox.ts` | A local run of the real source adapters against one AWS account (the caller's SSO profile) into DynamoDB Local ([guide](../guides/collector-local-run.md)) | Never deployed; read-only AWS calls; `AWS_PROFILE` only, static keys refused; DynamoDB Local only |
+| `scripts/run-sandbox.ts` | A local run of the real source adapters against one AWS account (the caller's SSO profile) into DynamoDB Local ([guide](../guides/collector-local-run.md)) | Never deployed; read-only AWS calls; `AWS_PROFILE` only, static keys in the environment refused; DynamoDB Local only |
 | `test/fixtures/captured/**` | Sanitised answers captured from the simulator account | *Captured data* below |
 
 (Agent decisions, 2026-12-01: the ports follow the `UsageProvider` build
@@ -746,7 +746,8 @@ Explorer request or Lake scan; Cost Explorer is read with the assumed
 `CostExplorerReadRole` (`--costs role`), the profile's own credentials
 (`--costs profile`, a member account sees its own costs) or not at all
 (`--costs skip`, an hourly run); a cost run is pinned to 12:00 UTC so the CE1
-daily path runs; without `EVENT_DATA_STORE_ID` the CloudTrail Lake source is
+daily path runs (the local sync status then shows 12:00 UTC as its last run
+and a zero duration, accepted for a local run); without `EVENT_DATA_STORE_ID` the CloudTrail Lake source is
 skipped and `byUser`/`byService` stay empty. A standalone or source account
 answers `ListMetrics` without `OwningAccounts` (CL4 capture), so the script
 wraps the CloudWatch client to attribute those rows to the caller and to

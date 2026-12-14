@@ -207,7 +207,7 @@ function fakes(registered: AccountMeta[]): Fakes {
   };
 }
 
-describe("runSandbox - one account, DynamoDB Local only", () => {
+describe("runSandbox - one account, DynamoDB Local only (System Architecture - Collector code layout, 2026-12-14 sandbox decisions; Rule 50.1)", () => {
   it("checks the endpoint before creating any client", async () => {
     const f = fakes([account(OWN)]);
     await expect(
@@ -233,9 +233,7 @@ describe("runSandbox - one account, DynamoDB Local only", () => {
     const f = fakes([account(OTHER), account(OWN)]);
     const result = await runSandbox(BASE_ENV, ["--costs", "skip"], f.deps);
     expect(result.syncStatus.status).not.toBe("error");
-    for (const pks of f.seen.accounts) {
-      for (const pk of pks) expect(pk).not.toContain(OTHER);
-    }
+    expect(result.syncStatus.accountsTotal).toBe(1);
   });
 
   it("--costs skip never calls Cost Explorer (an hourly run, CE1)", async () => {

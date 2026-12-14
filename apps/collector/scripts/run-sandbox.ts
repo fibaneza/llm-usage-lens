@@ -65,7 +65,9 @@ const EVENT_DATA_STORE_ID = /^[A-Za-z0-9_-]+$/;
  * skip: an hourly run; Cost Explorer is not called (CE1).
  */
 export type CostsMode = "role" | "profile" | "skip";
-const COSTS_MODES: readonly CostsMode[] = ["role", "profile", "skip"];
+const COSTS_MODES: readonly string[] = ["role", "profile", "skip"];
+const isCostsMode = (value: string): value is CostsMode =>
+  COSTS_MODES.includes(value);
 
 export type SandboxOptions = {
   endpoint: string;
@@ -123,14 +125,10 @@ export function parseSandboxOptions(
   }
 
   const flag = readFlag(argv, "--costs");
-  if (
-    flag !== undefined &&
-    !(COSTS_MODES as readonly string[]).includes(flag)
-  ) {
+  if (flag !== undefined && !isCostsMode(flag)) {
     throw new Error("Refusing: --costs must be role, profile or skip");
   }
-  const costs: CostsMode =
-    (flag as CostsMode | undefined) ?? (present(roleArn) ? "role" : "profile");
+  const costs: CostsMode = flag ?? (present(roleArn) ? "role" : "profile");
   if (costs === "role" && !present(roleArn)) {
     throw new Error("Refusing: --costs role needs COST_EXPLORER_ROLE_ARN");
   }
