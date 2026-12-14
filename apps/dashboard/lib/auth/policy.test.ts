@@ -381,6 +381,35 @@ describe("user level: min(organisation cap, department cap, team setting)", () =
     expect(can(none, "read", { kind: "own-usage" })).toBe(true);
   });
 
+  it("Access Control - Canonical usage identity, fix AK2: own matches an ARN key by its canonical identity, never by substring; none sees nothing", () => {
+    const arn = (session: string) =>
+      `arn:aws:sts::000000000000:assumed-role/AWSReservedSSO_Admin_abc/${session}`;
+    const scopeAt = (level: "own" | "none") =>
+      resolveScope(
+        withRoles(["internal-viewer"], {
+          affiliation: affiliation("team-a"),
+          visibility: vis(
+            [teamVis("team-a", "visible", level)],
+            [deptVis("dept-eng", "hidden", "all")],
+          ),
+        }),
+      );
+    const row = (scope: ReturnType<typeof scopeAt>, usageKey: string) =>
+      can(scope, "read", { kind: "user-row", ...ref, usageKey });
+    const own = scopeAt("own");
+
+    // own caller's email through a mixed-case session name
+    expect(row(own, arn("Jane@Company.com"))).toBe(true);
+    // another person's email
+    expect(row(own, arn("other@company.com"))).toBe(false);
+    // non-email session name containing the caller's local part, no alias
+    expect(row(own, arn("jane-sso"))).toBe(false);
+    // canonical key differs: no suffix or substring match
+    expect(row(own, arn("jane@company.com.evil"))).toBe(false);
+    // level none sees no ARN-email row
+    expect(row(scopeAt("none"), arn("Jane@Company.com"))).toBe(false);
+  });
+
   it("a global reader sees all per-user rows once approved", () => {
     const scope = resolveScope(withRoles(["internal-admin"]));
     expect(effectiveUserLevel(scope, ref)).toBe("all");

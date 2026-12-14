@@ -2058,7 +2058,8 @@ belongs to a person when it equals their canonical email or is in their
 comparison ignores case. Stored usage identities and aliases are lower-cased
 on write (`PUT /api/identities/[oid]/links`, and their `UsageKeyClaim`
 keys), so every place that matches a rollup's `byUser` key against them
-(My usage, the combined person figure, the `own` policy check; the D27
+(My usage, the combined person figure, the `own` policy check (which also
+matches the canonical identity since fix AK2, below); the D27
 suggestions already lower-case their keys in `suggestIdentityLinks`)
 lower-cases the rollup key first. The
 rollup key itself stays raw (D35); only the comparison changes. Reason: an
@@ -2068,6 +2069,22 @@ alias count as `$0`. Residual: two non-person keys that differ only in case
 are treated as one when a person aliases either; Identity Center user names
 are unique regardless of case, so this affects only hand-chosen session
 names on other roles.
+*Fix AK2 (agent decision, 2026-12-14, Rule 00.3; the user chose the fix on
+2026-12-14):* the `own` policy check (`can(scope, "read", { kind: "user-row" })`
+in `lib/auth/policy.ts`, used by `redactUsers` on Users, Team, Department
+and Ranking) matches a rollup's raw `byUser` key **or** its canonical usage
+identity (the function above) against the caller's key set. Before AK2 it
+matched only the raw key, so a caller limited to `own` never saw their own
+row when the raw key was an ARN whose session name is their email
+(`…/AWSReservedSSO_X_Y/Jane.Doe@Company.com`), although My usage and the
+combined person figure already count that key as theirs. The check errs
+the same way as those two views and no further: it adds no key a person
+does not already own by this definition, it never matches a non-person key
+by substring, and the stored key, the DynamoDB keys and the shared schemas
+are unchanged. Residual, as for My usage: a caller who sets an assumed-role
+session name to someone else's email is attributed to that person; the
+person then sees that row too, which shows them nothing they are not
+already charged with.
 
 **Access review** (quarterly; `internal-admin`, `internal-auditor`): CSV of
 every identity with global roles and sources, member team and admin scopes
