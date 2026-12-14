@@ -27,7 +27,8 @@ The `docs/specs/` directory is the source of truth:
 - `docs/specs/2026-11-10-litellm.md` — LiteLLM team/user administration, the gateway allowlist, service key, LiteLLM-reported cost (LiteLLM units L0–L8); contract snapshot in `docs/litellm/`
 - `docs/specs/2026-11-17-app-teams.md` — app teams vs LiteLLM teams: member-sum spend for unlinked teams, the Organisation view's two tables (LiteLLM unit L4b)
 - `docs/guides/auth-setup.md` — Auth.js + Microsoft Entra ID and AWS credential setup
-- `docs/guides/aws-infrastructure.md` — operational runbook: collector design, SAM deploy/undeploy CLI
+- `docs/guides/aws-infrastructure.md` — collector reference: design, stacks, role permissions, undeploy, troubleshooting
+- `docs/guides/collector-deployment.md` — step-by-step first deploy of the collector to a dev account (the `CostExplorerReadRole` template is `infra/management/cost-explorer-read-role.yaml`)
 - `docs/guides/dashboard-deployment.md` — operational runbook: building and deploying the dashboard on ECS Fargate (CDK inputs, `cdk synth`, user-run deploy, DNS)
 - `docs/guides/operations.md` — operations runbook: alarms, redeploy, secret rotation, deploy/undeploy order
 - `docs/guides/litellm-admin.md` — LiteLLM runbook: service user and key, `allowed_routes`, SSM, connection, rotation

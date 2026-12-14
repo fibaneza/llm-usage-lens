@@ -709,7 +709,7 @@ dashboard (Phases 1–5) is finished first; Phase 6 is the last build.
 - [ ] Designate a dedicated observability account (Control Tower *Log Archive* account fits)
 - [ ] Enable CloudWatch cross-account observability (observability = monitoring account; source links org-wide)
 - [ ] Configure the organization CloudTrail; set the observability account as CloudTrail delegated administrator
-- [ ] Deploy `CostExplorerReadRole` to the management account (plain CloudFormation; `ce:GetCostAndUsage`; trusts `BedrockCollectorLambdaRole`)
+- [ ] Deploy `CostExplorerReadRole` to the management account (plain CloudFormation, `infra/management/cost-explorer-read-role.yaml`; `ce:GetCostAndUsage` and `ce:GetDimensionValues`; trusts `llm-usage-lens-<env>-collector`; runbook [collector-deployment.md](collector-deployment.md))
 - [ ] Create GitHub Actions OIDC deploy role(s) — no static AWS keys in CI
 
 **Build tasks — Lambda implementation.**

@@ -21,7 +21,7 @@ Top MCP Servers:
 
 ### Codebases
 - [ ] llm-usage-lens — https://github.com/fibaneza/llm-usage-lens
-- [ ] aws-bedrock-cost-tracker-simulator — (sibling repo, standalone test harness)
+- [ ] Bedrock simulator — in this repo at `tools/bedrock-simulator/` (standalone test harness, not in the pnpm workspace; [guide](docs/guides/bedrock-simulator.md))
 
 ### MCP Servers to Activate
 - [ ] Azure MCP (`@azure/mcp`) — Azure resource access used by the project. Configured in `.mcp.json` at the repo root; ask fibaneza for credentials/access.

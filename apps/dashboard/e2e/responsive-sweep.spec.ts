@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, type Page, test } from "@playwright/test";
 
@@ -30,7 +31,7 @@ const SWEEP = process.env.E2E_SWEEP === "1";
 const STAGE = process.env.E2E_SWEEP_STAGE === "B" ? "B" : "A";
 const RUN_DIR =
   process.env.RV1_RUN_DIR ??
-  "/Users/fibanez/Projects/aws-bedrock-cost-tracker/temp/run-rv1";
+  fileURLToPath(new URL("../../../temp/run-rv1", import.meta.url));
 const SHOTS = join(RUN_DIR, "shots");
 const MEASUREMENTS = join(RUN_DIR, "measurements.json");
 

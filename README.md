@@ -193,6 +193,7 @@ See [.devcontainer/README.md](.devcontainer/README.md) for pipeline details and 
   - [Dashboard Deployment Runbook](docs/guides/dashboard-deployment.md)
   - [Operations Runbook](docs/guides/operations.md)
   - [Collector Infrastructure Runbook](docs/guides/aws-infrastructure.md)
+  - [Collector Deployment to a Dev Account](docs/guides/collector-deployment.md)
   - [LiteLLM Administration](docs/guides/litellm-admin.md)
   - [Bedrock Simulator Runbook](docs/guides/bedrock-simulator.md)
   - [Git Hooks & Secret Scanning](docs/guides/git-hooks.md)

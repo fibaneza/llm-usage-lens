@@ -341,9 +341,10 @@ T-CL28):
 
 Permissions:
 - `ce:GetCostAndUsage`
+- `ce:GetDimensionValues` — the Bedrock service list of step 2 (G5) *(added 2026-12-14, unit SC1: the CL4 adapter calls it on this role; Platform — SC-D2)*
 
 Trust policy:
-- Allows the observability account root, narrowed by `aws:PrincipalArn` = `arn:aws:iam::{observabilityAccountId}:role/llm-usage-lens-<env>-collector` (amended 2026-12-09, CL5: a principal condition, so the role can be created before or after the collector role; template in `docs/guides/aws-infrastructure.md` §5a)
+- Allows the observability account root, narrowed by `aws:PrincipalArn` = `arn:aws:iam::{observabilityAccountId}:role/llm-usage-lens-<env>-collector` (amended 2026-12-09, CL5: a principal condition, so the role can be created before or after the collector role; template committed at `infra/management/cost-explorer-read-role.yaml`, unit SC1, 2026-12-14, Platform — SC-D1; previously a snippet in `docs/guides/aws-infrastructure.md` §5a)
 
 This is the **only** cross-account role assumption in the design — a single hop, independent of the number of member accounts.
 
@@ -414,7 +415,7 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 
 **Why CDK for the collector (D-C-1).** The table, its resource policy, the CMK and the SSM parameters are already CDK in `infra/`, so one IaC tool and one test project (`pnpm test:infra`) cover every stack of the observability account. The stack is built only when the collector inputs `costExplorerRoleArn` and `eventDataStoreId` are set (Platform spec — *Inputs*).
 
-**Why plain CFN for `CostExplorerReadRole`.** A single IAM role in a different account, deployed once. Keep it a minimal standalone template; the runbook holds it, because it carries real account ids as parameters (Rule 50.9).
+**Why plain CFN for `CostExplorerReadRole`.** A single IAM role in a different account, deployed once. Keep it a minimal standalone template, committed at `infra/management/cost-explorer-read-role.yaml`; the account ids are deploy-time parameters, so the file holds none (Rule 50.9). It needs no CDK bootstrap in the management account. *(amended 2026-12-14, unit SC1, Platform — SC-D1; previously "the runbook holds it, because it carries real account ids as parameters".)*
 
 **DynamoDB table ownership.** The production `bedrock-usage` table belongs to the CDK FoundationStack (Platform spec — *Created resources*). The CollectorStack reads its name, ARN and CMK ARN from the FoundationStack's SSM parameters, never from exports, and undeploying the collector leaves the table. `scripts/create-table.ts` is **DynamoDB-Local-only** and never touches AWS.
 
