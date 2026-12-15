@@ -180,6 +180,7 @@ export class FoundationStack extends Stack {
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       timeToLiveAttribute: "expiresAt",
       removalPolicy: RemovalPolicy.RETAIN,
+      deletionProtection: true,
       resourcePolicy: new iam.PolicyDocument({
         statements: [
           new iam.PolicyStatement({
@@ -286,6 +287,7 @@ export class FoundationStack extends Stack {
     const repository = new ecr.Repository(this, "Repository", {
       imageScanOnPush: true,
       imageTagMutability: ecr.TagMutability.IMMUTABLE,
+      lifecycleRules: [{ maxImageCount: 30 }],
     });
 
     const published: Record<string, string> = {

@@ -25,6 +25,7 @@ permissions:
 jobs:
   deploy:
     name: deploy ${{ inputs.environment }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ inputs.environment }}
@@ -49,10 +50,13 @@ jobs:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
           # The CI role cannot read SSM, so the repository name is a variable.
           ECR_REPOSITORY_NAME: ${{ vars.ECR_REPOSITORY_NAME }}
+          # Compiled into the client bundle, so the image is per prefix (Platform BP-D6).
+          BASE_PATH: ${{ vars.BASE_PATH }}
         run: |
           set -euo pipefail
           IMAGE="${REGISTRY}/${ECR_REPOSITORY_NAME}:${GITHUB_SHA}"
-          docker build -f apps/dashboard/Dockerfile -t "$IMAGE" .
+          docker build -f apps/dashboard/Dockerfile \
+            --build-arg "NEXT_PUBLIC_BASE_PATH=${BASE_PATH}" -t "$IMAGE" .
           docker push "$IMAGE"
       - name: Deploy DashboardServiceStack
         env:
@@ -71,6 +75,9 @@ jobs:
           LISTENER_RULE_PRIORITY: ${{ vars.LISTENER_RULE_PRIORITY }}
           ALB_SECURITY_GROUP_ID: ${{ vars.ALB_SECURITY_GROUP_ID }}
           COMPANY_CIDRS: ${{ vars.COMPANY_CIDRS }}
+          LITELLM_ALLOWED_HOSTS: ${{ vars.LITELLM_ALLOWED_HOSTS }}
+          LITELLM_USER_SYNC_SCHEDULE: ${{ vars.LITELLM_USER_SYNC_SCHEDULE }}
+          BASE_PATH: ${{ vars.BASE_PATH }}
         run: |
           set -euo pipefail
           if [ -n "${LISTENER_ARN}" ]; then
@@ -82,6 +89,16 @@ jobs:
             ENTRA_ARGS=(-c "entraClientId=${ENTRA_CLIENT_ID}" -c "entraIssuer=${ENTRA_ISSUER}")
           else
             ENTRA_ARGS=()
+          fi
+          OPTIONAL_ARGS=()
+          if [ -n "${LITELLM_ALLOWED_HOSTS}" ]; then
+            OPTIONAL_ARGS+=(-c "litellmAllowedHosts=${LITELLM_ALLOWED_HOSTS}")
+          fi
+          if [ -n "${LITELLM_USER_SYNC_SCHEDULE}" ]; then
+            OPTIONAL_ARGS+=(-c "litellmUserSyncSchedule=${LITELLM_USER_SYNC_SCHEDULE}")
+          fi
+          if [ -n "${BASE_PATH}" ]; then
+            OPTIONAL_ARGS+=(-c "basePath=${BASE_PATH}")
           fi
           pnpm --filter @llm-usage-lens/infra exec cdk deploy \
             "LlmUsageLens-${APP_ENV}-App" \
@@ -99,4 +116,5 @@ jobs:
             -c "githubRepository=${GITHUB_REPOSITORY_NAME}" \
             -c "imageTag=${GITHUB_SHA}" \
             "${LB_ARGS[@]}" \
-            "${ENTRA_ARGS[@]}"
+            "${ENTRA_ARGS[@]}" \
+            "${OPTIONAL_ARGS[@]}"

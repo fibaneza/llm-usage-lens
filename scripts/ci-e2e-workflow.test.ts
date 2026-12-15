@@ -232,3 +232,55 @@ describe("playwright.config.ts warm-up wiring", () => {
     );
   });
 });
+
+// Source: implementation-phases SC2 (SC2-D1, D2, D5, D7). T-SC2-1, 2, 5, 7.
+describe("supply chain workflow guards (SC2)", () => {
+  const read = (...p: string[]) =>
+    readFileSync(join(__dirname, "..", ...p), "utf8");
+
+  it("T-SC2-1 dependabot has a weekly npm entry for / grouping minor and patch (SC2-D1)", () => {
+    const text = read(".github", "dependabot.yml");
+    const entries = text.split(/^ {2}- package-ecosystem:/m).slice(1);
+    const root = entries.find(
+      (e) => /^\s*"npm"/.test(e) && /^\s*directory:\s*"\/"\s*$/m.test(e),
+    );
+    expect(root).toBeDefined();
+    expect(root).toMatch(/interval:\s*"weekly"/);
+    expect(root).toMatch(/groups:/);
+    expect(root).toMatch(/- "minor"/);
+    expect(root).toMatch(/- "patch"/);
+    expect(root).not.toMatch(/- "major"/);
+  });
+
+  it("T-SC2-2 the quality job audits production dependencies at high (SC2-D2)", () => {
+    const steps = stepsOf(jobBlock("quality"));
+    const audit = steps.find((s) => /pnpm audit/.test(s)) ?? "";
+    expect(audit).toMatch(/run:\s*pnpm audit --prod --audit-level high\s*$/m);
+  });
+
+  it("T-SC2-5 the assistant job requires an OWNER, MEMBER or COLLABORATOR author per event (SC2-D5)", () => {
+    const text = read(".github", "workflows", "claude-assistant.yml");
+    const cond = /^ {4}if: \|\n((?: {6}.*\n)+)/m.exec(text)?.[1] ?? "";
+    const lines = cond.split("\n").filter((l) => l.trim() !== "");
+    const handled = [
+      ["issue_comment", "github.event.comment.author_association"],
+      ["issues", "github.event.issue.author_association"],
+    ] as const;
+    for (const [event, assoc] of handled) {
+      const line = lines.find((l) => l.includes(`'${event}'`)) ?? "";
+      expect(line, event).not.toBe("");
+      expect(line, event).toContain(assoc);
+      for (const a of ["OWNER", "MEMBER", "COLLABORATOR"]) {
+        expect(line, `${event} ${a}`).toContain(a);
+      }
+    }
+  });
+
+  it("T-SC2-7 the concurrency group includes github.sha for refs/heads/main (SC2-D7)", () => {
+    const concurrency = block(workflow, "concurrency", 0);
+    const group = /^ {2}group:(.*)$/m.exec(concurrency)?.[1] ?? "";
+    expect(group).toContain("github.sha");
+    expect(group).toContain("refs/heads/main");
+    expect(group).toContain("github.ref");
+  });
+});
