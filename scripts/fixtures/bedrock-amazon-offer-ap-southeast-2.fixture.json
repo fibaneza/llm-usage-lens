@@ -1,0 +1,199 @@
+{
+  "formatVersion": "v1.0",
+  "disclaimer": "This pricing list is for informational purposes only. All prices are subject to the additional terms included in the pricing pages on http://aws.amazon.com. All Free Tier prices are also subject to the terms included at https://aws.amazon.com/free/",
+  "offerCode": "AmazonBedrock",
+  "version": "20261211204013",
+  "publicationDate": "2026-12-11T20:40:13Z",
+  "attributesList": {},
+  "products": {
+    "TQJUS678XWSPQ9CM": {
+      "sku": "TQJUS678XWSPQ9CM",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "servicecode": "AmazonBedrock",
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-NovaMicro-input-tokens-batch",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Input tokens",
+        "model": "Nova Micro",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Amazon Bedrock"
+      }
+    },
+    "835BYGMUABY5WD95": {
+      "sku": "835BYGMUABY5WD95",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "servicecode": "AmazonBedrock",
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-NovaMicro-cache-read-input-token-count",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Prompt cache read input tokens",
+        "model": "Nova Micro",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Amazon Bedrock"
+      }
+    },
+    "2WE4FKNKTK79MT6N": {
+      "sku": "2WE4FKNKTK79MT6N",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "servicecode": "AmazonBedrock",
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-NovaMicro-output-tokens",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Output tokens",
+        "model": "Nova Micro",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Amazon Bedrock"
+      }
+    },
+    "W4B7T4XV9W5ZTR2K": {
+      "sku": "W4B7T4XV9W5ZTR2K",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "servicecode": "AmazonBedrock",
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-NovaMicro-output-tokens-batch",
+        "operation": "",
+        "feature": "Batch Inference",
+        "inferenceType": "Output tokens",
+        "model": "Nova Micro",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Amazon Bedrock"
+      }
+    },
+    "FG2FYHJ88UXKURNZ": {
+      "sku": "FG2FYHJ88UXKURNZ",
+      "productFamily": "Amazon Bedrock",
+      "attributes": {
+        "servicecode": "AmazonBedrock",
+        "location": "Asia Pacific (Sydney)",
+        "locationType": "AWS Region",
+        "usagetype": "APS2-NovaMicro-input-tokens",
+        "operation": "",
+        "feature": "On-demand Inference",
+        "inferenceType": "Input tokens",
+        "model": "Nova Micro",
+        "regionCode": "ap-southeast-2",
+        "servicename": "Amazon Bedrock"
+      }
+    }
+  },
+  "terms": {
+    "OnDemand": {
+      "TQJUS678XWSPQ9CM": {
+        "TQJUS678XWSPQ9CM.JRTCKXETXF": {
+          "offerTermCode": "JRTCKXETXF",
+          "sku": "TQJUS678XWSPQ9CM",
+          "effectiveDate": "2026-12-01T00:00:00Z",
+          "priceDimensions": {
+            "TQJUS678XWSPQ9CM.JRTCKXETXF.6YS6EN2CT7": {
+              "rateCode": "TQJUS678XWSPQ9CM.JRTCKXETXF.6YS6EN2CT7",
+              "description": "$0.0000185 per 1K tokens for APS2-NovaMicro-input-tokens-batch in Asia Pacific (Sydney)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0000185000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "835BYGMUABY5WD95": {
+        "835BYGMUABY5WD95.JRTCKXETXF": {
+          "offerTermCode": "JRTCKXETXF",
+          "sku": "835BYGMUABY5WD95",
+          "effectiveDate": "2026-12-01T00:00:00Z",
+          "priceDimensions": {
+            "835BYGMUABY5WD95.JRTCKXETXF.6YS6EN2CT7": {
+              "rateCode": "835BYGMUABY5WD95.JRTCKXETXF.6YS6EN2CT7",
+              "description": "$0.00000925 per 1K tokens for APS2-NovaMicro-cache-read-input-token-count in Asia Pacific (Sydney)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0000092500"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "2WE4FKNKTK79MT6N": {
+        "2WE4FKNKTK79MT6N.JRTCKXETXF": {
+          "offerTermCode": "JRTCKXETXF",
+          "sku": "2WE4FKNKTK79MT6N",
+          "effectiveDate": "2026-12-01T00:00:00Z",
+          "priceDimensions": {
+            "2WE4FKNKTK79MT6N.JRTCKXETXF.6YS6EN2CT7": {
+              "rateCode": "2WE4FKNKTK79MT6N.JRTCKXETXF.6YS6EN2CT7",
+              "description": "$0.000148 per 1K tokens for APS2-NovaMicro-output-tokens in Asia Pacific (Sydney)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0001480000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "W4B7T4XV9W5ZTR2K": {
+        "W4B7T4XV9W5ZTR2K.JRTCKXETXF": {
+          "offerTermCode": "JRTCKXETXF",
+          "sku": "W4B7T4XV9W5ZTR2K",
+          "effectiveDate": "2026-12-01T00:00:00Z",
+          "priceDimensions": {
+            "W4B7T4XV9W5ZTR2K.JRTCKXETXF.6YS6EN2CT7": {
+              "rateCode": "W4B7T4XV9W5ZTR2K.JRTCKXETXF.6YS6EN2CT7",
+              "description": "$0.000074 per 1K tokens for APS2-NovaMicro-output-tokens-batch in Asia Pacific (Sydney)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0000740000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      },
+      "FG2FYHJ88UXKURNZ": {
+        "FG2FYHJ88UXKURNZ.JRTCKXETXF": {
+          "offerTermCode": "JRTCKXETXF",
+          "sku": "FG2FYHJ88UXKURNZ",
+          "effectiveDate": "2026-12-01T00:00:00Z",
+          "priceDimensions": {
+            "FG2FYHJ88UXKURNZ.JRTCKXETXF.6YS6EN2CT7": {
+              "rateCode": "FG2FYHJ88UXKURNZ.JRTCKXETXF.6YS6EN2CT7",
+              "description": "$0.000037 per 1K tokens for APS2-NovaMicro-input-tokens in Asia Pacific (Sydney)",
+              "beginRange": "0",
+              "endRange": "Inf",
+              "unit": "1K tokens",
+              "pricePerUnit": {
+                "USD": "0.0000370000"
+              },
+              "appliesTo": []
+            }
+          },
+          "termAttributes": {}
+        }
+      }
+    }
+  }
+}

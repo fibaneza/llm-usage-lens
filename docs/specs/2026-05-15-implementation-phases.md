@@ -1323,6 +1323,8 @@ Tier 1, the collector's deploy prerequisites:
   Verify: T-PM1–T-PM6 (Design System — *Price missing*; Data Model — *Price fields in the schema*)
 - [x] **PR1** Sydney price entries and their generator (`feature/phase-6-sydney-prices`; after CL4; the numbers are confirmed by the user. *Amended 2026-12-09 (user): runs before CL4, for the Claude 5.5 models; System Architecture PR1-D1*)
   Verify: T-PR1–T-PR4 (System Architecture — *Price table (effective-dated)* → *Entries and their source*)
+- [ ] **PR1b** Sydney prices for the models the CL4 capture shows in use (Claude Haiku 4.5, Opus 4.6, Sonnet 4.5, Sonnet 4.6; Nova Micro) and Nova support in the generator (user, 2026-12-15: "any development work pending? if so do it today"; the numbers are the user's to confirm; System Architecture PR1b-D1–D3)
+  Verify: T-PR5, T-PR6 (System Architecture — *Price table (effective-dated)* → *Entries and their source*)
 - [x] **CL6** The collector reads the account registry by `Query` (`feature/phase-6-collector-registry-query`; after PERF-1b and CL5) *(built 2026-12-09: T-CL31–T-CL33 pass locally; decisions CL6-D1–CL6-D5 in System Architecture — *Collector code layout*)*
   Verify: T-CL31–T-CL33 (System Architecture — *Collector code layout*; Platform — *Data isolation*)
 - [x] **PB6** The FoundationStack writes the account-registry marker when it creates the table (user decision PB-D6, 2026-12-09; after CL6; synth only)

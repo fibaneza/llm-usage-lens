@@ -173,6 +173,67 @@ describe("generate-bedrock-prices CLI and source (PR1-D4; T-PR2)", () => {
     expect(readdirSync(dir)).toHaveLength(before);
   });
 
+  // PR1b-D2 (last sentence), T-PR5: --offer amazon reads the AmazonBedrock offer
+  // and, without --source, records that offer's URL as the source.
+  const NOVA_FIXTURE_PATH = join(
+    __dirname,
+    "fixtures",
+    "bedrock-amazon-offer-ap-southeast-2.fixture.json",
+  );
+  const AMAZON_OFFER_URL =
+    "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/ap-southeast-2/index.json";
+
+  it("--offer amazon without --source records the AmazonBedrock offer URL as source (PR1b-D2; T-PR5)", () => {
+    const out = join(dir, "amazon-default-source.out");
+    runCli([NOVA_FIXTURE_PATH, "--offer", "amazon", "--out", out]);
+    const written = readFileSync(out, "utf8");
+    expect(written).toContain("amazon.nova-micro-v1:0");
+    expect(written).toContain(AMAZON_OFFER_URL);
+    expect(written).not.toContain("AmazonBedrockFoundationModels");
+  });
+
+  it("--offer amazon with --source records the given source (PR1b-D2; T-PR5)", () => {
+    const out = join(dir, "amazon-explicit-source.out");
+    runCli([
+      NOVA_FIXTURE_PATH,
+      "--offer",
+      "amazon",
+      "--source",
+      "https://example.test/custom.json",
+      "--out",
+      out,
+    ]);
+    const written = readFileSync(out, "utf8");
+    expect(written).toContain("https://example.test/custom.json");
+    expect(written).not.toContain(AMAZON_OFFER_URL);
+  });
+
+  it("an unknown --offer value fails and writes nothing (PR1b-D2; T-PR5)", () => {
+    const out = join(dir, "unknown-offer.out");
+    expect(() =>
+      execFileSync(
+        "pnpm",
+        [
+          "exec",
+          "tsx",
+          SCRIPT_PATH,
+          NOVA_FIXTURE_PATH,
+          "--offer",
+          "bogus",
+          "--out",
+          out,
+        ],
+        {
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { ...process.env, HTTPS_PROXY: "", HTTP_PROXY: "" },
+          timeout: 60_000,
+        },
+      ),
+    ).toThrow();
+    expect(readdirSync(dir)).not.toContain("unknown-offer.out");
+  });
+
   it("imports no network module, so it cannot make a call (no fetch, http, https, net, undici)", () => {
     const source = readFileSync(SCRIPT_PATH, "utf8");
     expect(source).not.toMatch(
@@ -197,5 +258,57 @@ describe("committed price table regeneration (T-PR3)", () => {
         (entry) => entry.modelId === SONNET55.modelId,
       ),
     );
+  });
+});
+
+// System Architecture - Price table, PR1b-D2; T-PR5: the AmazonBedrock offer
+// names the model in the usage type (APS2-NovaMicro-input-tokens). The fixture
+// is cut from the real file (version 20261211204013): the five APS2-NovaMicro-*
+// products with their OnDemand terms, batch rows included.
+describe("generateBedrockPrices on the AmazonBedrock offer (PR1b-D2; T-PR5)", () => {
+  const novaOffer: unknown = JSON.parse(
+    readFileSync(
+      join(
+        __dirname,
+        "fixtures",
+        "bedrock-amazon-offer-ap-southeast-2.fixture.json",
+      ),
+      "utf8",
+    ),
+  );
+  const NOVA_MICRO = {
+    servicename: "Amazon Bedrock",
+    usageTypeModel: "NovaMicro",
+    modelId: "amazon.nova-micro-v1:0",
+  };
+
+  it("reads input, output and cache-read per 1M, ignores batch rows and invents no cache write", () => {
+    const { entries, missing } = generateBedrockPrices(
+      novaOffer,
+      [NOVA_MICRO],
+      META,
+    );
+    expect(entries).toEqual([
+      {
+        modelId: NOVA_MICRO.modelId,
+        effectiveFrom: "2026-12-01T00:00:00Z",
+        input: 0.037,
+        output: 0.148,
+        cacheRead: 0.00925,
+        section: "geo-and-in-region",
+        region: "ap-southeast-2",
+        source: META.source,
+        recordedAt: META.recordedAt,
+      },
+    ]);
+    expect(entries[0]).not.toHaveProperty("cacheWrite");
+    expect(BedrockPriceEntrySchema.safeParse(entries[0]).success).toBe(true);
+    expect(missing).toEqual([
+      {
+        modelId: NOVA_MICRO.modelId,
+        servicename: NOVA_MICRO.servicename,
+        rates: ["cacheWrite"],
+      },
+    ]);
   });
 });

@@ -66,7 +66,9 @@ To add or refresh them: read `region_index.json` of `AmazonBedrockFoundationMode
 (`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/region_index.json`),
 download the `currentVersionUrl` of `ap-southeast-2` with `curl -o <file>`, and run
 `pnpm prices:generate <file> [--out <path>] [--source <url>]` (no network call; missing
-rates go to stderr). Confirm each number against the pricing page, then append the
+rates go to stderr). Nova models are in the `AmazonBedrock` offer, not
+`AmazonBedrockFoundationModels`: download that offer's `ap-southeast-2` file and add
+`--offer amazon` (PR1b-D2). Confirm each number against the pricing page, then append the
 entries; never edit an existing one.
 
 **Lambda config:** Node.js 24.x on arm64, 5-minute timeout, 512 MB, reserved

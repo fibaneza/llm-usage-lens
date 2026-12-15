@@ -252,3 +252,72 @@ describe("estimateTodayCost with the committed entries (Price table - PR1-D1; T-
     expect(result).toEqual({ priced: false, priceMissing: true });
   });
 });
+
+// System Architecture - Price table, PR1b-D1; T-PR6: the captured models
+// (Claude 4.x and Nova Micro) are priced from the committed entries. Expected
+// costs are hand-computed (USD per 1M tokens) from the entries' numbers.
+describe("estimateTodayCost on the PR1b models (Price table - PR1b-D1; T-PR6)", () => {
+  const HOUR = "2026-12-15T03:00:00Z";
+  const claude = [
+    ["anthropic.claude-haiku-4-5-20251001-v1:0", 1.1, 5.5, 1.375, 0.11],
+    ["anthropic.claude-opus-4-6-v1", 5.5, 27.5, 6.875, 0.55],
+    ["anthropic.claude-sonnet-4-5-20250929-v1:0", 3.3, 16.5, 4.125, 0.33],
+    ["anthropic.claude-sonnet-4-6", 3.3, 16.5, 4.125, 0.33],
+  ] as const;
+
+  it.each(claude)(
+    "%s is priced with all four token types",
+    (modelId, input, output, cacheWrite, cacheRead) => {
+      const result = estimateTodayCost(
+        [
+          row(HOUR, {
+            modelId,
+            inputTokens: 1_000_000,
+            outputTokens: 2_000_000,
+            cacheWriteTokens: 1_000_000,
+            cacheReadTokens: 10_000_000,
+          }),
+        ],
+        BEDROCK_PRICES_AP_SOUTHEAST_2,
+      );
+      expect(result.priced).toBe(true);
+      expect(result.priced && result.cost).toBeCloseTo(
+        input + 2 * output + cacheWrite + 10 * cacheRead,
+        9,
+      );
+    },
+  );
+
+  it("amazon.nova-micro-v1:0 is priced for input, output and cache read", () => {
+    const result = estimateTodayCost(
+      [
+        row(HOUR, {
+          modelId: "amazon.nova-micro-v1:0",
+          inputTokens: 2_000_000,
+          outputTokens: 1_000_000,
+          cacheReadTokens: 4_000_000,
+        }),
+      ],
+      BEDROCK_PRICES_AP_SOUTHEAST_2,
+    );
+    expect(result.priced).toBe(true);
+    expect(result.priced && result.cost).toBeCloseTo(
+      2 * 0.037 + 0.148 + 4 * 0.00925,
+      9,
+    );
+  });
+
+  it("Nova Micro cache-write tokens are priceMissing, never 0 (PR1b-D2)", () => {
+    const result = estimateTodayCost(
+      [
+        row(HOUR, {
+          modelId: "amazon.nova-micro-v1:0",
+          inputTokens: 1_000,
+          cacheWriteTokens: 1_000,
+        }),
+      ],
+      BEDROCK_PRICES_AP_SOUTHEAST_2,
+    );
+    expect(result).toEqual({ priced: false, priceMissing: true });
+  });
+});

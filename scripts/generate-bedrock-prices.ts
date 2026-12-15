@@ -67,7 +67,30 @@ const UNIT_SCALE: Readonly<Record<string, number>> = {
   "1K tokens": 1000,
 };
 
-export type PriceModel = { servicename: string; modelId: string };
+// PR1b-D2: the AmazonBedrock offer names the model in the usage type
+// (`APS2-NovaMicro-input-tokens`); the region code is read from the prefix.
+const MODEL_USAGE_SUFFIX: Readonly<Record<string, RateName>> = {
+  "input-tokens": "input",
+  "output-tokens": "output",
+  "cache-read-input-token-count": "cacheRead",
+};
+const REGION_CODE_PREFIX = /^[A-Z0-9]+-/;
+
+function rateOf(usagetype: string, model: PriceModel): RateName | undefined {
+  if (model.usageTypeModel === undefined) {
+    return USAGE_TYPE_RATE[usagetype.replace(USAGE_PREFIX, "")];
+  }
+  const rest = usagetype.replace(REGION_CODE_PREFIX, "");
+  const lead = `${model.usageTypeModel}-`;
+  if (rest === usagetype || !rest.startsWith(lead)) return undefined;
+  return MODEL_USAGE_SUFFIX[rest.slice(lead.length)];
+}
+
+export type PriceModel = {
+  servicename: string;
+  modelId: string;
+  usageTypeModel?: string;
+};
 export type PriceMeta = { source: string; recordedAt: string };
 export type MissingRates = {
   modelId: string;
@@ -87,6 +110,31 @@ export const DEFAULT_PRICE_MODELS: readonly PriceModel[] = [
   {
     servicename: "Claude Haiku 5.5 (Amazon Bedrock Edition)",
     modelId: "anthropic.claude-haiku-5-5",
+  },
+  {
+    servicename: "Claude Haiku 4.5 (Amazon Bedrock Edition)",
+    modelId: "anthropic.claude-haiku-4-5-20251001-v1:0",
+  },
+  {
+    servicename: "Claude Opus 4.6 (Amazon Bedrock Edition)",
+    modelId: "anthropic.claude-opus-4-6-v1",
+  },
+  {
+    servicename: "Claude Sonnet 4.5 (Amazon Bedrock Edition)",
+    modelId: "anthropic.claude-sonnet-4-5-20250929-v1:0",
+  },
+  {
+    servicename: "Claude Sonnet 4.6 (Amazon Bedrock Edition)",
+    modelId: "anthropic.claude-sonnet-4-6",
+  },
+];
+
+// The `AmazonBedrock` offer (`--offer amazon`), PR1b-D2.
+export const AMAZON_PRICE_MODELS: readonly PriceModel[] = [
+  {
+    servicename: "Amazon Bedrock",
+    usageTypeModel: "NovaMicro",
+    modelId: "amazon.nova-micro-v1:0",
   },
 ];
 
@@ -112,7 +160,7 @@ export function generateBedrockPrices(
       if (servicename !== model.servicename || usagetype === undefined) {
         continue;
       }
-      const rate = USAGE_TYPE_RATE[usagetype.replace(USAGE_PREFIX, "")];
+      const rate = rateOf(usagetype, model);
       if (rate === undefined || rates[rate] !== undefined) continue;
 
       const term = Object.values(onDemand[sku] ?? {})[0];
@@ -157,6 +205,8 @@ export function generateBedrockPrices(
   return { entries, missing };
 }
 
+const AMAZON_SOURCE =
+  "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/ap-southeast-2/index.json";
 const DEFAULT_SOURCE =
   "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/ap-southeast-2/index.json";
 
@@ -169,22 +219,28 @@ function optionValue(
 }
 
 export function runGenerateBedrockPrices(args: readonly string[]): void {
-  const optionNames = ["--out", "--source", "--recorded-at"];
+  const optionNames = ["--out", "--source", "--recorded-at", "--offer"];
   const file = args.find(
     (arg, i) =>
       !arg.startsWith("--") && !optionNames.includes(args[i - 1] ?? ""),
   );
   if (file === undefined) {
     throw new Error(
-      "usage: generate-bedrock-prices <offer-file> [--out <file>] [--source <url>] [--recorded-at YYYY-MM-DD]",
+      "usage: generate-bedrock-prices <offer-file> [--out <file>] [--source <url>] [--recorded-at YYYY-MM-DD] [--offer amazon]  (--offer amazon: the AmazonBedrock offer, Nova models)",
     );
+  }
+  const offerKind = optionValue(args, "--offer");
+  if (offerKind !== undefined && offerKind !== "amazon") {
+    throw new Error(`unknown --offer ${offerKind} (expected: amazon)`);
   }
   const offer: unknown = JSON.parse(readFileSync(file, "utf8"));
   const { entries, missing } = generateBedrockPrices(
     offer,
-    DEFAULT_PRICE_MODELS,
+    offerKind === "amazon" ? AMAZON_PRICE_MODELS : DEFAULT_PRICE_MODELS,
     {
-      source: optionValue(args, "--source") ?? DEFAULT_SOURCE,
+      source:
+        optionValue(args, "--source") ??
+        (offerKind === "amazon" ? AMAZON_SOURCE : DEFAULT_SOURCE),
       recordedAt:
         optionValue(args, "--recorded-at") ??
         new Date().toISOString().slice(0, 10),
