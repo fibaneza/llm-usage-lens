@@ -110,7 +110,7 @@ Order: **FoundationStack, then DashboardServiceStack**. Undeploy in reverse.
   resources*).
 - **Undeploy FoundationStack:** it has termination protection and `RETAIN` on the
   table and CMK. Disable termination protection on the stack deliberately
-  first. Destroying the stack still **keeps the DynamoDB table and the
+  first, and turn DynamoDB **deletion protection off** on the table first (it is on; SC2-D6). Destroying the stack still **keeps the DynamoDB table and the
   KMS key** (and their data); deleting those is a separate, explicit manual
   step. Destroy the DashboardServiceStack first.
 

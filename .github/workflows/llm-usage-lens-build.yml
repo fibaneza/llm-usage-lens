@@ -11,9 +11,10 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Cancel superseded pull-request runs only; a push to main never cancels
-  # the main run in progress, so every main run completes (.github/ACTIONS.md).
+  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  # Cancel superseded pull-request runs only. Each main commit has its own
+  # group (its sha), so a later push never queues over or replaces an earlier
+  # main run: every main commit gets a run (.github/ACTIONS.md, SC2-D2).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -34,6 +35,8 @@ jobs:
       - uses: ./.github/actions/node-setup
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
       - name: Lint
         run: pnpm lint
       - name: Format check

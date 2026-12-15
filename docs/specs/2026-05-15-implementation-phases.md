@@ -1493,9 +1493,11 @@ assistant's association guard; T-SC2-6 the synthesised table has
 `DeletionProtectionEnabled` and the repository a lifecycle policy of 30
 images; T-SC2-7 the concurrency group expression.
 
-- [ ] SC2 built: SC2-D1 to SC2-D7
-- [ ] Verify: T-SC2-1 to T-SC2-7 green; `pnpm audit --prod --audit-level
-  high` exits 0 on the branch; the branch gate; review APPROVE
+- [x] SC2 built: SC2-D1 to SC2-D7
+- [x] Verify: T-SC2-1 to T-SC2-7 green; `pnpm audit --prod --audit-level
+  high` exits 0 on the branch; the branch gate; review APPROVE *(2026-12-15:
+  changed tests 18 files, 612 passed; audit exit 0; Opus review APPROVE on
+  the second pass; CI on push is the full suite)*
 
 ### UI1 — Route-level states and accessibility basics (`feature/ui1-route-states`)
 

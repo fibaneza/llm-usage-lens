@@ -189,4 +189,13 @@ break-glass.
 ## 8. Undeploy
 
 See [operations.md](operations.md) - *Deploy and undeploy*. The FoundationStack
-retains the table and CMK by design.
+retains the table and CMK by design. Turn the table's deletion protection off
+first (it is on), then delete the table by hand.
+
+## 9. Deploy workflow variables
+
+The deploy workflow runs only from `main` (it refuses any other ref). Besides
+the variables above, it reads three optional repository variables and passes
+each as CDK context only when set: `LITELLM_ALLOWED_HOSTS` (`litellmAllowedHosts`),
+`LITELLM_USER_SYNC_SCHEDULE` (`litellmUserSyncSchedule`) and `BASE_PATH`
+(`basePath`; also the image's `NEXT_PUBLIC_BASE_PATH` build argument).

@@ -87,6 +87,25 @@ describe.each(["dev", "prod"] as const)("FoundationStack (%s)", (env) => {
     });
   });
 
+  // SC2-D6, T-SC2-6; Platform - Stateful resources.
+  it("T-SC2-6 protects the table from deletion", () => {
+    t.hasResourceProperties("AWS::DynamoDB::Table", {
+      DeletionProtectionEnabled: true,
+    });
+  });
+
+  it("T-SC2-6 keeps the newest 30 images in the ECR repository", () => {
+    const repo = Object.values(t.findResources("AWS::ECR::Repository"))[0];
+    const policy = JSON.parse(
+      repo?.Properties?.LifecyclePolicy?.LifecyclePolicyText ?? "{}",
+    );
+    expect(policy.rules).toHaveLength(1);
+    expect(policy.rules[0].selection).toMatchObject({
+      countType: "imageCountMoreThan",
+      countNumber: 30,
+    });
+  });
+
   it("creates one ECR repository, scan on push, immutable tags", () => {
     t.resourceCountIs("AWS::ECR::Repository", 1);
     t.hasResourceProperties("AWS::ECR::Repository", {

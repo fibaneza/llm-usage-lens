@@ -17,7 +17,7 @@ This folder holds the project's GitHub-side automation.
 | [`workflows/labels.yml`](workflows/labels.yml) | Push to `main` touching [`labels.yml`](labels.yml) / the workflow; `workflow_dispatch` | Syncs repository labels from [`.github/labels.yml`](labels.yml) (create/update only — `skip-delete: true` protects labels created by the release audit) |
 | [`workflows/claude-assistant.yml`](workflows/claude-assistant.yml) | `@claude` mention on an **issue** (opened/assigned or issue comment) | On-demand implementation bot: posts an acknowledgement comment immediately, implements the change on a Rule 31–named branch, opens a draft PR, and posts a summary; falls back to a Q&A reply for informational requests. Works on any issue type (bug, feature, task, chore, refactor, docs, etc.) |
 
-The on-demand `claude-assistant.yml` is **scoped to issues only** — it does
+The on-demand `claude-assistant.yml` runs only when the commenter or issue author is an OWNER, MEMBER or COLLABORATOR (`author_association`; SC2-D5) and is **scoped to issues only** — it does
 not run on pull requests, where `claude-pr-review.yml` and local Claude Code
 already cover the work. When `@claude` is mentioned on an issue of any type
 (bug, feature, task, chore, refactor, docs, etc.), the job immediately posts
@@ -45,15 +45,21 @@ the `test` job is unchanged).
 It uses no secrets: the web servers' env is pinned in
 `apps/dashboard/playwright.config.ts`.
 
-- **Concurrency:** the group is per workflow and ref, and
+- **Concurrency:** the group is per workflow and ref, except on `main`,
+  where it is per commit sha (SC2-D7, 2026-12-15), and
   `cancel-in-progress` is `${{ github.event_name == 'pull_request' }}`.
   A new push to a pull request cancels that PR's superseded run, but a
-  push to `main` never cancels the `main` run in progress, so it
-  finishes, e2e included. Previously every event cancelled, so
-  back-to-back pushes left no completed `main` run (the runs at 39fa452
-  and 5e8a5a5 were cancelled). GitHub keeps at most one pending run per
-  group. A third push while one `main` run is running and one is pending
-  replaces the pending one, so the newest commit is always tested.
+  push to `main` neither cancels nor replaces another `main` run, so every
+  main commit gets a run that finishes, e2e included. Previously every
+  event cancelled, so back-to-back pushes left no completed `main` run
+  (the runs at 39fa452 and 5e8a5a5 were cancelled); then `main` shared one
+  group, where GitHub keeps at most one pending run, so a third push
+  replaced the pending one. That replacement now applies to pull-request
+  refs only.
+- **Audit:** the `quality` job runs `pnpm audit --prod --audit-level high`
+  and fails on a high or critical advisory in production dependencies
+  (SC2-D2). It needs the registry at run time, and an advisory published
+  after a pull request opened can fail that pull request.
 - **Runner:** `ubuntu-24.04`, pinned rather than `ubuntu-latest`. The
   first run (43878743673) failed at the browser install because
   `ubuntu-latest` is now 26.04, which Playwright 1.60 does not support.
@@ -193,7 +199,7 @@ risk). Source:
 | [`CODEOWNERS`](CODEOWNERS) | Required-reviewer routing per path. The `/.github/` rule covers this entire directory (workflows, actions, scripts) recursively. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Single contributor entrypoint — branching, commit format, PR process. GitHub surfaces it as "Contributing guidelines" when a new PR is opened. |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting policy. GitHub renders it under the repository's *Security policy* tab. |
-| [`dependabot.yml`](dependabot.yml) | Dependabot schedule — weekly GitHub Actions bumps (workflows and the composite actions under `actions/`; every external action is pinned to a full commit SHA with a `# vX.Y.Z` comment, and Dependabot bumps both), plus weekly npm bumps for `tools/bedrock-simulator` (minor/patch grouped into one PR; majors and security updates separate). PR titles are `chore`-prefixed to pass `pr-title-lint`. |
+| [`dependabot.yml`](dependabot.yml) | Dependabot schedule — weekly GitHub Actions bumps (workflows and the composite actions under `actions/`; every external action is pinned to a full commit SHA with a `# vX.Y.Z` comment, and Dependabot bumps both), plus weekly npm bumps for the dashboard workspace (root `pnpm-lock.yaml`, minor/patch grouped) and for `tools/bedrock-simulator` (minor/patch grouped into one PR; majors and security updates separate). PR titles are `chore`-prefixed to pass `pr-title-lint`. |
 | [`pull_request_template.md`](pull_request_template.md) | Auto-populated PR description scaffold (Summary, Linked issue, Test plan, Reviewer guidance, Phase). |
 
 **Why these live in `.github/` and not the repo root.** GitHub auto-discovers

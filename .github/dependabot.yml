@@ -4,8 +4,6 @@ updates:
   # is pinned to a full commit SHA with a `# vX.Y.Z` comment; Dependabot bumps
   # the SHA and the comment together. "/" covers `.github/workflows`; the glob
   # covers the composite actions, which Dependabot does not scan by default.
-  # The dashboard's npm ecosystem block is added in Phase 1 once its
-  # package.json exists; the standalone simulator already has one (below).
   - package-ecosystem: "github-actions"
     directories:
       - "/"
@@ -27,6 +25,25 @@ updates:
         applies-to: version-updates
         patterns:
           - "*"
+
+  # Dashboard workspace (root pnpm-lock.yaml). Routine minor/patch bumps arrive
+  # as one weekly PR; majors and security updates stay separate (SC2-D1).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "type: chore"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      npm-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
 
   # bedrock-simulator (standalone pnpm package — not in the dashboard workspace).
   # Dependabot's "npm" ecosystem reads its pnpm-lock.yaml. This complements the
