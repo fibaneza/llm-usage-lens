@@ -1377,6 +1377,149 @@ backfill on a deployed table; PERF-0, PERF-1, PERF-2, PERF-3, PERF-4; the
 
 ---
 
+## Review follow-ups, 2026-12-15 (units CR1, SC2, UI1, SV1, DC1, TH1, AS1; user-directed 2026-12-15)
+
+The user, 2026-12-15, on the project review
+(`docs/reviews/2026-12-15-project-review.md`): "yes, and implement them".
+The review's suggested units run in its order of work; CR1, SC2 and UI1 own
+disjoint files and run in parallel (Rule 30.4: one branch and one squash
+commit per unit). Tests first (Rule 70), one review per unit. Nothing is
+deployed: every AWS step stays the user's. Decisions below are agent
+decisions (Rule 00.3) unless marked "user".
+
+### CR1 — Collector deploy-readiness (`feature/cr1-collector-readiness`)
+
+Owns `apps/collector/**`, `infra/lib/collector-stack.ts`,
+`infra/test/collector-stack*.test.ts`, `docs/guides/operations.md`.
+
+- **CR-D1 — the profile list call is granted.** The role gains
+  `bedrock:ListInferenceProfiles` on `*` (the action takes no resource-level
+  permission). Reason: `sources/profile-resolver.ts` calls it for every
+  `au.`-prefixed or application-profile model id, and System Architecture —
+  *Captured simulator data* already lists the call; the IAM list omitted it,
+  so the first deployed run would stop on `AccessDenied`.
+- **CR-D2 — one CloudTrail Lake query per range per run.** The Lake adapter
+  memoises its query by range for the life of the adapter (one per
+  invocation), as the Cost Explorer adapter does, and filters the rows by
+  the accounts asked for. A failed query is not memoised. Reason: the query
+  is organisation-wide, the handler asks once per account, and Lake bills
+  per byte scanned.
+- **CR-D3 — rollups are written per account.** The handler writes each
+  account's rollups as soon as they are built; a failed write is that
+  account's failure (`errors[]`, source `rollup write`) and does not stop
+  the others. Reason: a timeout or one oversized item no longer loses every
+  account's run.
+- **CR-D4 — a run that fails is visible.** `runComplete` is logged with
+  `status` (`success`, `partial`, `error`). On the daily cost run, an
+  account whose cost source failed logs `costRunFailed` (account id only).
+  `accountFailed` carries the failed source and the error class name, never
+  the message (Rule 50.6, T-CL18). The stack adds two metric filters on the
+  collector's log group and two alarms to the existing topic:
+  `CollectorNoSuccessfulRunAlarm` (no `runComplete` with `success` or
+  `partial` in 3 hours; missing data is breaching) and
+  `CollectorCostRunFailedAlarm` (`costRunFailed` ≥ 1 in an hour; missing
+  data is not breaching). Reason: an `error` run returns normally, so the
+  Lambda `Errors` alarm never fired for it. Modelled on
+  `UserSyncMissingRunAlarm`.
+- **CR-D5 — manual backfill by event.** An invocation whose event carries
+  `{ "backfill": { "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" } }` collects
+  those UTC days and reads Cost Explorer whatever the hour. `from` ≤ `to` ≤
+  today (UTC), at most 14 days; anything else throws before any read. A
+  scheduled event has no `backfill` key and runs as today. Invoking it is
+  the user's action (`docs/guides/operations.md`). Reason: three missed
+  daily cost runs left days on estimated cost with no way back.
+- **CR-D6 — `USAGE_SOURCE` accepts `cloudwatch` only.** `otel` is refused
+  at load until the post-v1 provider exists. Reason: an accepted and ignored
+  value is a silent misconfiguration (Rule 60.19).
+- **CR-D7 — retention reaches the collector.** The optional CDK input
+  `rollupRetentionDays` (integer, 30 to 3650) sets
+  `DAILY_ROLLUP_RETENTION_DAYS`; unset keeps the collector's default of 365.
+
+Tests: T-CR1-1 the role holds `bedrock:ListInferenceProfiles` and T-CL28's
+exact list is updated; T-CR1-2 two accounts, one range: one `StartQuery`;
+a failed query is retried by the next call; T-CR1-3 a failed write for one
+account leaves the other's rollups written and the status `partial`;
+T-CR1-4 `runComplete` carries the status, `costRunFailed` is logged only on
+the cost run, no log field holds an error message; T-CR1-5 the stack has
+both metric filters and both alarms with the stated missing-data
+treatment; T-CR1-6 a valid backfill event sets the range and reads costs at
+any hour; each invalid shape (reversed, future, over 14 days, malformed
+date) throws before a source is called; a scheduled event is unchanged;
+T-CR1-7 `USAGE_SOURCE=otel` fails `loadConfig`; T-CR1-8 the stack sets
+`DAILY_ROLLUP_RETENTION_DAYS` only with the input.
+
+- [ ] CR1 built: CR-D1 to CR-D7
+- [ ] Verify: T-CR1-1 to T-CR1-8 green; `cdk synth` of the CollectorStack
+  succeeds; the branch gate; review APPROVE
+
+### SC2 — Supply chain and stateful resources (`ci/sc2-supply-chain`)
+
+Owns `.github/dependabot.yml`, `.github/workflows/llm-usage-lens-build.yml`,
+`.github/workflows/llm-usage-lens-deploy.yml`,
+`.github/workflows/claude-assistant.yml`, `infra/lib/foundation-stack.ts`,
+`infra/test/foundation-stack.test.ts`, `infra/test/deploy-workflow.test.ts`,
+`.github/workflows/*.test.*` if any, `docs/guides/dashboard-deployment.md`.
+
+- **SC2-D1 — Dependabot covers the workspace.** An `npm` entry for `/`,
+  weekly, minor and patch updates grouped, majors one by one.
+- **SC2-D2 — a dependency audit in CI.** The `quality` job runs
+  `pnpm audit --prod --audit-level high`. Development-only advisories
+  (Phase 5, the accepted `picomatch` advisory) do not fail it.
+- **SC2-D3 — a CI deploy passes every input it can.** The deploy workflow
+  passes `litellmAllowedHosts`, `litellmUserSyncSchedule` and `basePath`
+  from repository variables when they are set. The workflow test lists
+  every `AppInputs` key and fails when one is neither passed nor named in
+  the test's "not set by CI" list with its reason. Reason: a CI redeploy
+  silently removed inputs a manual deploy had set.
+- **SC2-D4 — a deploy runs from `main` only.** The deploy job refuses any
+  other ref. The GitHub environment's branch policy and reviewers stay the
+  user's setting.
+- **SC2-D5 — the assistant answers repository members only.** The
+  `claude-assistant.yml` job runs only when the comment's
+  `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. Reason: the
+  repository is public; the workflow acted on any commenter before the
+  action's own check.
+- **SC2-D6 — the table and the image repository are protected.** The
+  DynamoDB table has deletion protection; the ECR repository keeps the
+  newest 30 images. The undeploy steps say to turn deletion protection off
+  first (Platform — *Stateful resources*).
+- **SC2-D7 — every `main` run completes.** The `main` concurrency group
+  includes the commit SHA, so a queued run is not replaced by a later push.
+
+Tests: T-SC2-1 the Dependabot file has the `/` npm entry; T-SC2-2 the build
+workflow's `quality` job has the audit step; T-SC2-3 the `AppInputs`
+coverage test; T-SC2-4 the deploy job's `main` guard; T-SC2-5 the
+assistant's association guard; T-SC2-6 the synthesised table has
+`DeletionProtectionEnabled` and the repository a lifecycle policy of 30
+images; T-SC2-7 the concurrency group expression.
+
+- [ ] SC2 built: SC2-D1 to SC2-D7
+- [ ] Verify: T-SC2-1 to T-SC2-7 green; `pnpm audit --prod --audit-level
+  high` exits 0 on the branch; the branch gate; review APPROVE
+
+### UI1 — Route-level states and accessibility basics (`feature/ui1-route-states`)
+
+Owns `apps/dashboard/app/**` outside `app/api/**`,
+`apps/dashboard/components/**`, `apps/dashboard/e2e/**`, `lib/nav.ts`.
+Design System — *Route-level states* (2026-12-15).
+
+- [ ] UI1 built: the dashboard's own not-found and error pages inside the
+  shell, a global error page, a document title per page, a skip link, the
+  date-range pills at touch size, both hand-built switches on `Switch`
+- [ ] Verify: T-UI1-1 to T-UI1-7 green (Design System — *Route-level
+  states*); the targeted e2e specs; the branch gate; review APPROVE
+
+### Queued in this round
+
+- [ ] **SV1** server follow-ups (review S1 to S8): the access-review CSV's
+  LiteLLM link and pending rows, password sign-in security events, cached
+  account reads on read paths, bounded fan-outs, `server-only` on
+  `lib/auth`
+- [ ] **DC1** docs drift (review D1 to D4)
+- [ ] **TH1** test health (review T1, T2, T6)
+- [ ] **AS1** attribution source for a deploy without a Lake store (review
+  P1, C4): decided and specified before it is built
+
 ## Decision policy (decided 2026-11-15, user)
 
 When a unit meets an open decision — a spec gap, an ambiguity, a choice

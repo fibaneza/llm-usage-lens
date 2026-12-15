@@ -1852,6 +1852,52 @@ show more than the pages do, Rule 10.3):*
 | T-P5C5 | Loading, one group failing, no match |
 | T-P5C6 | E2E: open with the keyboard, type a team name, Enter opens it; axe on the open menu |
 
+### Route-level states (unit UI1, 2026-12-15)
+
+Agent decisions (Rule 00.3) from the project review of 2026-12-15, findings
+U1 to U5. A hidden route answers `404` by design (*Navigation (Sidebar)*),
+so the not-found page is a routine screen, not an edge case.
+
+- **Not found.** `app/dashboard/not-found.tsx` renders inside the shell
+  (sidebar and top bar stay): an `EmptyState` titled "Page not found", the
+  line "This page does not exist, or you do not have access to it.", and
+  one link, "Go to Overview" (the caller's landing page). The top bar's
+  title is "Page not found". The same text for a missing page and a hidden
+  one (Access Control — the hidden `404`). `app/not-found.tsx` covers
+  routes outside `/dashboard` with the same text and a link to the app
+  root, without the shell.
+- **Error.** `app/dashboard/error.tsx` renders inside the shell: an `Alert`
+  titled "Something went wrong", the line "The page could not be loaded.",
+  and a "Try again" button that calls `reset()`. It never shows the error
+  message or digest text beyond Next's digest id. `app/global-error.tsx`
+  is the same content with its own `<html>` and `<body>`, for a failure in
+  the root layout.
+- **No route-level `loading.tsx`.** Sections keep their own Suspense and
+  skeleton (Rule 40.4); a page-level spinner would hide the shell.
+- **Document title.** The root layout sets `title.template` "%s · LLM
+  Usage Lens" with the default "LLM Usage Lens"; every page sets its title
+  from the same source as the top bar's page title (`lib/nav.ts`). A detail
+  page uses its section's title, not the record's name (no user data in the
+  tab title). WCAG 2.4.2.
+- **Skip link.** The first focusable element of the dashboard layout is a
+  link "Skip to content" to `#main-content`, visually hidden until
+  focused, with the standard focus ring. WCAG 2.4.1.
+- **Touch size.** The date-range preset pills use the control height on
+  desktop and the 44px touch target below `md`, like `Button` and
+  `PageTabs` (*Layout*).
+- **One switch.** Every `role="switch"` control is the `Switch` of
+  `components/ui/`; no component builds its own.
+
+Tests: T-UI1-1 the not-found page's text, link and shell, for a missing
+route and for a route hidden from the caller's role (e2e); T-UI1-2 the
+error page renders its text and "Try again" calls `reset` (unit);
+T-UI1-3 the global error page renders without the layout (unit); T-UI1-4
+each nav item's page has its own document title and the template applies
+(unit on the metadata, one e2e check); T-UI1-5 the skip link is the first
+tab stop and moves focus to the main region (e2e); T-UI1-6 the pills carry
+the touch-size classes (unit); T-UI1-7 no component file other than
+`components/ui/switch.tsx` declares `role="switch"` (structure test).
+
 ### Accessibility audit (unit P5A, 2026-12-01)
 
 The audit is a written inventory first (every page and dialog, by role),
