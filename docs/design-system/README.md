@@ -25,7 +25,7 @@ This repository **is** the design system: foundation tokens, brand guidance, pre
 - **Hard rule:** **no raw hex in product components** — semantic CSS tokens only (see `colors_and_type.css`).
 
 ### Sources
-- **Codebase:** `aws-bedrock-cost-tracker/` (local mount — pre-implementation, no `apps/` yet)
+- **Codebase:** this repository, `llm-usage-lens` (at the time of the design export it was pre-implementation, with no `apps/` yet)
 - **Specs read:** `docs/specs/2026-05-15-design-system.md`, `system-architecture.md`, `implementation-phases.md`
 - **Figma:** none provided
 
