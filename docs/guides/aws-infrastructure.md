@@ -117,7 +117,7 @@ are inlined, because a `workspace:*` package cannot be resolved at runtime.
 `infra/test/collector-stack.test.ts`, T-CL28): CloudWatch `GetMetricData` and
 `ListMetrics`; CloudTrail Lake `StartQuery` and `GetQueryResults` on the one
 event data store (only with `eventDataStoreId`); Bedrock `GetInferenceProfile`, `ListTagsForResource` and
-`GetProvisionedModelThroughput` on Sydney profile and provisioned-model ARNs;
+`GetProvisionedModelThroughput` on Sydney profile and provisioned-model ARNs, and `ListInferenceProfiles` on `*` (it has no resource-level permission);
 `sts:AssumeRole` on `CostExplorerReadRole` only (with `costExplorerRoleArn`;
 without it, `ce:GetCostAndUsage` and `ce:GetDimensionValues` instead); DynamoDB `PutItem` and
 `BatchWriteItem` on `ACCT#*` and `SYSTEM`, `GetItem` and `Query` on `ACCT#*`,

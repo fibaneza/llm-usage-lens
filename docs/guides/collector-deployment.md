@@ -254,7 +254,7 @@ pnpm exec cdk deploy LlmUsageLens-dev-Collector --exclusively \
 It creates the function `llm-usage-lens-dev-collector` (Node.js 24, arm64,
 512 MB, 5 minutes, reserved concurrency 1), its role of the same name, the log
 group `/llm-usage-lens/dev/collector`, the hourly rule (minute 0 of every UTC
-hour) and two alarms (`CollectorErrorsAlarm`, `CollectorScheduleFailedAlarm`)
+hour) and four alarms (`CollectorErrorsAlarm`, `CollectorScheduleFailedAlarm`, `CollectorNoSuccessfulRunAlarm`, `CollectorCostRunFailedAlarm`)
 to your topic.
 
 ---

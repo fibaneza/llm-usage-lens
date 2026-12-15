@@ -20,7 +20,11 @@ export const EVENT_DATA_STORE_ID = "00000000-0000-0000-0000-000000000000";
 // Skips esbuild here; the bundle itself is T-CL30 (collector-bundle.test.ts).
 export function synthCollector(
   env: "dev" | "prod" = "dev",
-  inputs: { costExplorerRoleArn?: string; eventDataStoreId?: string } = {
+  inputs: {
+    costExplorerRoleArn?: string;
+    eventDataStoreId?: string;
+    rollupRetentionDays?: number;
+  } = {
     costExplorerRoleArn: CE_ROLE_ARN,
     eventDataStoreId: EVENT_DATA_STORE_ID,
   },
@@ -50,6 +54,7 @@ const leadingKeys = (st: Json): unknown =>
 const EXPECTED_ACTIONS = [
   "bedrock:GetInferenceProfile",
   "bedrock:GetProvisionedModelThroughput",
+  "bedrock:ListInferenceProfiles",
   "bedrock:ListTagsForResource",
   "cloudtrail:GetQueryResults",
   "cloudtrail:StartQuery",
@@ -96,6 +101,17 @@ describe.each(["dev", "prod"] as const)("CollectorStack role (%s)", (env) => {
     expect(actions).toEqual(EXPECTED_ACTIONS);
     for (const st of statements) expect(st.Effect).toBe("Allow");
     expect(actions.some((a) => a.includes("*"))).toBe(false);
+  });
+
+  it("T-CR1-1 CR-D1: bedrock:ListInferenceProfiles is granted on * only (no resource-level permission)", () => {
+    const list = statements.filter((st) =>
+      actionsOf(st).includes("bedrock:ListInferenceProfiles"),
+    );
+    expect(list).toHaveLength(1);
+    expect((list[0] as Json).Resource).toBe("*");
+    expect(actionsOf(list[0] as Json).sort()).toEqual([
+      "bedrock:ListInferenceProfiles",
+    ]);
   });
 
   it("T-CL28: writes only ACCT#* and SYSTEM", () => {
@@ -192,10 +208,16 @@ describe.each(["dev", "prod"] as const)("CollectorStack role (%s)", (env) => {
     );
   });
 
-  it("T-CL28: Bedrock reads are limited to Sydney profile and provisioned-model ARNs", () => {
-    const bedrock = statements.filter((st) =>
-      actionsOf(st).some((a) => a.startsWith("bedrock:")),
+  // implementation-phases - CR1, CR-D1 amends T-CL28: ListInferenceProfiles
+  // takes no resource-level permission, so its `*` statement (that action
+  // alone) is asserted by T-CR1-1 and left out here.
+  it("T-CL28 (amended by CR-D1): Bedrock reads other than ListInferenceProfiles are limited to Sydney profile and provisioned-model ARNs", () => {
+    const bedrock = statements.filter(
+      (st) =>
+        actionsOf(st).some((a) => a.startsWith("bedrock:")) &&
+        !actionsOf(st).includes("bedrock:ListInferenceProfiles"),
     );
+    expect(bedrock.length).toBeGreaterThan(0);
     const resources = JSON.stringify(bedrock.map((st) => st.Resource));
     expect(resources).not.toMatch(/"\*"/);
     expect(resources).toContain(`bedrock:${REGION}:`);
@@ -257,6 +279,51 @@ describe.each(["dev", "prod"] as const)(
       for (const alarm of alarms)
         expect(alarm.AlarmActions).toEqual([TOPIC_ARN]);
       template.resourceCountIs("AWS::SNS::Topic", 0);
+    });
+
+    // CR-D4 (implementation-phases - CR1), modelled on UserSyncMissingRunAlarm.
+    it("T-CR1-5 CR-D4: two metric filters on the collector log group, one for runComplete success/partial and one for costRunFailed", () => {
+      const filters = Object.values(
+        template.findResources("AWS::Logs::MetricFilter"),
+      ).map((f) => f.Properties as Json);
+      expect(filters).toHaveLength(2);
+      for (const f of filters) {
+        expect(JSON.stringify(f.LogGroupName)).toContain("CollectorLogs");
+      }
+      const patterns = filters.map((f) => String(f.FilterPattern));
+      expect(patterns.some((p) => p.includes("costRunFailed"))).toBe(true);
+      const run = patterns.find((p) => p.includes("runComplete"));
+      expect(run).toBeDefined();
+      expect(run).toContain("success");
+      expect(run).toContain("partial");
+      expect(run).not.toContain("error");
+    });
+
+    it("T-CR1-5 CR-D4: CollectorNoSuccessfulRunAlarm is 3 hours of no run, missing data breaching, to the topic", () => {
+      const alarm = Object.entries(
+        template.findResources("AWS::CloudWatch::Alarm"),
+      ).find(([id]) => id.startsWith("CollectorNoSuccessfulRunAlarm"))?.[1]
+        .Properties as Json;
+      expect(alarm).toBeDefined();
+      expect(alarm.TreatMissingData).toBe("breaching");
+      expect(alarm.Period * alarm.EvaluationPeriods).toBe(3 * 3600);
+      expect(alarm.ComparisonOperator).toBe("LessThanThreshold");
+      expect(alarm.Threshold).toBe(1);
+      expect(alarm.AlarmActions).toEqual([TOPIC_ARN]);
+    });
+
+    it("T-CR1-5 CR-D4: CollectorCostRunFailedAlarm is >= 1 in an hour, missing data not breaching, to the topic", () => {
+      const alarm = Object.entries(
+        template.findResources("AWS::CloudWatch::Alarm"),
+      ).find(([id]) => id.startsWith("CollectorCostRunFailedAlarm"))?.[1]
+        .Properties as Json;
+      expect(alarm).toBeDefined();
+      expect(alarm.TreatMissingData).toBe("notBreaching");
+      expect(alarm.Period).toBe(3600);
+      expect(alarm.EvaluationPeriods).toBe(1);
+      expect(alarm.ComparisonOperator).toBe("GreaterThanOrEqualToThreshold");
+      expect(alarm.Threshold).toBe(1);
+      expect(alarm.AlarmActions).toEqual([TOPIC_ARN]);
     });
 
     it("T-CL29: the configuration carries no static key or endpoint (Rule 50.1)", () => {
@@ -321,6 +388,16 @@ describe("CollectorStack with optional collector inputs (SC-D6, SC-D7)", () => {
     expect(actions.some((a) => a.startsWith("cloudtrail:"))).toBe(false);
     expect(variablesOf(t).EVENT_DATA_STORE_ID).toBeUndefined();
     expect(variablesOf(t).COST_EXPLORER_ROLE_ARN).toBe(CE_ROLE_ARN);
+  });
+
+  it("T-CR1-8 CR-D7: DAILY_ROLLUP_RETENTION_DAYS is set only when rollupRetentionDays is given", () => {
+    expect(variablesOf(synthCollector("dev")).DAILY_ROLLUP_RETENTION_DAYS).toBe(
+      undefined,
+    );
+    expect(
+      variablesOf(synthCollector("dev", { rollupRetentionDays: 90 }))
+        .DAILY_ROLLUP_RETENTION_DAYS,
+    ).toBe("90");
   });
 
   it("SC-D6, SC-D7: with neither, the environment holds only the table name", () => {

@@ -32,18 +32,16 @@ describe("loadConfig - a valid environment (T-CL19)", () => {
     });
   });
 
-  it("takes the optional endpoint, the otel usage source and a retention value", () => {
+  it("takes the optional endpoint and a retention value", () => {
     expect(
       loadConfig(
         withEnv({
           DYNAMODB_ENDPOINT: "http://localhost:8000",
-          USAGE_SOURCE: "otel",
           DAILY_ROLLUP_RETENTION_DAYS: "90",
         }),
       ),
     ).toMatchObject({
       endpoint: "http://localhost:8000",
-      usageSource: "otel",
       retentionDays: 90,
     });
   });
@@ -110,6 +108,8 @@ describe("loadConfig - fail fast on a bad environment (T-CL19, Rules 50.7, 60.19
     ["COST_EXPLORER_ROLE_ARN", "not-an-arn-distinct-91c"],
     ["COST_EXPLORER_ROLE_ARN", "arn:aws:s3:::distinct-bucket-91c"],
     ["USAGE_SOURCE", "prometheus-distinct-91c"],
+    // T-CR1-7 CR-D6: otel is refused at load until the provider exists.
+    ["USAGE_SOURCE", "otel"],
     ["DAILY_ROLLUP_RETENTION_DAYS", "29"],
     ["DAILY_ROLLUP_RETENTION_DAYS", "3651"],
     ["DAILY_ROLLUP_RETENTION_DAYS", "9.5"],

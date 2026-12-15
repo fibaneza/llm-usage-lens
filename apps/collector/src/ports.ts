@@ -91,6 +91,12 @@ export type LogFields = {
   modelKey?: string;
   /** A count only, e.g. rows skipped (amended 2026-12-13, CL4 W2). */
   malformed?: number;
+  /** The run's outcome (CR-D4). */
+  status?: "success" | "partial" | "error";
+  /** The failed source name, e.g. "cloudwatch source" (CR-D4). */
+  source?: string;
+  /** An error's class name only, never its message (Rule 50.6, CR-D4). */
+  errorClass?: string;
 };
 
 export type Logger = {

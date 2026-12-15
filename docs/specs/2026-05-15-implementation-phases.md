@@ -1397,7 +1397,9 @@ Owns `apps/collector/**`, `infra/lib/collector-stack.ts`,
   permission). Reason: `sources/profile-resolver.ts` calls it for every
   `au.`-prefixed or application-profile model id, and System Architecture —
   *Captured simulator data* already lists the call; the IAM list omitted it,
-  so the first deployed run would stop on `AccessDenied`.
+  so the first deployed run would stop on `AccessDenied`. T-CL28's "no Bedrock
+  statement on `*`" check leaves out that one statement, which holds that
+  action alone (T-CR1-1).
 - **CR-D2 — one CloudTrail Lake query per range per run.** The Lake adapter
   memoises its query by range for the life of the adapter (one per
   invocation), as the Cost Explorer adapter does, and filters the rows by
@@ -1448,9 +1450,13 @@ date) throws before a source is called; a scheduled event is unchanged;
 T-CR1-7 `USAGE_SOURCE=otel` fails `loadConfig`; T-CR1-8 the stack sets
 `DAILY_ROLLUP_RETENTION_DAYS` only with the input.
 
-- [ ] CR1 built: CR-D1 to CR-D7
-- [ ] Verify: T-CR1-1 to T-CR1-8 green; `cdk synth` of the CollectorStack
-  succeeds; the branch gate; review APPROVE
+- [x] CR1 built: CR-D1 to CR-D7
+- [x] Verify: T-CR1-1 to T-CR1-8 green; `cdk synth` of the CollectorStack
+  succeeds; the branch gate; review APPROVE *(2026-12-15: changed tests 25
+  files, 751 passed; collector and infra 41 files, 1335 passed; `cdk synth`
+  with `collectorEnabled=true` exit 0; Opus review APPROVE, then a delta
+  APPROVE after the Lake rows of other accounts were left unresolved; CI on
+  push is the full suite)*
 
 ### SC2 — Supply chain and stateful resources (`ci/sc2-supply-chain`)
 

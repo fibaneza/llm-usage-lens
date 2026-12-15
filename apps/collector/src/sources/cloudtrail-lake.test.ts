@@ -141,6 +141,93 @@ const invoke = (over: Event = {}): Event => ({
   ...over,
 });
 
+// CR-D2 (implementation-phases - CR1): one organisation-wide query per range
+// per adapter, rows filtered by the accounts asked for; a failed query is not
+// memoised.
+describe("T-CR1-2 Lake adapter - one query per range (CR-D2)", () => {
+  const both = [accountMeta(ACCOUNT_B, "b")];
+  const rows = [
+    invoke({ recipientAccountId: ACCOUNT_A }),
+    invoke({ recipientAccountId: ACCOUNT_B }),
+  ];
+
+  it("two calls, same range, different accounts: one StartQuery, each call returns only its account's rows", async () => {
+    const { client, source } = lake({ rows });
+    const first = await source.usage(accounts, RANGE);
+    const second = await source.usage(both, RANGE);
+    expect(
+      client.calls.filter((c) => c.name === "StartQueryCommand"),
+    ).toHaveLength(1);
+    expect(first.map((d) => d.accountId)).toEqual([ACCOUNT_A]);
+    expect(second.map((d) => d.accountId)).toEqual([ACCOUNT_B]);
+  });
+
+  // Lambda Collector Flow step 1 with CR-D2: the query is organisation-wide,
+  // so a row of an account that is not asked for is never resolved; a model
+  // id the role cannot read in another account must not fail this account.
+  it("a row of an account not asked for is never resolved (step 1)", async () => {
+    const resolve = vi.fn(async (id: string) => {
+      if (id.includes("other-account")) throw new Error("AccessDenied");
+      return id;
+    });
+    const serviceFor = vi.fn(async () => "_untagged");
+    const source = createCloudTrailLakeSource({
+      client: fakeLake({
+        rows: [
+          invoke({ recipientAccountId: ACCOUNT_A }),
+          invoke({
+            recipientAccountId: ACCOUNT_B,
+            requestParameters: {
+              modelId:
+                "arn:aws:bedrock:ap-southeast-2:111122223333:application-inference-profile/other-account",
+            },
+          }),
+        ],
+      }),
+      eventDataStoreId: STORE,
+      resolver: { resolve, serviceFor },
+      wait: async () => undefined,
+    });
+    const days = await source.usage(accounts, RANGE);
+    expect(days.map((d) => d.accountId)).toEqual([ACCOUNT_A]);
+    expect(resolve.mock.calls.flat().join()).not.toContain("other-account");
+  });
+
+  it("a different range starts its own query", async () => {
+    const { client, source } = lake({ rows });
+    await source.usage(accounts, RANGE);
+    await source.usage(accounts, { from: "2026-12-12", to: "2026-12-12" });
+    expect(
+      client.calls.filter((c) => c.name === "StartQueryCommand"),
+    ).toHaveLength(2);
+  });
+
+  it("a rejected query is not memoised: the next call sends a new StartQuery", async () => {
+    let starts = 0;
+    const base = fakeLake({ rows });
+    const client = fakeClient((name, input) => {
+      if (name === "StartQueryCommand") {
+        starts += 1;
+        if (starts === 1) throw new Error("ThrottlingException");
+      }
+      return base.send({
+        constructor: { name },
+        input,
+      } as never);
+    });
+    const source = createCloudTrailLakeSource({
+      client,
+      eventDataStoreId: STORE,
+      resolver: resolver(),
+      wait: async () => undefined,
+    });
+    await expect(source.usage(accounts, RANGE)).rejects.toThrow();
+    const days = await source.usage(accounts, RANGE);
+    expect(starts).toBe(2);
+    expect(days.map((d) => d.accountId)).toEqual([ACCOUNT_A]);
+  });
+});
+
 describe("T-CL23 Lake adapter - the query (Lambda Collector Flow step 3)", () => {
   it("starts one query on the event data store for the whole range, asking for Bedrock invocation events and their JSON", async () => {
     const { client, source } = lake();

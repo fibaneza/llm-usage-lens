@@ -285,6 +285,26 @@ describe("parseAppInputs collector inputs", () => {
     ).toBeUndefined();
   });
 
+  // CR-D7 (implementation-phases - CR1): integer 30 to 3650; context values
+  // arrive as strings.
+  it("T-CR1-8 CR-D7: rollupRetentionDays parses to a number and lands in collector", () => {
+    expect(
+      parseAppInputs({ ...contextFor("import"), rollupRetentionDays: "90" })
+        .collector,
+    ).toEqual({ rollupRetentionDays: 90 });
+  });
+
+  it.each([
+    ["below the minimum", "29"],
+    ["above the maximum", "3651"],
+    ["a non-integer", "90.5"],
+    ["not a number", "ninety"],
+  ])("T-CR1-8 CR-D7: rollupRetentionDays rejects %s", (_name, value) => {
+    expect(() =>
+      parseAppInputs({ ...contextFor("import"), rollupRetentionDays: value }),
+    ).toThrow();
+  });
+
   it("parses the pair", () => {
     expect(
       parseAppInputs({

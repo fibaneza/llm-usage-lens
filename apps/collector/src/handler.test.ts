@@ -505,3 +505,197 @@ describe("runCollector - Cost Explorer once a day (CE1)", () => {
     expect(today?.models["claude-sonnet"]?.cost).toBeCloseTo(3, 6);
   });
 });
+
+// CR-D3 (implementation-phases - CR1): rollups are written per account as soon
+// as they are built; a failed write is that account's failure.
+describe("runCollector - writes per account (T-CR1-3, CR-D3)", () => {
+  const ARN_TEXT = "arn:aws:iam::123456789012:role/Distinct-Write-Role-77c";
+
+  it("T-CR1-3: a rejected write for one account leaves the others written, status partial, error names 'rollup write' without the message", async () => {
+    const batches: string[][] = [];
+    const base = recordingSink();
+    const sink: typeof base = {
+      ...base,
+      async writeRollups(batch) {
+        batches.push(batch.map((i) => i.accountId));
+        if (batch.some((i) => i.accountId === ACCOUNT_A)) {
+          throw new Error(`write failed for ${ARN_TEXT}`);
+        }
+        await base.writeRollups(batch);
+      },
+    };
+    const { deps, logger } = setup({ sink });
+    await runCollector(deps);
+
+    expect(batches.every((b) => new Set(b).size === 1)).toBe(true);
+    expect(base.items.map((i) => i.accountId).sort()).toEqual(
+      [ACCOUNT_B, ACCOUNT_C].sort(),
+    );
+    const status = base.statuses[0];
+    expect(status).toMatchObject({
+      status: "partial",
+      accountsSuccess: 2,
+      accountsFailed: 1,
+    });
+    expect(status?.errors).toHaveLength(1);
+    expect(status?.errors[0]?.accountId).toBe(ACCOUNT_A);
+    expect(status?.errors[0]?.message).toMatch(/rollup write/);
+    expect(JSON.stringify([status, logger.calls])).not.toContain(ARN_TEXT);
+  });
+});
+
+// CR-D4 (implementation-phases - CR1): the run's status and a cost-run failure
+// are logged, never an error message (Rule 50.6, T-CL18).
+describe("runCollector - a failed run is visible (T-CR1-4, CR-D4)", () => {
+  const eventsOf = (logger: ReturnType<typeof spyLogger>, name: string) =>
+    logger.calls.filter((c) => c.event === name);
+  const ARN_TEXT = "arn:aws:iam::123456789012:role/Distinct-Cost-Role-31d";
+
+  it.each([
+    ["success", new Set<string>()],
+    ["partial", new Set([ACCOUNT_B])],
+    ["error", new Set([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C])],
+  ] as const)(
+    "T-CR1-4: runComplete carries status %s",
+    async (status, failing) => {
+      const { deps, logger } = setup({
+        cloudWatch: fakeUsage(
+          [
+            sonnetUsage(ACCOUNT_A),
+            sonnetUsage(ACCOUNT_B),
+            sonnetUsage(ACCOUNT_C),
+          ],
+          { failing },
+        ),
+      });
+      await runCollector(deps);
+      const done = eventsOf(logger, "runComplete");
+      expect(done).toHaveLength(1);
+      expect(done[0]?.fields).toEqual({ status });
+    },
+  );
+
+  it("T-CR1-4: on the cost run, an account whose cost source failed logs costRunFailed with the account id only", async () => {
+    const { deps, logger } = setup({
+      costs: fakeCosts(sonnetCost(ACCOUNT_A), {
+        failing: new Set([ACCOUNT_B]),
+      }),
+    });
+    await runCollector(deps);
+    expect(eventsOf(logger, "costRunFailed").map((c) => c.fields)).toEqual([
+      { accountId: ACCOUNT_B },
+    ]);
+  });
+
+  it("T-CR1-4: costRunFailed is not logged on a non-cost run, nor when a different source failed", async () => {
+    const off = setup(
+      { cloudWatch: fakeUsage([], { failing: new Set([ACCOUNT_A]) }) },
+      { clock: fixedClock("2026-12-01T09:30:00.000Z") },
+    );
+    await runCollector(off.deps);
+    expect(eventsOf(off.logger, "costRunFailed")).toEqual([]);
+
+    const other = setup({
+      cloudWatch: fakeUsage([], { failing: new Set([ACCOUNT_A]) }),
+    });
+    await runCollector(other.deps);
+    expect(eventsOf(other.logger, "costRunFailed")).toEqual([]);
+  });
+
+  it("T-CR1-4: accountFailed carries the failed source and the error class name", async () => {
+    const { deps, logger } = setup({
+      cloudWatch: fakeUsage([], { failing: new Set([ACCOUNT_A]) }),
+    });
+    await runCollector(deps);
+    expect(eventsOf(logger, "accountFailed").map((c) => c.fields)).toEqual([
+      {
+        accountId: ACCOUNT_A,
+        source: "cloudwatch source",
+        errorClass: "Error",
+      },
+    ]);
+  });
+
+  it("T-CR1-4: no logged field holds the thrown error's message (Rule 50.6)", async () => {
+    const { deps, logger } = setup({
+      costs: fakeCosts(sonnetCost(ACCOUNT_A), {
+        failing: new Set([ACCOUNT_B]),
+        failureMessage: (id) => `assume ${ARN_TEXT} failed for ${id}`,
+      }),
+    });
+    await runCollector(deps);
+    expect(logger.calls.length).toBeGreaterThan(0);
+    expect(JSON.stringify(logger.calls)).not.toContain(ARN_TEXT);
+    expect(JSON.stringify(logger.calls)).not.toContain("assume");
+  });
+});
+
+// CR-D5 (implementation-phases - CR1): a manual backfill is the second
+// argument `{ backfill: { from, to } }` (the Lambda entry parses the event).
+describe("runCollector - manual backfill (T-CR1-6, CR-D5)", () => {
+  const NON_COST_HOUR = "2026-12-01T09:30:00.000Z";
+  const BACKFILL = { from: "2026-11-25", to: "2026-11-27" };
+  const callsOf = (source: unknown) =>
+    (source as { calls: { range: unknown }[] }).calls;
+
+  it("T-CR1-6: a valid range sets the range of every source and reads Cost Explorer at a non-12 UTC hour", async () => {
+    const { deps, sink } = setup(
+      {
+        registry: fakeRegistry([accounts[0]!]),
+        cloudWatch: fakeUsage([sonnetUsage(ACCOUNT_A, "2026-11-26")]),
+        costs: fakeCosts([
+          costLine(
+            ACCOUNT_A,
+            "USE1-ClaudeSonnet-input-tokens",
+            6,
+            "2026-11-26",
+          ),
+        ]),
+      },
+      { clock: fixedClock(NON_COST_HOUR) },
+    );
+    await runCollector(deps, { backfill: BACKFILL });
+    for (const source of [
+      deps.costs,
+      deps.cloudWatch,
+      deps.cloudTrail,
+      deps.hourly,
+    ]) {
+      expect(callsOf(source)).toHaveLength(1);
+      expect(callsOf(source)[0]?.range).toEqual(BACKFILL);
+    }
+    expect(sink.items.map((i) => i.date)).toEqual(["2026-11-26"]);
+  });
+
+  it.each([
+    ["to equals today (UTC)", { from: "2026-12-01", to: "2026-12-01" }],
+    ["fourteen days inclusive", { from: "2026-11-18", to: "2026-12-01" }],
+  ])("T-CR1-6: accepts a range where %s", async (_name, backfill) => {
+    const { deps } = setup({}, { clock: fixedClock(NON_COST_HOUR) });
+    await expect(runCollector(deps, { backfill })).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["reversed", { from: "2026-11-27", to: "2026-11-25" }],
+    ["a future to", { from: "2026-11-30", to: "2026-12-02" }],
+    ["a span over 14 days", { from: "2026-11-01", to: "2026-11-30" }],
+    ["a malformed date", { from: "2026-11-5", to: "2026-11-27" }],
+    ["an impossible date", { from: "2026-02-30", to: "2026-11-27" }],
+  ])(
+    "T-CR1-6: rejects %s before any source is called or anything is written",
+    async (_name, backfill) => {
+      const { deps, sink } = setup({}, { clock: fixedClock(NON_COST_HOUR) });
+      await expect(runCollector(deps, { backfill })).rejects.toThrow();
+      for (const source of [
+        deps.costs,
+        deps.cloudWatch,
+        deps.cloudTrail,
+        deps.hourly,
+      ]) {
+        expect(callsOf(source)).toHaveLength(0);
+      }
+      expect(sink.items).toEqual([]);
+      expect(sink.statuses).toEqual([]);
+    },
+  );
+});

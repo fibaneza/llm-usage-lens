@@ -111,6 +111,14 @@ const BaseSchema = z
       .regex(/^[A-Za-z0-9_-]+$/)
       .optional(),
     collectorEnabled: z.enum(["true", "false"]).optional(),
+    // CR-D7: the collector's DAILY_ROLLUP_RETENTION_DAYS; an integer 30 to
+    // 3650 (context values arrive as strings).
+    rollupRetentionDays: z
+      .string()
+      .regex(/^\d+$/)
+      .transform(Number)
+      .pipe(z.number().int().min(30).max(3650))
+      .optional(),
   })
   .superRefine((v, ctx) => {
     if ((v.entraClientId === undefined) !== (v.entraIssuer === undefined)) {
@@ -151,6 +159,7 @@ const CreateSchema = z.object({
 export type CollectorInputs = {
   costExplorerRoleArn?: string;
   eventDataStoreId?: string;
+  rollupRetentionDays?: number;
 };
 
 export type AppInputs = z.infer<typeof BaseSchema> & {
@@ -177,6 +186,7 @@ export function parseAppInputs(context: Record<string, unknown>): AppInputs {
     "costExplorerRoleArn",
     "eventDataStoreId",
     "collectorEnabled",
+    "rollupRetentionDays",
   ];
   const cleaned = Object.fromEntries(
     Object.entries(context).filter(
@@ -196,13 +206,17 @@ export function parseAppInputs(context: Record<string, unknown>): AppInputs {
   const collector: CollectorInputs | undefined =
     base.collectorEnabled === "true" ||
     base.costExplorerRoleArn !== undefined ||
-    base.eventDataStoreId !== undefined
+    base.eventDataStoreId !== undefined ||
+    base.rollupRetentionDays !== undefined
       ? {
           ...(base.costExplorerRoleArn !== undefined
             ? { costExplorerRoleArn: base.costExplorerRoleArn }
             : {}),
           ...(base.eventDataStoreId !== undefined
             ? { eventDataStoreId: base.eventDataStoreId }
+            : {}),
+          ...(base.rollupRetentionDays !== undefined
+            ? { rollupRetentionDays: base.rollupRetentionDays }
             : {}),
         }
       : undefined;

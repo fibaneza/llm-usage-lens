@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import type {
   AccountDayUsage,
+  DateRange,
   Logger,
   ModelResolver,
   ModelUsage,
@@ -138,68 +139,101 @@ export function createCloudTrailLakeSource({
     return events;
   }
 
-  return {
-    async usage(accounts, range) {
-      const statement =
-        `SELECT eventJson FROM ${eventDataStoreId} ` +
-        `WHERE eventSource = '${EVENT_SOURCE}' ` +
-        `AND eventName IN (${EVENT_NAMES.map((n) => `'${n}'`).join(", ")}) ` +
-        `AND errorCode IS NULL ` +
-        `AND eventTime >= '${range.from} 00:00:00' ` +
-        `AND eventTime < '${dayAfter(range.to)} 00:00:00'`;
-      const { QueryId } = StartResponse.parse(
-        await client.send(new StartQueryCommand({ QueryStatement: statement })),
-      );
-      const registered = new Set(accounts.map((a) => a.accountId));
-      const days = new Map<string, AccountDayUsage>();
+  type Row = {
+    accountId: string;
+    date: string;
+    rawModel: string;
+    user: string;
+    counts: TokenCounts;
+  };
 
-      let malformed = 0;
-      for (const json of await finishedQuery(QueryId)) {
-        let raw: unknown;
-        try {
-          raw = JSON.parse(json);
-        } catch {
-          malformed += 1;
-          continue;
-        }
-        const parsed = CloudTrailEvent.safeParse(raw);
-        if (!parsed.success) {
-          malformed += 1;
-          continue;
-        }
-        const event = parsed.data;
-        const date = new Date(event.eventTime).toISOString().slice(0, 10);
-        if (
-          event.eventSource !== EVENT_SOURCE ||
-          !(EVENT_NAMES as readonly string[]).includes(event.eventName) ||
-          event.errorCode !== undefined ||
-          event.recipientAccountId === undefined ||
-          !registered.has(event.recipientAccountId) ||
-          date < range.from ||
-          date > range.to
-        ) {
-          continue;
-        }
+  // One organisation-wide query per range per adapter instance (createSources
+  // runs per invocation); each call filters by the accounts it asks for, as
+  // sources/cost-explorer.ts does (CR-D2, T-CR1-2).
+  const memo = new Map<string, Promise<Row[]>>();
 
-        const rawModel = event.requestParameters?.modelId ?? "";
-        const modelKey = normalizeModelId(await resolver.resolve(rawModel));
-        const user = event.userIdentity?.arn
+  async function fetchRows(range: DateRange): Promise<Row[]> {
+    const statement =
+      `SELECT eventJson FROM ${eventDataStoreId} ` +
+      `WHERE eventSource = '${EVENT_SOURCE}' ` +
+      `AND eventName IN (${EVENT_NAMES.map((n) => `'${n}'`).join(", ")}) ` +
+      `AND errorCode IS NULL ` +
+      `AND eventTime >= '${range.from} 00:00:00' ` +
+      `AND eventTime < '${dayAfter(range.to)} 00:00:00'`;
+    const { QueryId } = StartResponse.parse(
+      await client.send(new StartQueryCommand({ QueryStatement: statement })),
+    );
+    const rows: Row[] = [];
+    let malformed = 0;
+    for (const json of await finishedQuery(QueryId)) {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(json);
+      } catch {
+        malformed += 1;
+        continue;
+      }
+      const parsed = CloudTrailEvent.safeParse(raw);
+      if (!parsed.success) {
+        malformed += 1;
+        continue;
+      }
+      const event = parsed.data;
+      const date = new Date(event.eventTime).toISOString().slice(0, 10);
+      if (
+        event.eventSource !== EVENT_SOURCE ||
+        !(EVENT_NAMES as readonly string[]).includes(event.eventName) ||
+        event.errorCode !== undefined ||
+        event.recipientAccountId === undefined ||
+        date < range.from ||
+        date > range.to
+      ) {
+        continue;
+      }
+      rows.push({
+        accountId: event.recipientAccountId,
+        date,
+        rawModel: event.requestParameters?.modelId ?? "",
+        user: event.userIdentity?.arn
           ? canonicalUsageIdentity(event.userIdentity.arn).key
-          : UNKNOWN_USER;
-        const service = await resolver.serviceFor(rawModel);
-        const counts: TokenCounts = {
+          : UNKNOWN_USER,
+        counts: {
           inputTokens: event.additionalEventData?.inputTokens ?? 0,
           outputTokens: event.additionalEventData?.outputTokens ?? 0,
           invocations: 1,
-        };
+        },
+      });
+    }
+    if (malformed > 0) {
+      logger?.warn("cloudTrailMalformedEvents", { malformed });
+    }
+    return rows;
+  }
 
-        const key = `${event.recipientAccountId}\u0000${date}`;
-        const day = days.get(key) ?? {
-          accountId: event.recipientAccountId,
-          date,
+  return {
+    async usage(accounts, range) {
+      const key = `${range.from}\u0000${range.to}`;
+      let hit = memo.get(key);
+      if (!hit) {
+        hit = fetchRows(range);
+        memo.set(key, hit);
+        hit.catch(() => memo.delete(key));
+      }
+      const registered = new Set(accounts.map((a) => a.accountId));
+      const days = new Map<string, AccountDayUsage>();
+      for (const row of await hit) {
+        // Resolved here, never in fetchRows: the query is organisation-wide
+        // and a row of an account not asked for is never resolved (step 1).
+        if (!registered.has(row.accountId)) continue;
+        const modelKey = normalizeModelId(await resolver.resolve(row.rawModel));
+        const service = await resolver.serviceFor(row.rawModel);
+        const dayKey = `${row.accountId}\u0000${row.date}`;
+        const day = days.get(dayKey) ?? {
+          accountId: row.accountId,
+          date: row.date,
           models: {},
         };
-        days.set(key, day);
+        days.set(dayKey, day);
         const model: ModelUsage = day.models[modelKey] ?? {
           inputTokens: 0,
           outputTokens: 0,
@@ -207,15 +241,12 @@ export function createCloudTrailLakeSource({
           byUser: {},
           byService: {},
         };
-        model.inputTokens += counts.inputTokens;
-        model.outputTokens += counts.outputTokens;
+        model.inputTokens += row.counts.inputTokens;
+        model.outputTokens += row.counts.outputTokens;
         model.invocations += 1;
-        add(model.byUser, user, counts);
-        add(model.byService, service, counts);
+        add(model.byUser, row.user, row.counts);
+        add(model.byService, service, row.counts);
         day.models[modelKey] = model;
-      }
-      if (malformed > 0) {
-        logger?.warn("cloudTrailMalformedEvents", { malformed });
       }
       return [...days.values()];
     },

@@ -1,9 +1,10 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { z } from "zod";
 
 import { loadConfig } from "./config";
 import type { CollectorConfig } from "./config";
-import { runCollector } from "./handler";
+import { assertBackfillRange, runCollector } from "./handler";
 import type { CollectorResult } from "./handler";
 import { createAccountRegistry } from "./sinks/account-registry";
 import { createRollupWriter } from "./sinks/rollup-writer";
@@ -28,26 +29,45 @@ const defaultFactories: LambdaFactories = {
   sources: createSources,
 };
 
+// CR-D5: a manual backfill is the event `{ backfill: { from, to } }`; any other
+// event (the scheduled one) runs as today. The range is checked against the
+// clock before the run starts (assertBackfillRange).
+const BackfillEvent = z.object({
+  backfill: z.object({ from: z.string(), to: z.string() }).strict(),
+});
+
 export function createLambdaHandler(
   env: Readonly<Record<string, string | undefined>>,
   factories: LambdaFactories,
-): () => Promise<CollectorResult> {
-  return async () => {
+): (event?: unknown) => Promise<CollectorResult> {
+  return async (event?: unknown) => {
+    const hasBackfill =
+      typeof event === "object" && event !== null && "backfill" in event;
+    const backfill = hasBackfill
+      ? BackfillEvent.parse(event).backfill
+      : undefined;
+    if (backfill) assertBackfillRange(backfill, new Date());
     const config = loadConfig(env);
     const client = factories.documentClient(config);
     const sources = factories.sources(config, stdoutLogger);
-    return runCollector({
-      registry: createAccountRegistry({ client, tableName: config.tableName }),
-      sink: createRollupWriter({ client, tableName: config.tableName }),
-      costs: sources.costs,
-      cloudWatch: sources.cloudWatch,
-      cloudTrail: sources.cloudTrail,
-      hourly: sources.hourly,
-      prices: sources.prices,
-      clock: { now: () => new Date() },
-      logger: stdoutLogger,
-      retentionDays: config.retentionDays,
-    });
+    return runCollector(
+      {
+        registry: createAccountRegistry({
+          client,
+          tableName: config.tableName,
+        }),
+        sink: createRollupWriter({ client, tableName: config.tableName }),
+        costs: sources.costs,
+        cloudWatch: sources.cloudWatch,
+        cloudTrail: sources.cloudTrail,
+        hourly: sources.hourly,
+        prices: sources.prices,
+        clock: { now: () => new Date() },
+        logger: stdoutLogger,
+        retentionDays: config.retentionDays,
+      },
+      backfill ? { backfill } : {},
+    );
   };
 }
 

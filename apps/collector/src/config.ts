@@ -33,7 +33,7 @@ const EnvSchema = z.object({
   ),
   USAGE_SOURCE: z.preprocess(
     unsetIfEmpty,
-    z.enum(["cloudwatch", "otel"]).default("cloudwatch"),
+    z.enum(["cloudwatch"]).default("cloudwatch"),
   ),
   DAILY_ROLLUP_RETENTION_DAYS: z.preprocess(
     unsetIfEmpty,
@@ -52,7 +52,7 @@ export type CollectorConfig = {
   region: typeof COLLECTOR_REGION;
   costExplorerRoleArn?: string;
   eventDataStoreId?: string;
-  usageSource: "cloudwatch" | "otel";
+  usageSource: "cloudwatch";
   retentionDays: number;
   endpoint?: string;
 };

@@ -31,6 +31,9 @@ export type CollectorStackProps = StackProps &
   CollectorInputs & {
     appEnv: AppEnv;
     alarmTopicArn: string;
+    // CR-D7: DAILY_ROLLUP_RETENTION_DAYS (30 to 3650); unset keeps the
+    // collector's default of 365.
+    rollupRetentionDays?: number;
   };
 
 /**
@@ -119,6 +122,9 @@ export class CollectorStack extends Stack {
         ...(props.eventDataStoreId
           ? { EVENT_DATA_STORE_ID: props.eventDataStoreId }
           : {}),
+        ...(props.rollupRetentionDays !== undefined
+          ? { DAILY_ROLLUP_RETENTION_DAYS: String(props.rollupRetentionDays) }
+          : {}),
       },
       bundling: {
         format: nodejs.OutputFormat.CJS,
@@ -158,6 +164,60 @@ export class CollectorStack extends Stack {
         "EventBridge could not invoke the Bedrock cost collector.",
       ],
     ];
+    // CR-D4: the run's own log lines (stdout-logger: one JSON object per line,
+    // Lambda's JSON log format passes it through), addressed like the
+    // user-sync filter by `$.event`.
+    const metricNamespace = `LlmUsageLens/${props.appEnv}`;
+    logGroup.addMetricFilter("CollectorRunSucceededFilter", {
+      filterPattern: logs.FilterPattern.all(
+        logs.FilterPattern.stringValue("$.event", "=", "runComplete"),
+        logs.FilterPattern.any(
+          logs.FilterPattern.stringValue("$.status", "=", "success"),
+          logs.FilterPattern.stringValue("$.status", "=", "partial"),
+        ),
+      ),
+      metricNamespace,
+      metricName: "CollectorRunSucceeded",
+      metricValue: "1",
+    });
+    logGroup.addMetricFilter("CollectorCostRunFailedFilter", {
+      filterPattern: logs.FilterPattern.stringValue(
+        "$.event",
+        "=",
+        "costRunFailed",
+      ),
+      metricNamespace,
+      metricName: "CollectorCostRunFailed",
+      metricValue: "1",
+    });
+    new cloudwatch.Alarm(this, "CollectorNoSuccessfulRunAlarm", {
+      alarmDescription:
+        "The Bedrock cost collector logged no successful run for 3 hours.",
+      metric: new cloudwatch.Metric({
+        namespace: metricNamespace,
+        metricName: "CollectorRunSucceeded",
+        ...hourly,
+      }),
+      threshold: 1,
+      evaluationPeriods: 3,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    }).addAlarmAction(alarmAction);
+    new cloudwatch.Alarm(this, "CollectorCostRunFailedAlarm", {
+      alarmDescription:
+        "Cost Explorer could not be read for an account on the daily cost run.",
+      metric: new cloudwatch.Metric({
+        namespace: metricNamespace,
+        metricName: "CollectorCostRunFailed",
+        ...hourly,
+      }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator:
+        cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(alarmAction);
+
     for (const [alarmId, metric, description] of alarms) {
       new cloudwatch.Alarm(this, alarmId, {
         metric,
@@ -232,6 +292,11 @@ export class CollectorStack extends Stack {
           bedrockArn("application-inference-profile"),
           bedrockArn("inference-profile"),
         ],
+      }),
+      // CR-D1: ListInferenceProfiles has no resource-level permission.
+      new iam.PolicyStatement({
+        actions: ["bedrock:ListInferenceProfiles"],
+        resources: ["*"],
       }),
       new iam.PolicyStatement({
         actions: ["bedrock:GetProvisionedModelThroughput"],
