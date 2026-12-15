@@ -1525,8 +1525,16 @@ Design System — *Route-level states* (2026-12-15).
   `lib/auth`
 - [ ] **DC1** docs drift (review D1 to D4)
 - [ ] **TH1** test health (review T1, T2, T6)
-- [ ] **AS1** attribution source for a deploy without a Lake store (review
-  P1, C4): decided and specified before it is built
+- [x] **AS1** attribution source for a deploy without a Lake store (review
+  P1, C4): decided and specified before it is built *(2026-12-15: System
+  Architecture — *Attribution source without a Lake store*, AS-D1 to AS-D5,
+  agent decisions)*
+- [ ] **AS2** build AS-D2 to AS-D5: the invocation-log adapter and the
+  `invocationLogGroupName` input (Platform), the metadata-only IAM statement,
+  the optional cache-token fields, the trail-built profile map; tests first;
+  the set-up guide step for the Bedrock logging configuration (AS-D3, with
+  the data-delivery check). Waits for the user's go, because it changes
+  `packages/shared` schemas (project instructions — *Ask me before*)
 
 ## Decision policy (decided 2026-11-15, user)
 
@@ -1830,7 +1838,7 @@ Phase 4 (all sub-phases complete).
   - **Open (user, 2026-11-14; ask before Phase 6):** confirm company policy allows a role in the management account with `ce:GetCostAndUsage`. If it does not, Cost Explorer is unavailable and every day's cost becomes a list-price estimate from the price table (`costFinalized` never `true`); that is a System Architecture amendment before the collector is built *Answered 2026-12-01 (user, Q-56-2): allowed.*
   - `ce:GetCostAndUsage`, `ce:GetDimensionValues` *(the second added 2026-12-14, unit SC1: the CL4 adapter calls it; template committed at `infra/management/cost-explorer-read-role.yaml`, runbook `docs/guides/collector-deployment.md`; Platform — SC-D1, SC-D2)*
   - Trust: `BedrockCollectorLambdaRole` in the observability account *(renamed `llm-usage-lens-<env>-collector` by unit CL5, 2026-12-09; System Architecture — *IAM Architecture*)*
-- [ ] Evaluate Bedrock **model invocation logs** as an attribution source (user sample 2026-11-14, `schemaType: ModelInvocationLog`): each record carries `identity.arn`, `modelId` (inference-profile ARN, e.g. `au.` profiles), input, output and cache token counts and `inferenceRegion` — compare with CloudTrail Lake for per-user attribution and cache-token pricing; adopting it is a System Architecture amendment
+- [x] Evaluate Bedrock **model invocation logs** as an attribution source (user sample 2026-11-14, `schemaType: ModelInvocationLog`): each record carries `identity.arn`, `modelId` (inference-profile ARN, e.g. `au.` profiles), input, output and cache token counts and `inferenceRegion` — compare with CloudTrail Lake for per-user attribution and cache-token pricing; adopting it is a System Architecture amendment *(decided 2026-12-15, unit AS1: invocation logs are the attribution source when no Lake store is set, System Architecture — AS-D2; built by AS2)*
 - [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector SAM stack) and deploy permissions in the management account (`CostExplorerReadRole` stack); used by the CD `deploy` job, no static AWS keys in CI
 
 ### Tasks

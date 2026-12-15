@@ -115,13 +115,32 @@ The collector operates in **`ap-southeast-2` (Sydney) only** (decided 2026-11-10
 
 ## Data Sources
 
-The Lambda collector merges three AWS data sources per run:
+The Lambda collector merges three AWS data sources per run *(without a
+CloudTrail Lake store, unit AS2 reads Bedrock model invocation logs in its
+place: *Attribution source without a Lake store*, AS-D2, 2026-12-15)*:
 
 | Source | What it provides | Cross-account method |
 |--------|-----------------|----------------------|
 | **AWS Cost Explorer** | Cost ($) per account, per model, and per non-model charge category — exact. `GetCostAndUsage` grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`. Each usage type is classified as model token usage, a non-model charge category, or unclassified (see *Cost Explorer `USAGE_TYPE` classification*). Not every usage type encodes a model. | Collector assumes a single read-only role in the management account. |
 | **Amazon CloudWatch** | Bedrock metrics: InputTokenCount, OutputTokenCount, Invocations, InvocationLatency per ModelId. | CloudWatch cross-account observability — the monitoring account queries all linked source accounts directly. **No role assumption.** |
 | **CloudTrail Lake** | Per-user and per-service Bedrock API calls — SSO username from `userIdentity`, service from the application inference profile in the request, grouped by model. | Org-wide event data store, queried locally in the observability account (CloudTrail delegated administrator). |
+
+### Attribution source without a Lake store (unit AS1, 2026-12-15)
+
+*Agent decisions (Rule 00.3; the user, 2026-12-14: "answer all the
+questions yourself", which also covers the "user decision" G2 named for
+invocation logs), from the project review's P1 and C4
+(`docs/reviews/2026-12-15-project-review.md`). Decided and specified here;
+built by unit AS2 (implementation-phases — *Review follow-ups*). Nothing
+changes in the Lake path.*
+
+| # | Decision | Reason |
+|---|---|---|
+| AS-D1 | **CloudTrail Lake stays the attribution source when `eventDataStoreId` is set.** Unchanged: CL4's adapter, CR-D2's one query per range. | It is built, verified against the capture (G1-G4) and organisation-wide by design. |
+| AS-D2 | **Without a Lake store, the collector reads Bedrock model invocation logs** from one CloudWatch Logs log group in its own account and region, named by a new optional CDK input `invocationLogGroupName`. One Logs Insights query per range per run (as CR-D2) groups by `accountId`, UTC day, `modelId` and `identity.arn`, and sums `input.inputTokenCount`, `output.outputTokenCount` and the cache token counts when present. `modelId` there is the inference-profile id or ARN the caller sent (the 2026-11-14 user sample), so each row goes through the same profile resolver and `canonicalUsageIdentity` as a Lake row, so `byUser` and `byService` keep one meaning. Neither input set: `cloudtrail-lake-skipped` as today (SC-D7). Both set: Lake wins and the run logs `invocation-logs-ignored` once. | The review's P1: single-account mode (SC1) has no Lake store, so Cost by user, Cost by service and My usage would be empty. Invocation logs need no organisation trail and no Lake charge, and G9 shows they carry the caller and token counts for every call, including the streaming calls CloudTrail logs without tokens (G2). |
+| AS-D3 | **Metadata only.** The query selects only the fields in AS-D2; the collector's role gets `logs:StartQuery`, `logs:GetQueryResults` and `logs:StopQuery` on that one log group, never `logs:GetLogEvents` or `FilterLogEvents`. The set-up guide tells the user to turn **off** text, image, embedding and video data delivery in the Bedrock logging configuration where the records stay usable; *to verify at AS2's set-up step:* that a record still carries `identity.arn` and the token counts with data delivery off. If it does not, the guide says so and the log group gets a short retention (7 days). | Invocation logs can hold prompts and responses (G9 removed them only in the capture). The dashboard needs none of that; the privacy wording itself stays the user's (Decision policy). |
+| AS-D4 | **Cache tokens are stored, not yet priced.** When a record carries cache read or write token counts, AS2 stores them per model as `cacheReadTokens` / `cacheWriteTokens` on the rollup's model entry (optional, absent when zero); pricing them is a later price-table change. | Keeps the data while the price table has no cache rows; adding optional fields is backward compatible with the Zod schemas (a `packages/shared` schema change, reviewed in AS2). |
+| AS-D5 | **Member-account application profiles (review C4) resolve from the organisation trail** in Lake mode: AS2 adds `CreateInferenceProfile` and `TagResource` events for `bedrock.amazonaws.com` to the same Lake query window (plus a 90-day look-back query once a day) and builds the profile map from them before falling back to `ListInferenceProfiles`. In invocation-log mode the deploy is single-account, so the collector's own `ListInferenceProfiles` already sees every profile. No per-member read role. | One more role in every member account is a set-up step per account; the trail already holds the events. |
 
 ### Alternative usage source: OpenTelemetry (optional, post-v1)
 
@@ -431,7 +450,7 @@ Two IaC artifacts, both deployed through the CloudFormation control plane to dif
 2. **Cost Explorer lag**: Cost data is 8-24h behind. Today's cost is estimated from token counts and the Sydney Geo and In-region list prices in effect at each hour (*Price table (effective-dated)*). Yesterday's cost is finalized.
 3. **Per-user/per-service cost is approximate**: Calculated proportionally from token usage ratio. Only account-level and model-level cost from Cost Explorer is exact.
 4. **Service tagging dependency**: `byService` data quality depends on teams routing calls through tagged **application inference profiles** (`service=<name>`). Usage not routed through a tagged profile falls into the `_untagged` bucket. Billing cost allocation tags in the AWS console do not populate `byService` in v1.
-5. **CloudTrail Lake query cost**: CloudTrail Lake charges per query scan. At high Bedrock call volumes, this cost should be monitored.
+5. **CloudTrail Lake query cost**: CloudTrail Lake charges per query scan. At high Bedrock call volumes, this cost should be monitored. *Invocation-log mode (AS-D2, from AS2):* CloudWatch Logs charges for ingesting the invocation logs and Logs Insights charges per GB scanned; one query per run over at most three days of metadata-only records is small at sandbox volumes, and AS2 records a measured figure here (cost posture: documented where introduced).
 6. **Cost Explorer API cost**: Each `GetCostAndUsage` and `GetDimensionValues` call costs $0.01. Cost Explorer is called by the **daily cost run only** (*Cost Explorer once a day*, user 2026-12-14): S `GetCostAndUsage` calls plus one `GetDimensionValues` per day (before pagination), S = Bedrock services (3 in the sandbox: Amazon Bedrock + 2 Edition services), independent of the number of accounts: about 4 calls x 30 x $0.01 = about $1.20/month for the sandbox, a little more with more Claude models. *(amended 2026-12-14, CE1; supersedes the hourly figure of about $29/month, CL4, 2026-12-13.)*
 7. **Lambda overrun**: With reserved concurrency of 1 and an hourly trigger, a run exceeding 60 minutes would collide with the next invocation. The 5-minute timeout makes this effectively impossible, but EventBridge invocation failures are surfaced via a CloudWatch alarm.
 8. **Bedrock service charges only**: Charges for resources that Bedrock features run on but that bill under other Cost Explorer services are not collected in v1. Examples are OpenSearch Serverless OCUs behind a Knowledge Base vector store, S3 data sources, and Lambda action groups. The dashboard labels totals "Bedrock service charges only" (see *Adjacent services*).
