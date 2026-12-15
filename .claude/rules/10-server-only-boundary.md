@@ -29,76 +29,36 @@ credentials must never reach the browser.
    - From Phase 4R, call the policy module (`resolveScope`/`can` in
      `lib/auth/`) after the session check: reads return only in-scope rows,
      an out-of-scope detail returns the same `404` body as a missing one,
-     and each write route checks its own permission (Access Control spec —
-     *Permission matrix*) and returns `403` before input parsing. Every
-     `/api/*` Route Handler response sets `Cache-Control: private, no-store`.
+     and each write route checks its own permission and returns `403`
+     before input parsing. Every `/api/*` Route Handler response sets
+     `Cache-Control: private, no-store`.
    - Every write Route Handler (`POST`/`PUT`/`PATCH`/`DELETE`) under
-     `app/api/`, except Auth.js's `auth/[...nextauth]` handler — today
-     `POST /api/accounts` and `PATCH`/`DELETE /api/accounts/[id]` — returns
-     `403` `FORBIDDEN` when the session lacks the `internal-admin` role (legacy
-     `Admin` alias outside `APP_ENV=prod`), before input parsing
-     (`withRoute(..., { requireAdmin: true })`; enforced by
-     `app/api/__tests__/write-routes.integration.test.ts`). Exceptions follow the
-     Access Control permission matrix instead, still `403` before
-     parsing (`matrixWrite`, registered in `test/route-registry.ts`): the
-     4R.4 team-scoped access writes, and the LiteLLM team writes of L4
-     (members, keys, team budget, limits and models: Lead in scope,
-     `internal-org-admin`, `internal-admin`; LiteLLM spec — *Allowlist →
-     Writes*, LD26; amended 2026-11-16). `PUT /api/litellm/toggles` and the
-     team-links writes accept `internal-admin` or `internal-org-admin`
-     (user, 2026-11-16; LD24). The LiteLLM connection writes and LiteLLM
-     team creation stay `internal-admin` only. App team creation
-     (`POST /api/teams`) and the LiteLLM user link writes
-     (`PUT`/`DELETE /api/identities/[oid]/litellm-link`, and
-     `POST /api/litellm/users`, create and link on OSS and only when SSO is not
-     enabled (user, 2026-11-18)) accept
-     `internal-admin` or `internal-org-admin`; a link write on the caller's
-     own identity is `403`; the usage-identity and alias writes
-     (`PUT /api/identities/[oid]/links`) stay `internal-admin` only (user,
-     2026-11-17; management improvements D6, D16; Access Control —
-     *Created app teams*, *LiteLLM user links*). Unit M4 (2026-11-18,
-     Access Control — *Permission matrix*, budget reset requests): `POST
-     /api/budget-reset-requests` is open to a **member** of a linked team
-     for their own member budget (no member team → `403` before parsing);
-     `POST /api/notifications/read` is open to every signed-in role for the
-     **owner**'s own notifications only (keys built from the session
-     `oid`); approve and deny reuse the reset routes' `member` matrix write,
-     never the requester. Unit INV1 (user, 2026-11-18; Access Control —
-     *Accept a pending invite*): `POST
-     /api/teams/[id]/members/pending/[key]/accept` follows the add-member
-     row (`matrixWrite` `member`: a Lead in scope, `internal-org-admin`,
-     `internal-admin`); never on one's own invite (`403`). Unit RS2 (user, 2026-11-19; LiteLLM LD39):
-     the three LiteLLM-id reset routes (`POST
-     /api/litellm/users/[litellmUserId]/reset-spend` and `POST
-     /api/litellm/proxy-teams/[litellmTeamId]/members/[litellmUserId]/reset-spend`
-     and `/reset-budget`) follow the matrix (`matrixWrite`: a Lead in scope,
-     `internal-org-admin`, `internal-admin`; `403` before parsing); the
-     user-level reset by a Lead only for a member of a team in their scope,
-     otherwise `404`; the auditor resets nothing. Unit TP1 (user, 2026-11-25; Access Control — *Edit a created
-     team*): `PATCH /api/teams/[id]` accepts `internal-admin` or
-     `internal-org-admin` (`matrixWrite`), `403` before parsing; created
-     teams only. Unit TD1 (user, 2026-11-27): `DELETE /api/teams/[id]`
-     accepts `internal-admin` or `internal-org-admin` (`matrixWrite`), `403`
-     before parsing; created, empty teams only (Access Control — *Delete a
-     created team*). Unit DP1 (user,
-     2026-12-02): `POST /api/teams` and `PATCH /api/teams/[id]` may name a new
-     department, for the same roles (`internal-admin`, `internal-org-admin`;
-     `matrixWrite`, `403` before parsing); Add account stays `internal-admin`
-     only; Access Control — *Created app teams*, DP-D5. Unit SYNC1 (user,
-     2026-11-18; Access Control — *LiteLLM user sync*): `POST
-     /api/identities/litellm-sync` and `DELETE /api/identities/pending-links`
-     accept `internal-admin` or `internal-org-admin` (`403` before parsing,
-     one `denied` record; registered in `test/route-registry.ts`); the two
-     `GET`s are read-only (the pending list also for `internal-auditor`),
-     and the sync never writes to LiteLLM.
-     Unit L7 (2026-12-01; LiteLLM — *Key requests (L7)*): `POST
-     /api/litellm/key-requests` is open to a member of a linked team for a key
-     of their own (no member team → `403` before parsing); approve and reject
-     follow `generateMemberKey`'s matrix write and are never the requester's;
-     `POST /api/litellm/key-requests/[id]/reveal` is the requester's only.
+     `app/api/`, except Auth.js's `auth/[...nextauth]` handler, returns `403`
+     `FORBIDDEN` when the caller lacks the permission for that route, before
+     input parsing. The default is the `internal-admin` role (legacy `Admin`
+     is an alias outside `APP_ENV=prod`): `withRoute(..., { requireAdmin:
+     true })`, enforced by `app/api/__tests__/write-routes.integration.test.ts`.
+     A route whose roles differ follows the permission matrix instead
+     (`matrixWrite`), still `403` before parsing, and registers in
+     `test/route-registry.ts`. A LiteLLM user link write is never
+     allowed on the caller's own identity (`403`).
    - Validate query/body with Zod (`400` on failure).
    - Return `{ data: T }` on success, `{ error: { code, message } }` on failure.
    - Use the `DateRangeQuerySchema` 90-day cap on custom ranges.
+
+   Roles for the non-default route families live in the specs, not here
+   (Rule 00.4); the unit-by-unit history is in the specs' decision lists.
+
+   | Route family | Where the roles are defined |
+   |---|---|
+   | Account CRUD, usage-identity and alias links (`PUT /api/identities/[oid]/links`), LiteLLM connection writes, LiteLLM team creation | Access Control — *Permission matrix* (Configuration; `internal-admin` only); LiteLLM — *Allowlist → Writes* |
+   | App team create, edit, delete; new department on create or edit | Access Control — *Permission matrix*, *Created app teams*, *Name a new department*, *Edit a created team*, *Delete a created team* |
+   | Team members, pending invites and their accept, scopes | Access Control — *Permission matrix*, *Accept a pending invite* |
+   | LiteLLM toggles, team links, user links, create-and-link, user sync, pending links | Access Control — *Permission matrix*, *LiteLLM user links*, *LiteLLM user sync*; LiteLLM — LD24 |
+   | LiteLLM team writes (members, keys, budgets, limits, models) | LiteLLM — *Allowlist → Writes* (LD26) |
+   | Budget reset requests, notifications, LiteLLM-id resets | Access Control — *Permission matrix* (*Budget reset requests*, *Reset by LiteLLM ids*); LiteLLM — LD39 |
+   | Key requests (request, approve, reject, reveal), monthly statement | Access Control — *Permission matrix*; LiteLLM — *Key requests (L7)*, *Monthly statement (L8)* |
+
 4. **Response shape is mandatory and Zod-validated on both ends.** Do not
    invent ad-hoc shapes (no bare arrays, no `{ result: ... }`, no top-level
    error strings).

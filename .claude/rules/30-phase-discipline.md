@@ -14,72 +14,21 @@ Source: `docs/specs/2026-05-15-implementation-phases.md`.
             → 6 AWS Lambda Collector
 ```
 
-(Superseded 2026-12-01 for the Phase 6 collector *code* by the Round 5
-exception below: it runs in parallel with Phase 5; its deploy stays last.)
+## Decided exceptions to the order
 
-Phase 4.9b (tag coverage) was deferred and did not block Phase 5; its data
-path was specced and it was built on 2026-12-15 (implementation-phases —
-*Phase 4.9b*, TG-D1–TG-D3).
+Each is a user direction, recorded with its date, reason and scope in
+`docs/specs/2026-05-15-implementation-phases.md` (the named section); this
+rule lists them, it does not restate them (Rule 00.4). The Phase 6 collector
+*code* runs earlier (Round 5, 2026-12-01); its deploy stays last.
 
-The Phase 5 *UI refresh — fluid workspace* task may run before Phases 4R.2–4R.5
-and the LiteLLM units at the user's direction (decided 2026-11-11;
-implementation-phases — *Phase 5*). The rest of Phase 5 keeps its place.
-
-The Phase 5 *UI refresh — compact workspace* task (Slice A built, Slice B
-not) may likewise run before the rest of Phase 5, on
-`feature/ui-compact-workspace`, at the user's direction (decided 2026-11-15;
-implementation-phases — *Phase 5*); it lands only after the user validates
-the UI in person.
-
-LiteLLM units L1 and L2 may run in parallel with Phases 4R.3–4R.5 at the
-user's direction (decided 2026-11-14): they need only 4R.1–4R.2 and the
-Phase 4.9 Settings shell. L3 and later keep their dependencies (L3 needs
-4R.3; L4 needs 4R.3 and 4R.4). Parallel runs use separate worktrees with
-disjoint file ownership (implementation-phases — *LiteLLM units*).
-
-The management-improvements units M0–M5 (sixteen user requests, unit M4 —
-budget reset requests — first) run before L7, L8 and the rest of Phase 5 at
-the user's direction (decided 2026-11-17: "all sixteen items run now";
-implementation-phases — *Management improvements (units M0–M5)*, run
-directions). They keep one branch and one squash commit per unit; M4 lands
-next and every later unit merges `main` (amended 2026-11-18: "land M4
-first" is superseded because M0 and M1 had already landed).
-
-The Phase 5 **PERF-R** task (the refresh button) may run before the rest
-of *Performance and caching*, as unit RF1 of *Management improvements,
-round 3*, at the user's direction (decided 2026-11-25: "a button to reload
-data/sync in all Usage and Management pages"; implementation-phases —
-*Management improvements, round 3*). PERF-0 to PERF-4 keep their place (superseded
-2026-12-01 for PERF-1b only, by the *Round 6* paragraph below: the user directed it
-ahead of PERF-0 and PERF-1 because the collector's deploy waits for it). The
-round's other units (FX1, UP1, LP1, SI1, TP1, LP2) run now at the same
-direction.
-
-**Round 6** (user, 2026-12-01: "Plan the next round from what is still
-open …"): the remaining Phase 5 units (P5A, P5R, P5C, P5J, P5W), unit PM1,
-PR1 (after CL4; amended 2026-12-09, user: before CL4, System Architecture PR1-D1), CL6 (after PERF-1b and CL5) and the Phase 5 **PERF-1b**
-task may run in parallel with LiteLLM units L7 and L8, and PERF-1b before PERF-0 and PERF-1, at the user's direction
-(implementation-phases — *Round 6*). PERF-0, PERF-1, PERF-2, PERF-3 and
-PERF-4 keep their place and ~~still wait for the user~~ *(started
-2026-12-09, user: "Do 1 to 6", the PERF units being item 5; built in order
-PERF-0 → PERF-4, implementation-phases — *Performance and caching*)*.
-Reason (Rule 00.3): PERF-1b is a dashboard-side index change the collector's
-deploy waits for; PERF-0 and PERF-1 are caching work with no such
-dependency; L7 and L8 touch files disjoint from the Phase 5 units, except Management →
-Team, where L8's control and the Phase 5 units meet; the second to land
-merges main.
-
-Four Phase 5 tasks — Label in Name on the shell, the app-wide Sydney
-time display, `ErrorBoundary` per section and the empty states — and
-the **Phase 6 collector code** (the package, the pipeline, the source
-adapters against captured simulator data, the writer, a local run and
-the stack definition, with no deploy) run now, in parallel, before L7,
-L8, the PERF units and the rest of Phase 5, at the user's direction
-(decided 2026-12-01: "Phase 5 polish (error boundaries, empty states,
-WCAG 2.5.3 shell fix, AEDT display) and Phase 6 collector code in
-parallel"; implementation-phases — *Round 5*). Deploying the collector,
-the AWS account set-up and the switch to the live table keep their
-place: last, and the user's actions.
+- **Phase 4.9b (tag coverage)** was deferred, did not block Phase 5 and was built 2026-12-15 (*Phase 4.9b*, TG-D1–TG-D3).
+- **UI refresh — fluid workspace** may run before 4R.2–4R.5 and the LiteLLM units (2026-11-11; *Phase 5*).
+- **UI refresh — compact workspace** (Slice A built, Slice B not) runs on `feature/ui-compact-workspace` and lands only after the user validates it in person (2026-11-15; *Phase 5*).
+- **LiteLLM L1 and L2** may run in parallel with 4R.3–4R.5, in separate worktrees with disjoint file ownership; L3 and later keep their dependencies (2026-11-14; *LiteLLM units*).
+- **Management improvements M0–M5** run before L7, L8 and the rest of Phase 5, one branch and squash commit per unit, later units merging `main` (2026-11-17, amended 2026-11-18; *Management improvements (units M0–M5)*).
+- **Management improvements, round 3** (RF1 the refresh button, FX1, UP1, LP1, SI1, TP1, LP2) run now; PERF-0 to PERF-4 keep their place (2026-11-25; *Management improvements, round 3*).
+- **Round 5** — four Phase 5 tasks and the Phase 6 collector code (no deploy) run now, in parallel, before L7, L8, PERF and the rest of Phase 5 (2026-12-01; *Round 5*).
+- **Round 6** — P5A, P5R, P5C, P5J, P5W, PM1, PR1 (before CL4, 2026-12-09), CL6 (after PERF-1b and CL5) and PERF-1b run in parallel with L7 and L8; PERF-1b before PERF-0/1 because the collector's deploy waits for it; PERF-0 to PERF-4 then started 2026-12-09, in order (2026-12-01; *Round 6*, *Performance and caching*).
 
 ## Rules
 

@@ -309,26 +309,6 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
   *Membership, admin scopes and lifecycle* (*Leaver*), *Access review*, D2,
   D34; [Design System](specs/2026-05-15-design-system.md) — *Settings Page*.
 
-### App team rename and delete
-
-- **Status:** Deferred (decided 2026-11-17, management improvements D5,
-  agent decision). ~~**Rename adopted 2026-11-25 (unit TP1, user); delete stays deferred.**~~
-  **Adopted: rename in unit TP1 (2026-11-25), delete in unit TD1
-  (2026-11-27)** (Access Control — *Delete a created team*).
-- **What:** Rename a created app team (`AppTeam`), and delete one that has no
-  members, admin scopes or LiteLLM link.
-- **Why deferred:** The user asked only for creating a team (item 3). A
-  rename moves the name claim and a delete must clear or refuse memberships,
-  scopes, visibility and the team link, each with its own audit and
-  permission rules.
-- **Adopt when:** an organisation needs to correct or retire a created team.
-- **References:** [Data Model](specs/2026-05-15-data-model.md) — *Entity:
-  AppTeam*; [Access Control](specs/2026-11-10-access-control.md) — *Created
-  app teams*; [App Teams spec](specs/2026-11-17-app-teams.md) — *Teams
-  without an AWS account*.
-
----
-
 ### Master lockout cycle marker
 
 - **Status:** Deferred.
@@ -354,13 +334,6 @@ Keep entries short. Detailed design belongs in a spec once the item is promoted.
 - **Why deferred:** deleting must keep spend and usage (Access Control S22), and removing access on a LiteLLM fault would remove people in bulk; the quarterly access review and the drift list already show leavers.
 - **Trigger:** a request to remove dashboard access when a person leaves LiteLLM.
 - **References:** [Access Control](specs/2026-11-10-access-control.md) — *LiteLLM user sync* (clean-up of dashboard placeholders, drift), S22; [LiteLLM spec](specs/2026-11-10-litellm.md) — LD40.
-
-### A LiteLLM team list view on Management → LiteLLM → LiteLLM teams
-
-- **Status:** Deferred (coordinator decision, 2026-11-18, M1 review; Design System D2 amended).
-- **What:** a list of every LiteLLM team (alias, `team_id`, spend, budget, link state) on the *LiteLLM teams* tab.
-- **Why deferred:** the Organisation tab's LiteLLM teams table and the links table already cover it.
-- **Trigger:** a user asks for LiteLLM team details beyond those two tables.
 
 ### Combined usage on the Users list
 

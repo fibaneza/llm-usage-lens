@@ -1523,7 +1523,7 @@ Design System — *Route-level states* (2026-12-15).
   LiteLLM link and pending rows, password sign-in security events, cached
   account reads on read paths, bounded fan-outs, `server-only` on
   `lib/auth`
-- [ ] **DC1** docs drift (review D1 to D4)
+- [x] **DC1** docs drift (review D1 to D4) *(ticked 2026-12-15: stale Netlify/SAM/"not built" statements fixed, the external-repo references removed, Rules 10.3, 50.4 and 30 shrunk to invariants plus a pointer table, learning-path made a lesson only, broken links, plans README and future-improvements brought up to date; the two "Missing" items skipped by decision)*
 - [ ] **TH1** test health (review T1, T2, T6)
 - [x] **AS1** attribution source for a deploy without a Lake store (review
   P1, C4): decided and specified before it is built *(2026-12-15: System
@@ -1834,12 +1834,12 @@ Phase 4 (all sub-phases complete).
   - Observability account = monitoring account
   - Enable source links organization-wide so current and future member accounts auto-link
 - [ ] Configure the organization CloudTrail; set the observability account as CloudTrail delegated administrator (CloudTrail Lake event data store queried locally)
-- [ ] Deploy `CostExplorerReadRole` to the management account (single plain-CloudFormation stack, separate from the collector SAM stack)
+- [ ] Deploy `CostExplorerReadRole` to the management account (single plain-CloudFormation stack, separate from the collector CDK `CollectorStack`; "SAM" superseded 2026-12-15, the collector is CDK since unit CL5)
   - **Open (user, 2026-11-14; ask before Phase 6):** confirm company policy allows a role in the management account with `ce:GetCostAndUsage`. If it does not, Cost Explorer is unavailable and every day's cost becomes a list-price estimate from the price table (`costFinalized` never `true`); that is a System Architecture amendment before the collector is built *Answered 2026-12-01 (user, Q-56-2): allowed.*
   - `ce:GetCostAndUsage`, `ce:GetDimensionValues` *(the second added 2026-12-14, unit SC1: the CL4 adapter calls it; template committed at `infra/management/cost-explorer-read-role.yaml`, runbook `docs/guides/collector-deployment.md`; Platform — SC-D1, SC-D2)*
   - Trust: `BedrockCollectorLambdaRole` in the observability account *(renamed `llm-usage-lens-<env>-collector` by unit CL5, 2026-12-09; System Architecture — *IAM Architecture*)*
 - [x] Evaluate Bedrock **model invocation logs** as an attribution source (user sample 2026-11-14, `schemaType: ModelInvocationLog`): each record carries `identity.arn`, `modelId` (inference-profile ARN, e.g. `au.` profiles), input, output and cache token counts and `inferenceRegion` — compare with CloudTrail Lake for per-user attribution and cache-token pricing; adopting it is a System Architecture amendment *(decided 2026-12-15, unit AS1: invocation logs are the attribution source when no Lake store is set, System Architecture — AS-D2; built by AS2)*
-- [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector SAM stack) and deploy permissions in the management account (`CostExplorerReadRole` stack); used by the CD `deploy` job, no static AWS keys in CI
+- [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector `CollectorStack`) and deploy permissions in the management account (`CostExplorerReadRole` stack); no static AWS keys in CI *("CD `deploy` job" superseded 2026-12-15: the collector deploy is a user action, `cdk deploy`, with no CD job in the pipeline; System Architecture — *Infrastructure as Code*)*
 
 ### Tasks
 
@@ -1851,7 +1851,7 @@ Phase 4 (all sub-phases complete).
 > *Refresh now* button are not in the round.*
 
 - [x] Create Lambda project in `apps/collector` (Node.js 22.x, TypeScript), depends on `@llm-usage-lens/shared` *(ticked 2026-12-15: built by Round 5 units CL1–CL3 on Node.js 24, the project runtime since 2026-11-18)*
-- [x] Implement Lambda handler (`bedrock-cost-collector`) *(ticked 2026-12-15: units CL1–CL6, CL4 the real adapters; nothing deployed; except the dashboard's list-price comparison, split out below as its own box)*
+- [x] Implement Lambda handler (function `llm-usage-lens-<env>-collector`, renamed from `bedrock-cost-collector` 2026-12-15; unit CL5) *(ticked 2026-12-15: units CL1–CL6, CL4 the real adapters; nothing deployed; except the dashboard's list-price comparison, split out below as its own box)*
   - Read account registry from DynamoDB (all active accounts)
   - Assume `CostExplorerReadRole` in the management account, query Cost Explorer
     - `GetCostAndUsage` for three UTC days: the day before yesterday, yesterday and today (partial) (amended 2026-12-13, CL4; supersedes "yesterday (finalized) + today (partial)")
@@ -1893,7 +1893,7 @@ Phase 4 (all sub-phases complete).
   - `cost = (entityTokensForModel / accountTotalTokensForModel) x accountModelCost`
   - All per-user and per-service values: costEstimated = true
 - [x] Author the SAM template (`apps/collector/template.yaml`) — see System Architecture spec **Infrastructure as Code** *(superseded 2026-12-01 by Round 5, unit CL5: a CDK `CollectorStack`, synth only)* *(ticked 2026-12-15 as superseded: the CDK `CollectorStack`, CL5 `4a62b43`)*
-  - `AWS::Serverless::Function` `bedrock-cost-collector`: Node.js 22.x, 5-min timeout, 512 MB memory, reserved concurrency 1
+  - `AWS::Serverless::Function` `bedrock-cost-collector` *(now the CDK function `llm-usage-lens-<env>-collector`)*: Node.js 22.x, 5-min timeout, 512 MB memory, reserved concurrency 1
   - Inline `Schedule` event — EventBridge cron, every 1 hour
   - `BedrockCollectorLambdaRole` execution policy: `cloudwatch:GetMetricData`/`ListMetrics`, `cloudtrail:StartQuery`/`GetQueryResults`, `sts:AssumeRole` on `CostExplorerReadRole`, `dynamodb:PutItem`/`BatchWriteItem`/`GetItem`/`Query`/`Scan` on the `bedrock-usage` table, CloudWatch Logs
   - `AWS::DynamoDB::Table` `bedrock-usage` (PK/SK + GSI1, TTL on `DailyRollup`) — production table owned by this stack; `scripts/create-table.ts` stays DynamoDB-Local-only
@@ -1901,7 +1901,7 @@ Phase 4 (all sub-phases complete).
 - [x] Configure SAM `BuildMethod: esbuild` to bundle the `@llm-usage-lens/shared` workspace dependency into the artifact; verify the built bundle contains the shared code *(superseded 2026-12-09 by unit CL5: the CDK `NodejsFunction` bundles with esbuild at synth, T-CL30)* *(ticked 2026-12-15 as superseded: CL5's `NodejsFunction` bundles at synth)*
 - [x] Error handling: partial failures (some accounts fail, others succeed → SyncStatus = "partial") *(ticked 2026-12-15: `handler.ts` sets `partial` when some accounts fail)*
 - [x] Tests: unit tests for model normalization, usage-type classification (against captured real usage types), the `cost` invariant, data merging, cost estimation formula *(ticked 2026-12-15: `apps/collector/src/**/*.test.ts`, run by the `collector` Vitest project in CI)*
-- [ ] Deploy to the observability account via `sam build && sam deploy` (CD `deploy` job, OIDC-assumed role)
+- [ ] Deploy to the observability account via `sam build && sam deploy` (CD `deploy` job, OIDC-assumed role) *(superseded 2026-12-15: the stack is the CDK `CollectorStack`, deployed by the user with `cdk deploy`; no SAM and no CD job, because deploying the collector is a user action — Rule 30, Platform spec)*
   - **Prerequisite (2026-12-01, CL2 review, carried by CL3):** PM1 has landed (the dashboard shows "price missing", not `$0.00`; **done**, unit PM1) and the Sydney price entries are in `packages/shared/src/prices/bedrock-ap-southeast-2.ts`; until both, the collector is not deployed (Data Model — *Price fields in the schema*). **Also PERF-1b (2026-12-01, CL3 review):** the account-registry index has landed and the collector reads the registry by `Query`; until then its `Scan` (CL3, local and v1 testing only) would need `dynamodb:Scan` on the whole table, against Platform — *Data isolation*.
 - [ ] Verify: Lambda runs on schedule, DailyRollup items appear in DynamoDB, SyncStatus updates
 - [ ] Switch Next.js app from DynamoDB Local to the production DynamoDB table
@@ -2036,6 +2036,7 @@ jobs:
       - Setup pnpm + Node 24 (*was Node 22; upgraded 2026-11-18, user*)
       - Build (next build)
 
+  # SUPERSEDED 2026-12-15: the collector is a CDK stack deployed by the user (`cdk deploy`); no deploy-collector job exists. Kept as history.
   deploy-collector:                    # Phase 6+ — runs on push to main only, never on pull_request
     needs: [build]
     if: github.ref == 'refs/heads/main'
@@ -2047,7 +2048,7 @@ jobs:
       - Setup pnpm + Node 24 (*was Node 22; upgraded 2026-11-18, user*)
       - Configure AWS credentials (OIDC role assumption — observability account)
       - sam build (apps/collector — bundles @llm-usage-lens/shared via esbuild)
-      - sam deploy --no-confirm-changeset (bedrock-cost-collector stack)
+      - sam deploy --no-confirm-changeset (collector stack)
 ```
 
 The `deploy-collector` job is added in Phase 6 — Phases 1–5 ship the `quality`/`test`/`build` jobs only. Dashboard hosting is AWS ECS Fargate (decided 2026-11-09; Platform spec): Phase 4R.P adds the `llm-usage-lens-deploy.yml` workflow (job `deploy`; `workflow_dispatch`, GitHub OIDC deploy role) that builds and pushes the image to ECR and deploys the DashboardServiceStack; deploying is the user's action.

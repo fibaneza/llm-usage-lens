@@ -44,8 +44,9 @@ patterns) and current Next.js App Router guidance.
     approval are read per request, and filtering by scope happens after the
     cache read (Access Control spec — *Enforcement*).
     `export const revalidate = 3600` stays as the declarative default.
-    From the Phase 5 *Performance and caching* units (specified 2026-11-17,
-    not built): a request memo may reuse a read **within one request** only,
+    From the Phase 5 *Performance and caching* units (specified 2026-11-17;
+    PERF-0 to PERF-4 built, implementation-phases — *Performance and caching*):
+    a request memo may reuse a read **within one request** only,
     which is not caching; LiteLLM reads are cached only through the fixed
     list in the LiteLLM spec — *Caching*; and nothing is cached in browser
     storage (Design System — *Caching Strategy*).
@@ -100,8 +101,8 @@ patterns) and current Next.js App Router guidance.
     E2E specs live in `apps/dashboard/e2e/` (Playwright,
     **headless only** — devcontainer has no display; see
     `apps/dashboard/playwright.config.ts`). Smoke specs accrue with UI work
-    through the agent loop (Rule 70.11); the full user journeys land in
-    Phase 5.
+    through the agent loop (Rule 70.11); the user journeys exist as
+    `e2e/journey-*.spec.ts`.
 21. **Test behaviour, not implementation.** Assert on rendered output and
     public return values; do not assert on internal calls.
 22. **Zod schemas get valid + invalid cases.** Data-access functions are

@@ -57,7 +57,7 @@ This command:
 - Safe to run repeatedly; idempotent.
 
 ## See Also
-- [Obsidian MCP API documentation](https://github.com/obsidianmd/obsidian-mcp)
+- The Obsidian MCP server is user-configured (not defined in `.mcp.json`); set it up in your own Claude Code settings.
 - Claude project documentation sync best practices
 
 > Invoked with `/obsidian-sync`; `$ARGUMENTS` carries any `key=value` overrides.

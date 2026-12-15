@@ -6,10 +6,10 @@
 # Catchall — everything not matched below.
 * @fibaneza
 
-# Security-sensitive paths (mirror of the SENSITIVE regex in .github/scripts/lib/sensitive-paths.sh).
+# Security-sensitive paths (mirror of the SENSITIVE regex in .github/scripts/claude/lib/sensitive-paths.sh).
 # Update here when the project layout shifts.
 /apps/dashboard/auth.ts @fibaneza
-/apps/dashboard/middleware.ts @fibaneza
+/apps/dashboard/proxy.ts @fibaneza
 /apps/dashboard/app/api/ @fibaneza
 /apps/dashboard/lib/data/ @fibaneza
 /apps/collector/ @fibaneza

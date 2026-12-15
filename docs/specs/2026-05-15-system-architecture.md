@@ -392,7 +392,7 @@ When a new team account joins the organization, it auto-links for CloudWatch obs
 | **CloudTrail Lake** | Org event data store, user/service attribution SQL queries | Observability | Runtime |
 | **CloudWatch cross-account observability** | Cross-account metric access without role assumption | Observability (monitoring) + members (source) | Setup |
 | **Amazon EventBridge** | Hourly cron trigger | Observability | Runtime |
-| **AWS Lambda** | `bedrock-cost-collector` | Observability | Runtime |
+| **AWS Lambda** | `llm-usage-lens-<env>-collector` | Observability | Runtime |
 | **AWS Cost Explorer** | Cost data per account and per model | Management (via assumed role) | Runtime |
 | **Amazon CloudWatch** | Bedrock metrics (tokens, invocations, latency per model) | Each member (source) | Runtime |
 | **Amazon DynamoDB** | Single table: rollups, account registry, sync status | Observability | Runtime |
@@ -752,7 +752,7 @@ The Next.js app and Lambda collector share schemas and model normalization witho
 │   │   └── lib/
 │   │       ├── data/           # server-only DynamoDB access
 │   │       └── dynamodb.ts
-│   └── collector/              # Lambda bedrock-cost-collector (Phase 6)
+│   └── collector/              # Lambda collector, package @llm-usage-lens/collector (Phase 6)
 ├── packages/
 │   └── shared/                 # Zod schemas, models.ts, price table
 │       ├── src/models.ts

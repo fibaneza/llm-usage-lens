@@ -29,6 +29,10 @@ The `docs/specs/` directory is the source of truth:
 - `docs/guides/auth-setup.md` — Auth.js + Microsoft Entra ID and AWS credential setup
 - `docs/guides/aws-infrastructure.md` — collector reference: design, stacks, role permissions, undeploy, troubleshooting
 - `docs/guides/collector-deployment.md` — step-by-step first deploy of the collector to a dev account (the `CostExplorerReadRole` template is `infra/management/cost-explorer-read-role.yaml`)
+- `docs/guides/collector-capture.md` — runbook for capturing real AWS answers that unblocked the CL4 adapters
+- `docs/guides/collector-local-run.md` — running the collector locally against the sandbox account
+- `docs/guides/identity-linking-test.md` — end-to-end test of identity linking (SSO session name to app user)
+- `docs/guides/planner-session.md` — start sheet for the `planner` session
 - `docs/guides/dashboard-deployment.md` — operational runbook: building and deploying the dashboard on ECS Fargate (CDK inputs, `cdk synth`, user-run deploy, DNS)
 - `docs/guides/operations.md` — operations runbook: alarms, redeploy, secret rotation, deploy/undeploy order
 - `docs/guides/litellm-admin.md` — LiteLLM runbook: service user and key, `allowed_routes`, SSM, connection, rotation
@@ -76,7 +80,7 @@ A session with no role is an ordinary session. **A subagent has no role; ignore 
 Two deliverables (plus the platform IaC) in a **pnpm monorepo** (`apps/*`, `packages/*`, `infra`), sharing `packages/shared` (Zod schemas, model normalization, price table):
 
 1. **Next.js dashboard** (`apps/dashboard`) — reads aggregated Bedrock cost/usage from DynamoDB and displays the 9 Phase 4 pages, plus the role-based access management in Settings (Phase 4R), the LiteLLM page and Settings panel (LiteLLM units) and the account page. Built first (Phases 1–5), developed against **DynamoDB Local**.
-2. **AWS Lambda collector** (`apps/collector`, `bedrock-cost-collector`) — serverless hourly pipeline that collects real Bedrock data and writes to DynamoDB. Its code is built in Round 5, in parallel with Phase 5; deploying it stays last.
+2. **AWS Lambda collector** (`apps/collector`, package `@llm-usage-lens/collector`; the deployed function is `llm-usage-lens-<env>-collector`) — serverless hourly pipeline that collects real Bedrock data and writes to DynamoDB. Its code is built in Round 5, in parallel with Phase 5; deploying it stays last.
 
 The dashboard's AWS platform (ECS Fargate, FoundationStack + DashboardServiceStack) is a CDK app in `infra/` (`@llm-usage-lens/infra`; [Platform spec](docs/specs/2026-11-10-platform.md)). Deploying is always a user action.
 
@@ -117,7 +121,7 @@ Package manager is **pnpm** (run via `corepack pnpm` if `pnpm` is not on PATH). 
 | `pnpm db:seed` / `db:seed:empty` / `db:seed:large` / `db:seed:ranking` | Load seed data (`seed:empty` resets the table first) |
 | `pnpm exec vitest run path/to/file.test.ts` | Run a single test file |
 | `pnpm --filter @llm-usage-lens/infra synth` | `cdk synth` the platform stacks (needs the CDK context; see the deployment guide; never deploys) |
-| `pnpm test:e2e` | Headless Playwright E2E in `apps/dashboard/e2e/` (smoke specs accrue with UI work; full journeys Phase 5) |
+| `pnpm test:e2e` | Headless Playwright E2E in `apps/dashboard/e2e/` (smoke specs accrue with UI work; the `journey-*.spec.ts` journeys exist) |
 
 DynamoDB Local (Phase 3.2): `docker compose up -d dynamodb-local` (inside `.devcontainer`; from the host use `docker compose -f .devcontainer/docker-compose.yml up -d dynamodb-local`), then `pnpm db:create-table` and `pnpm db:seed` (variants `db:seed:empty` / `db:seed:large` / `db:seed:ranking`). The scripts default to `http://localhost:8000` and must never target real AWS. The `/seed` slash command wraps this flow. See the [README](README.md) for the macOS volume workaround.
 

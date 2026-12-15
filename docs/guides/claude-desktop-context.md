@@ -32,18 +32,11 @@ them.
   commit each. "Phase 3.x" here means the old Data Layer phase, which is
   finished; the current work is Phase 6 collector code and the PERF units.
 
-## Current status (2026-12-09, `main` at `b186a0b`, CI green)
-- Done: Phases 1-4, 4R, LiteLLM L0-L8, management rounds 1-4, Phase 5
-  (Rounds 5 and 6), PERF-1b, PM1, collector CL1-CL3.
-- Open PRs: #120 (tick spec checkboxes CI has proved), #121 (this context).
-- Next, in order:
-  1. **CL5** CollectorStack, `cdk synth` only. Needs nothing from me.
-  2. **CL4** collector source adapters. Blocked on my bedrock-simulator capture.
-  3. **PR1** Sydney price entries + generator. After CL4; I confirm the numbers. *(Amended 2026-12-09, user: runs before CL4, Claude 5.5 models only; System Architecture PR1-D1.)*
-  4. **CL6** collector reads the account registry by `Query`. After CL5.
-  5. **PERF-0 to PERF-4** caching. Do not start until I say go.
-  6. AWS set-up, collector deploy, live table. My actions, last.
-- Phase 4.9b tag coverage built 2026-12-15. Open issues: #90, #106, #107.
+## Current status
+Not recorded here. Run `/phase-status` (it checks the checkboxes in
+`docs/specs/2026-05-15-implementation-phases.md` against the repo and `git log`)
+and read that spec's queued-units list. *(Replaced 2026-12-15, unit DC1: the
+9 December snapshot had gone stale.)*
 
 ## Use workflows and parallel agents, within limits
 Default to a plan-first workflow, then parallel execution where it pays off.

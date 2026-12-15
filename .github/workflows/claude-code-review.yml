@@ -106,7 +106,7 @@ jobs:
             - Rule 20 (data model conventions): UTC, USD, model-first breakdown, response shape
             - Rule 40 (design system & stack): no raw hex, lazy-load charts, dark mode default
             - Rule 50 (security & secrets): no static AWS keys, Auth.js session checks, no logging secrets
-            - Rule 60 (coding standards): strict TypeScript, no @ts-ignore, no console.log, 80%+ test coverage
+            - Rule 60 (coding standards): strict TypeScript, no @ts-ignore, no console.log
 
             ## Files to review at HEAD
             The following files were added, modified, or renamed since the previous release. If this list is empty, the release was deletions-only — skip this section.

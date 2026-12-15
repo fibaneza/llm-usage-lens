@@ -31,45 +31,12 @@
    string literals in routes or components.
 4. **All Route Handlers must check the Auth.js session** and return `401`
    when unauthenticated (except `GET /api/health`), and every write route
-   returns `403` without its required permission (the `internal-admin` role today,
-   or `internal-admin`/`internal-org-admin` for the LiteLLM toggles and team
-   links, LiteLLM spec LD24; `internal-admin`/`internal-org-admin` for app
-   team creation and the LiteLLM user links (create-and-link on OSS only, and only when SSO is not enabled (user,
-   2026-11-18)), never on one's own identity,
-   management improvements D6 and D16, 2026-11-17; the LiteLLM team writes
-   follow the LiteLLM spec's *Allowlist → Writes* roles; unit M4: `POST
-   /api/budget-reset-requests` for a member of a linked team on their own
-   budget, and `POST /api/notifications/read` for the owner's own
-   notifications, Access Control — *Permission matrix*, 2026-11-18;
-   unit INV1: `POST /api/teams/[id]/members/pending/[key]/accept` with the
-   add-member roles, never on one's own invite, Access Control — *Accept a
-   pending invite*, 2026-11-18;
-   unit RS2 (user, 2026-11-19): the three LiteLLM-id reset routes follow the
-   matrix (Lead in scope, `internal-org-admin`, `internal-admin`; `403` before
-   parsing), the user-level reset by a Lead only for a member of a team in
-   their scope, otherwise `404`, LiteLLM LD39;
-   unit TP1 (user, 2026-11-25): `PATCH /api/teams/[id]` accepts `internal-admin`
-   or `internal-org-admin` (`matrixWrite`), `403` before parsing, created teams
-   only, Access Control — *Edit a created team*;
-   unit TD1 (user, 2026-11-27): `DELETE /api/teams/[id]` accepts
-   `internal-admin` or `internal-org-admin` (`matrixWrite`), `403` before
-   parsing; created, empty teams only, Access Control — *Delete a created
-   team*;
-   unit DP1 (user, 2026-12-02): `POST /api/teams` and `PATCH /api/teams/[id]`
-   may name a new department, for the same roles (`internal-admin`,
-   `internal-org-admin`; `matrixWrite`, `403` before parsing); Add account
-   stays `internal-admin` only; Access Control — *Created app teams*, DP-D5;
-   unit SYNC1 (user, 2026-11-18): `POST /api/identities/litellm-sync` and
-   `DELETE /api/identities/pending-links` accept `internal-admin` or
-   `internal-org-admin` (`403` before parsing; Access Control — *LiteLLM user
-   sync*), and the sync never writes to LiteLLM;
-   unit L7 (2026-12-01; LiteLLM — *Key requests (L7)*): `POST
-   /api/litellm/key-requests` for a member of a linked team (no member team
-   → `403` before parsing), approve and reject with `generateMemberKey`'s
-   matrix write and never the requester's, reveal the requester's only;
-   the Access Control spec's permission matrix from Phase 4R), before any
-   DynamoDB call. Global roles are never granted by group mappings; only an
-   `internal-admin` grants `internal-admin` or `internal-org-admin` in the
+   returns `403` without its required permission (the `internal-admin` role
+   by default; other route families follow the Access Control spec's
+   permission matrix and the LiteLLM spec's *Allowlist → Writes*, mapped in
+   Rule 10.3), before any DynamoDB call. A LiteLLM user link write is never
+   allowed on one's own identity. Global roles are never granted by group mappings; only
+   an `internal-admin` grants `internal-admin` or `internal-org-admin` in the
    app. The master user's password exists only as an Argon2id hash in SSM.
 5. **Never bypass git hooks.** Do not run `git commit --no-verify` or
    `git push --no-verify`. Gitleaks runs in pre-commit and must pass.

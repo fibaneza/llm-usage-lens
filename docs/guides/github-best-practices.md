@@ -353,9 +353,10 @@ Best modern approach: **GitHub Actions OIDC → short-lived cloud credentials**.
 - **CD** runs after merge, with manual approvals, into protected environments.
 
 > **In this project.** CI is the Phase-1 workflow (§9). "CD" for the collector
-> is `sam build && sam deploy` via an OIDC-assumed role into the observability
-> account — see the [aws-infrastructure runbook](aws-infrastructure.md); the
-> dashboard deploys to Netlify (see [dashboard-deployment](dashboard-deployment.md)).
+> is a `cdk deploy` of the `CollectorStack` (a user action, not yet run) into the
+> observability account — see the [aws-infrastructure runbook](aws-infrastructure.md);
+> the dashboard deploys to ECS Fargate through the CDK app in `infra/` (see
+> [dashboard-deployment](dashboard-deployment.md)).
 
 ---
 
@@ -377,11 +378,11 @@ same as for application code.
 
 ### 17. Validate Infrastructure in CI
 
-For this project's SAM/CloudFormation stack:
+For this project's CDK stacks and the plain CloudFormation role template:
 
 ```bash
-sam validate --lint          # template + best-practice lint
-cfn-lint template.yaml       # CloudFormation linter
+pnpm --filter @llm-usage-lens/infra synth   # synthesise the CDK stacks (never deploys)
+cfn-lint infra/management/cost-explorer-read-role.yaml   # CloudFormation linter
 ```
 
 Add security/compliance scanning of templates. The `deploy-on-aws:awsiac` MCP
@@ -389,7 +390,7 @@ tooling available in this repo wraps `cfn-lint`, cfn-guard compliance checks, an
 pre-deploy change-set validation.
 
 > **In this project.** The collector targets `ap-southeast-2` only (Rule 50.7);
-> destructive infra commands (`sam delete`, `aws cloudformation delete-stack`,
+> destructive infra commands (`cdk destroy` is a user action; `sam delete`, `aws cloudformation delete-stack`,
 > `aws … delete-*`) are hard-blocked by the `.claude/settings.json` deny-list.
 
 ---
@@ -446,8 +447,7 @@ fork-originating PRs.
 3. Promote the same artifact across environments — never rebuild per environment.
 
 > **In this project.** The CDK `NodejsFunction` bundles the collector with
-> esbuild at synth, inlining `@llm-usage-lens/shared` (unit CL5; SAM's
-> `BuildMethod: esbuild` before that); the built bundle is what deploys.
+> esbuild at synth, inlining `@llm-usage-lens/shared` (unit CL5); the built bundle is what deploys.
 
 ---
 
@@ -537,8 +537,8 @@ caching, matrix optimization, and selective testing.
 | Repository | Branch protection, CODEOWNERS, PR template, Conventional Commits | All present (protection advisory) |
 | CI | Reusable logic, parallel jobs, strict required checks | Composite actions + Phase-1 CI |
 | Security | OIDC, secret scanning, dependency scanning, pinned actions | OIDC + gitleaks + Dependabot |
-| Infrastructure | Policy-as-code, automated plan reviews | SAM + CloudFormation, cfn-lint / cfn-guard |
-| CD | Protected environments, artifact promotion, manual prod approval | SAM deploy via OIDC; GitHub Environment |
+| Infrastructure | Policy-as-code, automated plan reviews | CDK + CloudFormation, cfn-lint / cfn-guard |
+| CD | Protected environments, artifact promotion, manual prod approval | CDK deploy via OIDC (dashboard workflow); GitHub Environment |
 
 ---
 
@@ -627,6 +627,6 @@ Observability + Audit Logs
 - [Rule 50 — Security & secrets](../../.claude/rules/50-security-and-secrets.md)
 - [`.github/ACTIONS.md`](../../.github/ACTIONS.md) — workflow internals, branch
   protection, cost controls
-- [aws-infrastructure runbook](aws-infrastructure.md) — SAM deploy/undeploy
+- [aws-infrastructure runbook](aws-infrastructure.md) — CDK deploy/undeploy
 - GitHub docs: [Security hardening for GitHub Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions),
   [GitHub Flow](https://docs.github.com/en/get-started/using-github/github-flow)

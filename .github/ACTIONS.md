@@ -14,7 +14,7 @@ This folder holds the project's GitHub-side automation.
 | [`workflows/bedrock-simulator-run.yml`](workflows/bedrock-simulator-run.yml) | `workflow_dispatch` (totalCalls, guardrailRatio) | Invokes the deployed simulator Lambda with the full model × service × user matrix |
 | [`workflows/bedrock-simulator-deps.yml`](workflows/bedrock-simulator-deps.yml) | `workflow_dispatch` (on demand) | Full dependency-health report to the run summary: `pnpm outdated` (freshness), `pnpm audit` (vulnerabilities), `pnpm dedupe --check` (duplicate versions). **Advisory — never fails.** For inspection without a build; enforcement is the `bedrock-simulator-build.yml` gate. Touches no AWS |
 | [`workflows/github-pr-title-lint.yml`](workflows/github-pr-title-lint.yml) | PR opened / edited / reopened | Validates PR title against Conventional Commits (required — PR title becomes the squash-merge commit on `main`) |
-| [`workflows/labels.yml`](workflows/labels.yml) | Push to `main` touching [`labels.yml`](labels.yml) / the workflow; `workflow_dispatch` | Syncs repository labels from [`.github/labels.yml`](labels.yml) (create/update only — `skip-delete: true` protects labels created by the release audit) |
+| [`workflows/github-sync-labels.yml`](workflows/github-sync-labels.yml) | Push to `main` touching [`labels.yml`](labels.yml) / the workflow; `workflow_dispatch` | Syncs repository labels from [`.github/labels.yml`](labels.yml) (create/update only — `skip-delete: true` protects labels created by the release audit) |
 | [`workflows/claude-assistant.yml`](workflows/claude-assistant.yml) | `@claude` mention on an **issue** (opened/assigned or issue comment) | On-demand implementation bot: posts an acknowledgement comment immediately, implements the change on a Rule 31–named branch, opens a draft PR, and posts a summary; falls back to a Q&A reply for informational requests. Works on any issue type (bug, feature, task, chore, refactor, docs, etc.) |
 
 The on-demand `claude-assistant.yml` runs only when the commenter or issue author is an OWNER, MEMBER or COLLABORATOR (`author_association`; SC2-D5) and is **scoped to issues only** — it does
@@ -218,7 +218,7 @@ calls for it; nothing in GitHub's tooling requires it.
 
 Reusable logic is extracted into composite actions under `.github/actions/`.
 Each action can be called with `./.github/actions/<name>` and is designed to
-be generically portable to a shared repository (see [Future work](#future-work)).
+be generically portable.
 
 ### `aws-*` family
 
@@ -702,7 +702,7 @@ closing instruction asks the assignee to fix on a follow-up branch.
 ## Labels
 
 [`labels.yml`](labels.yml) is the source of truth for repository labels.
-[`workflows/labels.yml`](workflows/labels.yml) applies it on push to `main`
+[`workflows/github-sync-labels.yml`](workflows/github-sync-labels.yml) applies it on push to `main`
 (create/update only — `skip-delete: true`, so labels created out-of-band are
 never removed). Edit a color or description there, push to `main`, and the sync
 applies it; rename via the GitHub UI first (renames preserve history), then
@@ -840,7 +840,7 @@ The security audit runs when any of the following paths change. Update
 `.github/scripts/claude/lib/sensitive-paths.sh` when the project layout shifts
 (one edit, both workflows pick it up):
 
-- `apps/dashboard/auth.ts`, `apps/dashboard/middleware.ts`
+- `apps/dashboard/auth.ts`, `apps/dashboard/proxy.ts`
 - `apps/dashboard/app/api/**` — Route Handlers (Rule 10's HTTP boundary)
 - `apps/dashboard/lib/data/**`, `apps/dashboard/lib/dynamodb.ts`,
   `apps/dashboard/lib/auth/**`
@@ -947,32 +947,3 @@ The workflows' design is grounded in this repo's rules and specs:
 - [`.claude/rules/10-server-only-boundary.md`](../.claude/rules/10-server-only-boundary.md) — defines which paths are server-only (drives the `SENSITIVE` regex)
 - [`.claude/rules/50-security-and-secrets.md`](../.claude/rules/50-security-and-secrets.md) — credential rules, no static AWS keys, gitleaks pre-commit
 - [`docs/specs/2026-05-15-system-architecture.md`](../docs/specs/2026-05-15-system-architecture.md) — overall system design the security audit references
-
----
-
-## Future work
-
-The `aws-*` composite actions under `.github/actions/` are designed for
-eventual promotion into a shared AWS actions library (e.g. a successor to
-`fibaneza/AWS_CFN_Samples`) once they stabilise in this project.
-
-The local actions improve on the existing reference patterns in three ways
-that are worth carrying upstream:
-
-- **Region is an input** (`aws-region`, default `us-east-1`) — no regional
-  hardcode.
-- **OIDC is factored out** into a single `aws-configure-oidc` step per job;
-  all other actions assume credentials are already configured.
-- **Small assertions stay inline** — single-resource state checks (Lambda
-  state, stack-deleted verification, guardrail/profile status) are 3–6 lines
-  of bash and live in the consuming workflow rather than their own action
-  directories.
-
-When the time comes, the migration path is straightforward:
-1. PR the `aws-*` actions into the shared repo (adding region-as-input and
-   factored-out OIDC as improvements).
-2. Tag a release (`v1`).
-3. In this repo, swap `./.github/actions/<name>` →
-   `<org>/<shared-repo>/.github/actions/<name>@v1` at each call site.
-   Workflows are otherwise unchanged.
-4. Delete the migrated action directories locally.

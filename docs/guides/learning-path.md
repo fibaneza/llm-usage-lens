@@ -1,8 +1,10 @@
 # Learning Path — Building the Bedrock Cost & Usage Dashboard
 
-A guided, phase-by-phase walk-through of this project. It is both a **lesson**
-— each phase explains the concepts behind what you build — and a **tracker** —
-every task is a checkbox and every phase has a completion gate.
+A guided, phase-by-phase walk-through of this project: a **lesson** — each
+phase explains the concepts behind what you build. It is not the tracker:
+progress (checkboxes and Verify lists) lives only in the
+[implementation plan](../specs/2026-05-15-implementation-phases.md); run
+`/phase-status` for the current state.
 
 If you are new to the project, read [How the System Works](#how-the-system-works)
 first, then work the phases in order.
@@ -45,16 +47,10 @@ not replace them. Read the relevant spec section before writing code:
 |---|---|
 | **Lesson** | The concepts this phase teaches — read this before building |
 | **Dependencies** | Which earlier phase(s) must have a green gate first |
-| **Build tasks** | Every task as a `- [ ]` checkbox — check when the code exists |
-| **Verify** | The spec's own checklist — check when each item passes |
-| **Gate** | The 3-state completion marker for the whole phase |
+| **Tasks** | What the phase builds (a summary; the plan holds the checkboxes) |
+| **Verify** | The spec's own checklist (ticked in the plan, not here) |
 
-**The completion rule.** Check a **task** when its code is written. A **phase**
-is only *done* when its gate reads `[x] Works  [x] Tested  [x] Reviewed`:
-
-- **Works** — the code runs and the Verify checklist passes.
-- **Tested** — automated tests cover the behaviour and pass.
-- **Reviewed** — a reviewer has approved it.
+**The completion rule.** A phase is *done* when its Verify list in the plan passes (works), automated tests cover it (tested) and a reviewer approved it (reviewed). Tick boxes in the plan only.
 
 This mirrors the project's `tdd-test-engineer → typescript-developer → quality-reviewer` TDD agent loop
 (see `.claude/rules/70-agent-workflow.md`), which you can run with the
@@ -82,7 +78,7 @@ AWS Organization
   │        │  (every hour)
   │        ▼
   │   ┌─────────────────────────────────────────────┐
-  │   │ bedrock-cost-collector  (Lambda)             │
+  │   │ collector Lambda (llm-usage-lens-<env>) │
   │   │   merges 3 AWS data sources:                 │
   │   │   • Cost Explorer  → $ per account & model   │
   │   │   • CloudWatch     → tokens / invocations    │
@@ -182,30 +178,29 @@ misconfiguration fails at build time. The output is a skeleton: no pages yet.
 
 **Dependencies.** None — this is the starting point.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Initialize the pnpm workspace monorepo with `packages/shared` and `apps/dashboard`
-- [ ] Initialize Next.js (TypeScript strict mode, App Router)
-- [ ] Configure Tailwind CSS v4 with light mode (color tokens, Space Grotesk + JetBrains Mono fonts, 4px/8px grid)
-- [ ] Initialize shadcn/ui with the light theme
-- [ ] Configure ESLint v9 (flat config), Prettier, Husky + lint-staged, gitleaks, commitlint
-- [ ] Add the pre-push hook: `tsc --noEmit`
-- [ ] Set up Auth.js (NextAuth v5) with the Microsoft Entra ID provider
-- [ ] Build the sign-in page (`/sign-in`) — one action per configured provider, no sign-up
-- [ ] Protect `/dashboard/*` and `/api/*` routes via Auth.js in the Next.js proxy (`proxy.ts`)
-- [ ] Configure `@t3-oss/env-nextjs` (type-safe env vars validated with Zod)
-- [ ] Amendment (2026-10-29): Entra variables optional as a group plus a dev-only local login (`AUTH_DEV_LOGIN`), failing closed in production
-- [ ] Integrate OpenTelemetry (`@vercel/otel`)
-- [ ] Create `.env.example` (tracked, no values), `.env.local` (ignored), `.env.test` (ignored)
-- [ ] Set up GitHub Actions CI: lint, type check, secret scan, build
+- Initialize the pnpm workspace monorepo with `packages/shared` and `apps/dashboard`
+- Initialize Next.js (TypeScript strict mode, App Router)
+- Configure Tailwind CSS v4 with light mode (color tokens, Space Grotesk + JetBrains Mono fonts, 4px/8px grid)
+- Initialize shadcn/ui with the light theme
+- Configure ESLint v9 (flat config), Prettier, Husky + lint-staged, gitleaks, commitlint
+- Add the pre-push hook: `tsc --noEmit`
+- Set up Auth.js (NextAuth v5) with the Microsoft Entra ID provider
+- Build the sign-in page (`/sign-in`) — one action per configured provider, no sign-up
+- Protect `/dashboard/*` and `/api/*` routes via Auth.js in the Next.js proxy (`proxy.ts`)
+- Configure `@t3-oss/env-nextjs` (type-safe env vars validated with Zod)
+- Amendment (2026-10-29): Entra variables optional as a group plus a dev-only local login (`AUTH_DEV_LOGIN`), failing closed in production
+- Integrate OpenTelemetry (`@vercel/otel`)
+- Create `.env.example` (tracked, no values), `.env.local` (ignored), `.env.test` (ignored)
+- Set up GitHub Actions CI: lint, type check, secret scan, build
 
 **Verify.**
 
-- [ ] Project runs with `pnpm dev`
-- [ ] Microsoft Entra ID sign-in works
-- [ ] Light theme renders
+- Project runs with `pnpm dev`
+- Microsoft Entra ID sign-in works
+- Light theme renders
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -226,31 +221,30 @@ split into three sub-phases, each its own branch and PR — build them in order.
 
 **Build tasks — 2.1 Shell + Navigation.**
 
-- [ ] Create bare placeholder pages for all 9 routes (title only) so navigation has targets
-- [ ] Build the `Sidebar` — 7 top-level nav links with Lucide icons, active state, collapsible (desktop) / overlay (mobile); the two `[id]` detail routes are drill-down only
-- [ ] Build the responsive layout structure (breakpoints 375/768/1024/1440, content max-width 1280px centered; the Phase 5 UI refresh makes it fluid)
-- [ ] Build the top bar — user menu (avatar, name, sign out, Auth.js session) + organization name (`NEXT_PUBLIC_ORG_NAME`; no longer shown since unit FX2, 2026-11-26) — from unit CFG, `display.orgName` in `apps/dashboard/config/config.yaml`, the variable a deprecated fallback
-- [ ] Add `SyncStatusBadge` and `SyncCountdown` placeholders to the top bar
+- Create bare placeholder pages for all 9 routes (title only) so navigation has targets
+- Build the `Sidebar` — 7 top-level nav links with Lucide icons, active state, collapsible (desktop) / overlay (mobile); the two `[id]` detail routes are drill-down only
+- Build the responsive layout structure (breakpoints 375/768/1024/1440, content max-width 1280px centered; the Phase 5 UI refresh makes it fluid)
+- Build the top bar — user menu (avatar, name, sign out, Auth.js session) + organization name (`NEXT_PUBLIC_ORG_NAME`; no longer shown since unit FX2, 2026-11-26) — from unit CFG, `display.orgName` in `apps/dashboard/config/config.yaml`, the variable a deprecated fallback
+- Add `SyncStatusBadge` and `SyncCountdown` placeholders to the top bar
 
 **Build tasks — 2.2 Command Menu.**
 
-- [ ] Build the `Kbd` component (keyboard-shortcut hint)
-- [ ] Build the `CommandMenu` (shadcn/ui cmdk) with Cmd+K trigger and `Kbd` hint — skeleton search
+- Build the `Kbd` component (keyboard-shortcut hint)
+- Build the `CommandMenu` (shadcn/ui cmdk) with Cmd+K trigger and `Kbd` hint — skeleton search
 
 **Build tasks — 2.3 Global Date Filter.**
 
-- [ ] Build the `DateRangePicker`: segmented `7D / 30D / 90D` toggle + a `Custom` trigger opening a shadcn Calendar in a Popover; default 30 days, persisted in URL via nuqs (UTC arithmetic, 90-day clamp)
-- [ ] Place it in the top bar (`AppHeader`), wrapped in a `<Suspense>` boundary
-- [ ] Confirm `next build` still prerenders the pages
+- Build the `DateRangePicker`: segmented `7D / 30D / 90D` toggle + a `Custom` trigger opening a shadcn Calendar in a Popover; default 30 days, persisted in URL via nuqs (UTC arithmetic, 90-day clamp)
+- Place it in the top bar (`AppHeader`), wrapped in a `<Suspense>` boundary
+- Confirm `next build` still prerenders the pages
 
 **Verify.**
 
-- [ ] Navigation works (every route reachable from the sidebar)
-- [ ] Sidebar collapses (desktop) / overlays (mobile)
-- [ ] Date filter persists in the URL
-- [ ] Layout is responsive at all breakpoints
+- Navigation works (every route reachable from the sidebar)
+- Sidebar collapses (desktop) / overlays (mobile)
+- Date filter persists in the URL
+- Layout is responsive at all breakpoints
 
-**Gate (per sub-phase):**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -284,20 +278,19 @@ alongside 3.2 ([implementation-phases.md → Phase 3.1a](../specs/2026-05-15-imp
 
 **Dependencies.** Phase 1, Phase 2 (green gates).
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Write Zod schemas in `packages/shared/src/schemas/`: `AccountMetaSchema`, `DailyRollupSchema`, `SyncStatusSchema`
-- [ ] Write the query schemas: `RankingQuerySchema`, `DateRangeQuerySchema` (90-day cap), `TeamsQuerySchema`
-- [ ] Write model ID normalization in `packages/shared/src/models.ts` (raw ID → canonical key → display name + chart CSS token)
-- [ ] Unit-test the Zod schemas (valid/invalid) and model normalization
-- [ ] Add the GitHub Actions `test` job (`pnpm exec vitest run`) — also runs the existing Phase 2 component tests in CI
+- Write Zod schemas in `packages/shared/src/schemas/`: `AccountMetaSchema`, `DailyRollupSchema`, `SyncStatusSchema`
+- Write the query schemas: `RankingQuerySchema`, `DateRangeQuerySchema` (90-day cap), `TeamsQuerySchema`
+- Write model ID normalization in `packages/shared/src/models.ts` (raw ID → canonical key → display name + chart CSS token)
+- Unit-test the Zod schemas (valid/invalid) and model normalization
+- Add the GitHub Actions `test` job (`pnpm exec vitest run`) — also runs the existing Phase 2 component tests in CI
 
 **Verify.**
 
-- [ ] Schemas + model table importable by the dashboard
-- [ ] `vitest run` is green in CI (no DynamoDB dependency)
+- Schemas + model table importable by the dashboard
+- `vitest run` is green in CI (no DynamoDB dependency)
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -305,25 +298,24 @@ alongside 3.2 ([implementation-phases.md → Phase 3.1a](../specs/2026-05-15-imp
 
 **Dependencies.** Phase 3.1.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Document DynamoDB Local startup (already in the devcontainer — `docker compose up -d dynamodb-local`)
-- [ ] Write `scripts/create-table.ts` — creates `bedrock-usage` (PK/SK + GSI1), idempotent
-- [ ] Write `scripts/seed.ts` — realistic data (3 depts, 5 teams = 5 accounts, 10 users, 8 services, 30 days); every profile maps each account to its own team
-- [ ] Write `scripts/seed-empty.ts` — empty-state data (the default profile's 5 accounts, no rollups)
-- [ ] Write `scripts/seed-large.ts` — stress data (50 accounts = 50 teams, 90 days, 20 users/team, 15 services)
-- [ ] Write `scripts/seed-ranking.ts` (optional) — 100 accounts = 100 teams × 30 days
-- [ ] Build the DynamoDB client (`apps/dashboard/lib/dynamodb.ts`) — AWS SDK v3 document client, configurable endpoint
-- [ ] Build data-access functions in `apps/dashboard/lib/data/` (each imports `server-only`): `getAccountMeta`, `getAllAccounts`, `getAccountsByDepartment`, `getDailyRollups`, `getRollupsByDate` (loops on `LastEvaluatedKey`), `getSyncStatus` (returns "never synced" when no item)
-- [ ] Add the Vitest node-env project split; integration-test the data-access functions against DynamoDB Local
-- [ ] Extend the GitHub Actions `test` job to start DynamoDB Local + create table + seed
+- Document DynamoDB Local startup (already in the devcontainer — `docker compose up -d dynamodb-local`)
+- Write `scripts/create-table.ts` — creates `bedrock-usage` (PK/SK + GSI1), idempotent
+- Write `scripts/seed.ts` — realistic data (3 depts, 5 teams = 5 accounts, 10 users, 8 services, 30 days); every profile maps each account to its own team
+- Write `scripts/seed-empty.ts` — empty-state data (the default profile's 5 accounts, no rollups)
+- Write `scripts/seed-large.ts` — stress data (50 accounts = 50 teams, 90 days, 20 users/team, 15 services)
+- Write `scripts/seed-ranking.ts` (optional) — 100 accounts = 100 teams × 30 days
+- Build the DynamoDB client (`apps/dashboard/lib/dynamodb.ts`) — AWS SDK v3 document client, configurable endpoint
+- Build data-access functions in `apps/dashboard/lib/data/` (each imports `server-only`): `getAccountMeta`, `getAllAccounts`, `getAccountsByDepartment`, `getDailyRollups`, `getRollupsByDate` (loops on `LastEvaluatedKey`), `getSyncStatus` (returns "never synced" when no item)
+- Add the Vitest node-env project split; integration-test the data-access functions against DynamoDB Local
+- Extend the GitHub Actions `test` job to start DynamoDB Local + create table + seed
 
 **Verify.**
 
-- [ ] The seed script populates DynamoDB Local
-- [ ] Data-access integration tests pass locally and in CI
+- The seed script populates DynamoDB Local
+- Data-access integration tests pass locally and in CI
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -331,23 +323,22 @@ alongside 3.2 ([implementation-phases.md → Phase 3.1a](../specs/2026-05-15-imp
 
 **Dependencies.** Phase 3.2.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Build the read Route Handlers: `/api/overview`, `/api/ranking`, `/api/departments`, `/api/departments/[id]`, `/api/teams`, `/api/teams/[id]`, `/api/services`, `/api/users`, `/api/sync-status`
-- [ ] Build the account CRUD routes: `GET|POST /api/accounts`, `PATCH|DELETE /api/accounts/[id]`
-- [ ] Enforce the standard response shape, Zod validation, the 90-day cap, and 1-hour server-cache revalidation
-- [ ] Set up TanStack Query (`QueryClientProvider` in root layout, `staleTime` 5 min) and query hooks
-- [ ] Route Handler tests: `{ data }` / `{ error }` shape + the `401` and `400` paths (and `403` on account writes)
-- [ ] Amendment (2026-10-29): `Admin` app-role gate (`403`) on the account write routes
-- [ ] Hardening (2026-10-29): future sign-in times (> 60 s) rejected, session update cannot change roles, structural write-route test, tenant-specific Entra issuer
+- Build the read Route Handlers: `/api/overview`, `/api/ranking`, `/api/departments`, `/api/departments/[id]`, `/api/teams`, `/api/teams/[id]`, `/api/services`, `/api/users`, `/api/sync-status`
+- Build the account CRUD routes: `GET|POST /api/accounts`, `PATCH|DELETE /api/accounts/[id]`
+- Enforce the standard response shape, Zod validation, the 90-day cap, and 1-hour server-cache revalidation
+- Set up TanStack Query (`QueryClientProvider` in root layout, `staleTime` 5 min) and query hooks
+- Route Handler tests: `{ data }` / `{ error }` shape + the `401` and `400` paths (and `403` on account writes)
+- Amendment (2026-10-29): `Admin` app-role gate (`403`) on the account write routes
+- Hardening (2026-10-29): future sign-in times (> 60 s) rejected, session update cannot change roles, structural write-route test, tenant-specific Entra issuer
 
 **Verify.**
 
-- [ ] Route Handlers return validated data
-- [ ] TanStack Query hooks work
-- [ ] `next build` succeeds (unblocks Phase 4)
+- Route Handlers return validated data
+- TanStack Query hooks work
+- `next build` succeeds (unblocks Phase 4)
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -389,26 +380,25 @@ inside a `ResponsiveContainer`.
 
 **Dependencies.** Phase 3.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Build the `MetricCard` component (shadcn Card + icon + value + trend)
-- [ ] Build the `DeltaBadge` component ("+12.3%" green / "-5.1%" red)
-- [ ] Build `CostTrendChart` (Recharts stacked area, `next/dynamic` `ssr:false`, `ResponsiveContainer`, prop `groupBy: 'model' | 'team'`)
-- [ ] Build `ModelBreakdownChart` (Recharts donut, `next/dynamic`, `ResponsiveContainer`)
-- [ ] Build the top-5-departments horizontal bar chart
-- [ ] Connect `SyncStatusBadge` and `SyncCountdown` to real `SyncStatus` data
-- [ ] Build `Skeleton` loading states for all 5 sections
-- [ ] Wrap each of the 5 sections in `<Suspense>` with a Skeleton fallback
-- [ ] Connect all components to TanStack Query hooks + the `DateRangePicker` filter
-- [ ] Tests: component tests for `MetricCard` and `DeltaBadge`; integration test for overview data loading
+- Build the `MetricCard` component (shadcn Card + icon + value + trend)
+- Build the `DeltaBadge` component ("+12.3%" green / "-5.1%" red)
+- Build `CostTrendChart` (Recharts stacked area, `next/dynamic` `ssr:false`, `ResponsiveContainer`, prop `groupBy: 'model' | 'team'`)
+- Build `ModelBreakdownChart` (Recharts donut, `next/dynamic`, `ResponsiveContainer`)
+- Build the top-5-departments horizontal bar chart
+- Connect `SyncStatusBadge` and `SyncCountdown` to real `SyncStatus` data
+- Build `Skeleton` loading states for all 5 sections
+- Wrap each of the 5 sections in `<Suspense>` with a Skeleton fallback
+- Connect all components to TanStack Query hooks + the `DateRangePicker` filter
+- Tests: component tests for `MetricCard` and `DeltaBadge`; integration test for overview data loading
 
 **Verify.**
 
-- [ ] Page renders with seed data
-- [ ] Skeletons show during load
-- [ ] The date filter updates all sections
+- Page renders with seed data
+- Skeletons show during load
+- The date filter updates all sections
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -421,28 +411,27 @@ in the URL via `nuqs`.
 
 **Dependencies.** Phase 4.1.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Build `UsageTable` (TanStack Table + shadcn Table): sortable columns, `Pagination` (20 rows), `SearchInput` (debounced), `ColumnToggle`
-- [ ] Build the `RankingList` variant with medal icons for the top 3
-- [ ] Build `PercentOfTotalBar` (inline proportion bar)
-- [ ] Build `SparklineCell` (inline trend sparkline)
-- [ ] Build `ModelFilter` (shadcn Select)
-- [ ] Build `ExportButton` (CSV export)
-- [ ] Build `EmptyState` (icon + message + optional CTA)
-- [ ] Implement tab switching (Departments / Teams / Services / Users) via nuqs
-- [ ] Connect to Route Handlers — ranking grouped by department/team/service/user
-- [ ] Render columns: Rank, Name, Cost, Input Tokens, Output Tokens, Invocations, % of Total, Trend
-- [ ] Tests: `UsageTable` sort/filter/paginate; `EmptyState` rendering
+- Build `UsageTable` (TanStack Table + shadcn Table): sortable columns, `Pagination` (20 rows), `SearchInput` (debounced), `ColumnToggle`
+- Build the `RankingList` variant with medal icons for the top 3
+- Build `PercentOfTotalBar` (inline proportion bar)
+- Build `SparklineCell` (inline trend sparkline)
+- Build `ModelFilter` (shadcn Select)
+- Build `ExportButton` (CSV export)
+- Build `EmptyState` (icon + message + optional CTA)
+- Implement tab switching (Departments / Teams / Services / Users) via nuqs
+- Connect to Route Handlers — ranking grouped by department/team/service/user
+- Render columns: Rank, Name, Cost, Input Tokens, Output Tokens, Invocations, % of Total, Trend
+- Tests: `UsageTable` sort/filter/paginate; `EmptyState` rendering
 
 **Verify.**
 
-- [ ] All 4 tabs load
-- [ ] Sorting works
-- [ ] The model filter updates results
-- [ ] CSV exports correctly
+- All 4 tabs load
+- Sorting works
+- The model filter updates results
+- CSV exports correctly
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -454,21 +443,20 @@ by department.
 
 **Dependencies.** Phase 4.2.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Build the department cards grid (responsive: 1 col mobile, 2 tablet, 3 desktop)
-- [ ] Render each card: department name, total cost (with `DeltaBadge`), total tokens, team count, top model
-- [ ] Link each card to its department detail page
-- [ ] Add `EmptyState` for no departments
-- [ ] Connect to the Route Handler — rollups for the range grouped by department
-- [ ] Tests: grid renders the correct card count; empty state when no departments
+- Build the department cards grid (responsive: 1 col mobile, 2 tablet, 3 desktop)
+- Render each card: department name, total cost (with `DeltaBadge`), total tokens, team count, top model
+- Link each card to its department detail page
+- Add `EmptyState` for no departments
+- Connect to the Route Handler — rollups for the range grouped by department
+- Tests: grid renders the correct card count; empty state when no departments
 
 **Verify.**
 
-- [ ] Cards render with seed data
-- [ ] Links navigate to detail pages
+- Cards render with seed data
+- Links navigate to detail pages
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -480,22 +468,21 @@ build `PeriodComparison` for "vs previous 30 days".
 
 **Dependencies.** Phase 4.3.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Build the department header (name, total cost, tokens, invocations with `DeltaBadge`, "Bedrock service charges only" scope note)
-- [ ] Build the `PeriodComparison` component ("vs previous 30 days" side-by-side)
-- [ ] Reuse `UsageTable` for the teams breakdown
-- [ ] Reuse `CostTrendChart` stacked by team
-- [ ] Build the top-users ranked list (reuse `RankingList`)
-- [ ] Connect to Route Handlers — department rollups + team breakdown
-- [ ] Tests: header stat calculation
+- Build the department header (name, total cost, tokens, invocations with `DeltaBadge`, "Bedrock service charges only" scope note)
+- Build the `PeriodComparison` component ("vs previous 30 days" side-by-side)
+- Reuse `UsageTable` for the teams breakdown
+- Reuse `CostTrendChart` stacked by team
+- Build the top-users ranked list (reuse `RankingList`)
+- Connect to Route Handlers — department rollups + team breakdown
+- Tests: header stat calculation
 
 **Verify.**
 
-- [ ] Page loads for each department in seed data
-- [ ] Charts and tables render correctly
+- Page loads for each department in seed data
+- Charts and tables render correctly
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -506,22 +493,21 @@ filter (department) alongside the existing filter pattern.
 
 **Dependencies.** Phase 4.4.
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Reuse `UsageTable` for the teams list
-- [ ] Add a department filter dropdown (reuse the `ModelFilter` pattern with department data)
-- [ ] Render columns: Team Name, Department, Cost, Tokens, Invocations, Services count, Users count (`serviceCount` / `userCount` on the `/api/teams` row — Data Model spec, *Zod Validation Schemas*; decided 2026-11-05)
-- [ ] Link each team name to its team detail page
-- [ ] Add `EmptyState` for no teams / no results
-- [ ] Connect to the Route Handler — all accounts with optional department filter
-- [ ] Tests: department filter narrows results; table sorting and pagination
+- Reuse `UsageTable` for the teams list
+- Add a department filter dropdown (reuse the `ModelFilter` pattern with department data)
+- Render columns: Team Name, Department, Cost, Tokens, Invocations, Services count, Users count (`serviceCount` / `userCount` on the `/api/teams` row — Data Model spec, *Zod Validation Schemas*; decided 2026-11-05)
+- Link each team name to its team detail page
+- Add `EmptyState` for no teams / no results
+- Connect to the Route Handler — all accounts with optional department filter
+- Tests: department filter narrows results; table sorting and pagination
 
 **Verify.**
 
-- [ ] All teams from seed data appear
-- [ ] The filter narrows results
+- All teams from seed data appear
+- The filter narrows results
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -533,23 +519,22 @@ with consistent color) — and learn that a team maps to exactly one AWS account
 
 **Dependencies.** Phase 4.5.
 
-**Build tasks.**
+**Tasks.**
 
-- [x] Build the team header with one `AccountIdBadge` per `accounts[]` entry (formatted AWS account ID, copy button) and the "Bedrock service charges only" scope note
-- [x] Build the `ModelBadge` component (model name + assigned color dot) and use it as the model usage bar chart's legend
-- [x] Build the `UserAvatar` component (initials avatar, consistent color per user)
-- [x] Reuse `UsageTable` for the services breakdown
-- [x] Reuse `UsageTable` for the users breakdown (with `UserAvatar` in the name column)
-- [x] Build the model-usage bar chart (Recharts, `next/dynamic`)
-- [x] Connect to Route Handlers — team rollups with `byService` and `byUser` data
-- [x] Tests: `AccountIdBadge` copy; `UserAvatar` color consistency
+- Build the team header with one `AccountIdBadge` per `accounts[]` entry (formatted AWS account ID, copy button) and the "Bedrock service charges only" scope note
+- Build the `ModelBadge` component (model name + assigned color dot) and use it as the model usage bar chart's legend
+- Build the `UserAvatar` component (initials avatar, consistent color per user)
+- Reuse `UsageTable` for the services breakdown
+- Reuse `UsageTable` for the users breakdown (with `UserAvatar` in the name column)
+- Build the model-usage bar chart (Recharts, `next/dynamic`)
+- Connect to Route Handlers — team rollups with `byService` and `byUser` data
+- Tests: `AccountIdBadge` copy; `UserAvatar` color consistency
 
 **Verify.**
 
-- [x] Services and users tables populate from seed data
-- [x] The model chart renders
+- Services and users tables populate from seed data
+- The model chart renders
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -561,23 +546,22 @@ the `_untagged` bucket.
 
 **Dependencies.** Phase 4.6.
 
-**Build tasks.**
+**Tasks.**
 
-- [x] Reuse `UsageTable` for the services list
-- [x] Render columns: Service Name, Team, Department, Cost, Tokens, Invocations, % of Total
-- [x] Aggregate `byService` data across all accounts and the date range, one row per team and service
-- [x] Show `CostEstimateIndicator` on costs and the "model usage only" note; label `_untagged` rows "Untagged"; % of Total is each row's share of all rows' cost (0% when that sum is 0)
-- [x] Link each service to its parent team detail page
-- [x] Add `EmptyState` for no rows; when every row is `_untagged`, keep the Untagged rows and show a `role="status"` notice that no usage carries a `service` tag
-- [x] Connect to the Route Handler — services aggregated across all rollups
-- [x] Tests: cross-account aggregation correctness; two teams sharing a service name stay two rows; each team's `_untagged` is a separate row
+- Reuse `UsageTable` for the services list
+- Render columns: Service Name, Team, Department, Cost, Tokens, Invocations, % of Total
+- Aggregate `byService` data across all accounts and the date range, one row per team and service
+- Show `CostEstimateIndicator` on costs and the "model usage only" note; label `_untagged` rows "Untagged"; % of Total is each row's share of all rows' cost (0% when that sum is 0)
+- Link each service to its parent team detail page
+- Add `EmptyState` for no rows; when every row is `_untagged`, keep the Untagged rows and show a `role="status"` notice that no usage carries a `service` tag
+- Connect to the Route Handler — services aggregated across all rollups
+- Tests: cross-account aggregation correctness; two teams sharing a service name stay two rows; each team's `_untagged` is a separate row
 
 **Verify.**
 
-- [x] Services from all teams appear
-- [x] Sorted by cost
+- Services from all teams appear
+- Sorted by cost
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -589,23 +573,22 @@ cost is split proportionally from token ratios.
 
 **Dependencies.** Phase 4.7.
 
-**Build tasks.**
+**Tasks.**
 
-- [x] Reuse `UsageTable` for the users list (with `UserAvatar`)
-- [x] Render columns: User (avatar + user id), Team, Department, Cost, Tokens, Invocations, % of Total
-- [x] Aggregate `byUser` data across all accounts and the date range, one row per team and user
-- [x] Attach `CostEstimateIndicator` to all per-user cost values; show the "model usage only" note; % of Total is each row's share of all rows' cost (0% when that sum is 0)
-- [x] Link each user to their parent team detail page
-- [x] Add `EmptyState` for no users
-- [x] Connect to the Route Handler — users aggregated across all rollups
-- [x] Tests: cross-account user aggregation; one user in two teams stays two rows; `CostEstimateIndicator` appears
+- Reuse `UsageTable` for the users list (with `UserAvatar`)
+- Render columns: User (avatar + user id), Team, Department, Cost, Tokens, Invocations, % of Total
+- Aggregate `byUser` data across all accounts and the date range, one row per team and user
+- Attach `CostEstimateIndicator` to all per-user cost values; show the "model usage only" note; % of Total is each row's share of all rows' cost (0% when that sum is 0)
+- Link each user to their parent team detail page
+- Add `EmptyState` for no users
+- Connect to the Route Handler — users aggregated across all rollups
+- Tests: cross-account user aggregation; one user in two teams stays two rows; `CostEstimateIndicator` appears
 
 **Verify.**
 
-- [x] Users from all teams appear, sorted by cost
-- [x] The estimated-cost indicator is shown
+- Users from all teams appear, sorted by cost
+- The estimated-cost indicator is shown
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -621,26 +604,25 @@ Only `Admin` members see the write controls. You also learn that a missing
 
 **Dependencies.** Phase 4.8.
 
-**Build tasks.**
+**Tasks.**
 
-- [x] Build the account registry table with add / edit / deactivate actions
-- [x] Build the add-account form (shadcn Dialog): account ID, name, department, team (region is fixed to `ap-southeast-2`, not an input)
-- [x] Build the edit-account form (shadcn Sheet)
-- [x] Build deactivate with a confirmation dialog
-- [x] Zod-validate all form inputs; write through the `/api/accounts` Route Handlers (no Server Actions in v1)
-- [x] Build the sync status display (last run, status, accounts processed, duration, errors) and connect `SyncStatusBadge` / `SyncCountdown` to the `SyncStatus` entity
-- [x] Build the `CostEstimateIndicator` component (subtle badge for estimated cost)
-- [x] Build the data-retention display (TTL info, read-only)
-- [x] Tests: CRUD against DynamoDB Local; form validation; a non-admin sees no write controls and the write routes return `403`
+- Build the account registry table with add / edit / deactivate actions
+- Build the add-account form (shadcn Dialog): account ID, name, department, team (region is fixed to `ap-southeast-2`, not an input)
+- Build the edit-account form (shadcn Sheet)
+- Build deactivate with a confirmation dialog
+- Zod-validate all form inputs; write through the `/api/accounts` Route Handlers (no Server Actions in v1)
+- Build the sync status display (last run, status, accounts processed, duration, errors) and connect `SyncStatusBadge` / `SyncCountdown` to the `SyncStatus` entity
+- Build the `CostEstimateIndicator` component (subtle badge for estimated cost)
+- Build the data-retention display (TTL info, read-only)
+- Tests: CRUD against DynamoDB Local; form validation; a non-admin sees no write controls and the write routes return `403`
 
 **Verify.**
 
-- [x] Can add / edit / deactivate accounts as `Admin`; non-admins see the registry read-only and get `403`
-- [x] Sync status displays correctly
+- Can add / edit / deactivate accounts as `Admin`; non-admins see the registry read-only and get `403`
+- Sync status displays correctly
 
 Tag coverage (`TagCoverageBar`) moved to the deferred Phase 4.9b; it did not block Phase 5 and was built on 2026-12-15.
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -657,26 +639,25 @@ tests for the critical user journeys.
 
 **Dependencies.** Phase 4 (all sub-phases, green gates).
 
-**Build tasks.**
+**Tasks.**
 
-- [ ] Add a per-section `ErrorBoundary` on every page
-- [ ] Accessibility: verify 4.5:1 contrast minimum (target 7:1 on key text)
-- [ ] Accessibility: verify all interactive elements are keyboard-reachable
-- [ ] Accessibility: add aria-labels to icon-only buttons, charts, status indicators
-- [ ] Accessibility: verify 2–4px visible focus rings, at least 3:1 against the adjacent background and kept in forced-colors mode (`outline-hidden`, not `outline-none`); meaningful alt text; aria-live regions for dynamic updates (the `SyncCountdown` stays a `timer`, not a live region)
-- [ ] Responsive: verify all breakpoints (375 / 768 / 1024 / 1440), no horizontal scroll, charts resize, 44×44px touch targets
-- [ ] Verify empty states on all pages with `seed-empty.ts`
-- [ ] Performance-test with `seed-large.ts` (pagination at scale, chart render, no memory issues)
-- [ ] Verify `prefers-reduced-motion` is respected
-- [ ] Populate the `CommandMenu` with real data (departments, teams, users, services)
-- [ ] Write Playwright E2E specs: login, Overview load, Ranking tab switching, department drill-down, Settings CRUD, date-filter propagation
-- [ ] Add Playwright to GitHub Actions CI
+- Add a per-section `ErrorBoundary` on every page
+- Accessibility: verify 4.5:1 contrast minimum (target 7:1 on key text)
+- Accessibility: verify all interactive elements are keyboard-reachable
+- Accessibility: add aria-labels to icon-only buttons, charts, status indicators
+- Accessibility: verify 2–4px visible focus rings, at least 3:1 against the adjacent background and kept in forced-colors mode (`outline-hidden`, not `outline-none`); meaningful alt text; aria-live regions for dynamic updates (the `SyncCountdown` stays a `timer`, not a live region)
+- Responsive: verify all breakpoints (375 / 768 / 1024 / 1440), no horizontal scroll, charts resize, 44×44px touch targets
+- Verify empty states on all pages with `seed-empty.ts`
+- Performance-test with `seed-large.ts` (pagination at scale, chart render, no memory issues)
+- Verify `prefers-reduced-motion` is respected
+- Populate the `CommandMenu` with real data (departments, teams, users, services)
+- Write Playwright E2E specs: login, Overview load, Ranking tab switching, department drill-down, Settings CRUD, date-filter propagation
+- Add Playwright to GitHub Actions CI
 
 **Verify.**
 
-- [ ] All build tasks above complete and passing
+- All build tasks above complete and passing
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
@@ -706,40 +687,39 @@ dashboard (Phases 1–5) is finished first; Phase 6 is the last build.
 
 **Build tasks — one-time AWS setup.**
 
-- [ ] Designate a dedicated observability account (Control Tower *Log Archive* account fits)
-- [ ] Enable CloudWatch cross-account observability (observability = monitoring account; source links org-wide)
-- [ ] Configure the organization CloudTrail; set the observability account as CloudTrail delegated administrator
-- [ ] Deploy `CostExplorerReadRole` to the management account (plain CloudFormation, `infra/management/cost-explorer-read-role.yaml`; `ce:GetCostAndUsage` and `ce:GetDimensionValues`; trusts `llm-usage-lens-<env>-collector`; runbook [collector-deployment.md](collector-deployment.md))
-- [ ] Create GitHub Actions OIDC deploy role(s) — no static AWS keys in CI
+- Designate a dedicated observability account (Control Tower *Log Archive* account fits)
+- Enable CloudWatch cross-account observability (observability = monitoring account; source links org-wide)
+- Configure the organization CloudTrail; set the observability account as CloudTrail delegated administrator
+- Deploy `CostExplorerReadRole` to the management account (plain CloudFormation, `infra/management/cost-explorer-read-role.yaml`; `ce:GetCostAndUsage` and `ce:GetDimensionValues`; trusts `llm-usage-lens-<env>-collector`; runbook [collector-deployment.md](collector-deployment.md))
+- Create GitHub Actions OIDC deploy role(s) — no static AWS keys in CI
 
 **Build tasks — Lambda implementation.**
 
-- [ ] Create the Lambda project in `apps/collector` (Node.js 22.x, TypeScript), depending on `@llm-usage-lens/shared`
-- [ ] Read the account registry from DynamoDB (all active `AccountMeta` items)
-- [ ] Query Cost Explorer (assume `CostExplorerReadRole`): `GetCostAndUsage` for three UTC days (amended 2026-12-13, CL4), one query per Bedrock service (the G5 list, `RECORD_TYPE = Usage`), grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`
-- [ ] Query CloudTrail Lake locally: `StartQuery` then poll `GetQueryResults`; Bedrock invocations grouped by account, SSO username, inference profile, model
-- [ ] Query CloudWatch via cross-account observability: `GetMetricData` per `ModelId` (InputTokenCount, OutputTokenCount, Invocations, InvocationLatency)
-- [ ] Normalize raw Bedrock model IDs to canonical keys via `@llm-usage-lens/shared`
-- [ ] Implement the today's-cost fallback (static price table × token counts when Cost Explorer returns zero)
-- [ ] Merge all three sources per account per day, applying the three-source merge precedence rules
-- [ ] Resolve inference profile `service=<name>` tags (CloudTrail event → `ListTagsForResource` → name convention → `_untagged`)
-- [ ] Implement per-user / per-service proportional cost estimation (all carry `costEstimated: true`)
-- [ ] Implement the two-day refresh (amended 2026-12-13, CL4: three days; yesterday `costFinalized: true` only once Cost Explorer has caught up, the day before yesterday always, today `false`)
-- [ ] Write/overwrite `DailyRollup` items via `BatchWriteItem` (25/batch); update the `SyncStatus` item with `nextScheduledAt`
-- [ ] Author the SAM template (`apps/collector/template.yaml`): `bedrock-cost-collector` function, `BedrockCollectorLambdaRole`, EventBridge hourly cron, the `bedrock-usage` table (PK/SK + GSI1, TTL), a failure alarm
-- [ ] Configure SAM `BuildMethod: esbuild` to bundle `@llm-usage-lens/shared`; verify the built bundle contains shared code
-- [ ] Handle partial failures (some accounts fail → `SyncStatus` status `"partial"`)
-- [ ] Tests: unit tests for model normalization, data merging, the cost-estimation formula
-- [ ] Deploy to the observability account via `sam build && sam deploy` (OIDC-assumed role)
-- [ ] Switch the Next.js app from DynamoDB Local to the production DynamoDB table
+- Create the Lambda project in `apps/collector` (Node.js 22.x, TypeScript), depending on `@llm-usage-lens/shared`
+- Read the account registry from DynamoDB (all active `AccountMeta` items)
+- Query Cost Explorer (assume `CostExplorerReadRole`): `GetCostAndUsage` for three UTC days (amended 2026-12-13, CL4), one query per Bedrock service (the G5 list, `RECORD_TYPE = Usage`), grouped by `LINKED_ACCOUNT` and `USAGE_TYPE`
+- Query CloudTrail Lake locally: `StartQuery` then poll `GetQueryResults`; Bedrock invocations grouped by account, SSO username, inference profile, model
+- Query CloudWatch via cross-account observability: `GetMetricData` per `ModelId` (InputTokenCount, OutputTokenCount, Invocations, InvocationLatency)
+- Normalize raw Bedrock model IDs to canonical keys via `@llm-usage-lens/shared`
+- Implement the today's-cost fallback (static price table × token counts when Cost Explorer returns zero)
+- Merge all three sources per account per day, applying the three-source merge precedence rules
+- Resolve inference profile `service=<name>` tags (CloudTrail event → `ListTagsForResource` → name convention → `_untagged`)
+- Implement per-user / per-service proportional cost estimation (all carry `costEstimated: true`)
+- Implement the two-day refresh (amended 2026-12-13, CL4: three days; yesterday `costFinalized: true` only once Cost Explorer has caught up, the day before yesterday always, today `false`)
+- Write/overwrite `DailyRollup` items via `BatchWriteItem` (25/batch); update the `SyncStatus` item with `nextScheduledAt`
+- Author the collector stack (a CDK `CollectorStack` since unit CL5; the plan's SAM line is superseded): the `llm-usage-lens-<env>-collector` function, `BedrockCollectorLambdaRole`, EventBridge hourly cron, the `bedrock-usage` table (PK/SK + GSI1, TTL), a failure alarm
+- Bundle with esbuild at CDK synth (`NodejsFunction`) `@llm-usage-lens/shared`; verify the built bundle contains shared code
+- Handle partial failures (some accounts fail → `SyncStatus` status `"partial"`)
+- Tests: unit tests for model normalization, data merging, the cost-estimation formula
+- Deploy to the observability account via `sam build && sam deploy` (OIDC-assumed role)
+- Switch the Next.js app from DynamoDB Local to the production DynamoDB table
 
 **Verify.**
 
-- [ ] The Lambda runs on schedule
-- [ ] `DailyRollup` items appear in DynamoDB
-- [ ] `SyncStatus` updates
+- The Lambda runs on schedule
+- `DailyRollup` items appear in DynamoDB
+- `SyncStatus` updates
 
-**Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 
 ---
 
