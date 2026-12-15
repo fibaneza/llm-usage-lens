@@ -886,7 +886,7 @@ the `auth.signin.error` record; `withRoute` treats a session without
 - [x] Team usage nav item shown (`TEAM_USAGE_ROUTE = true`, set with `/dashboard/team-usage` in the M2 merge, 2026-11-18)
 - [x] `lib/manage-access.ts`: the `teamUsage` flag (MI-D7: a global reader, or a caller with a live admin scope) and the `litellm` flag replacing `organisation` (MI-D2); a read failure closes every flag
 - [x] `/dashboard/manage/litellm/{organisation,teams,users}` route tabs on the one `Tabs` component; the index redirects to the first visible tab; Organisation content moved; Team links (with **New LiteLLM team** for `internal-admin`) on *LiteLLM teams*; the *LiteLLM users* tab mounts M3's components by import only — **built except** M3's components: the *LiteLLM users* tab mounts today's `LiteLLMUsersSection` until M3 lands
-- [x] *LiteLLM users* tab mounts M3's components (by import, when M3 is on `main`) *(ticked 2026-12-15: the tab mounts M3's components; M3 `493a3b4`, M1 `e0d9b03`)*
+- [x] *LiteLLM users* tab mounts M3's components (by import, when M3 is on `main`) *(ticked 2026-12-15: the tab mounts M3's components; M3 `1c08319` and `493a3b4`, M1 `e0d9b03`)*
 - [x] Settings → LiteLLM keeps Connection and Guardrails (and L6's Gateway); the four old URLs redirect on the server and keep their query
 - [x] Team link form: both ids from searchable lists (D4a), linked ones shown and not selectable, no free-text id field, an unreadable LiteLLM list says so; `litellmTeams` on `GET /api/litellm/team-links`
 - [x] Verify (one test pass at the end; Design System — *Navigation (Sidebar)*, *Routes and redirects*, *Management improvements*; Access Control — *Navigation and landing by role*, MI-D1 to MI-D4, MI-D7; LiteLLM spec — *Views as Management routes*, LT-MI3): the order of both groups per role (admin, org-admin, auditor, lead, user, a global reader with a scope); the Team usage item present for admin, org-admin, auditor and a lead with a live scope, absent for a user and a lead whose only scope is suspended (`teamUsage`); the LiteLLM item and each tab per role — present, read-only, absent and `404`; every old URL redirects and keeps its query; team-link writes: admin and org-admin allowed, auditor and lead `403`; the link form offers every app team and every LiteLLM team, marks linked ones as not selectable, has no free-text id field, and the server still refuses an unknown id and a duplicate (LT-MI3); full e2e once at the green gate (shared files); branch gate green with `main` merged in (Rule 70.12) *(ticked 2026-12-15, spec housekeeping: the unit is on `main` and its tests run in CI; CI green on `main` at `8c53403`, full Vitest and e2e)*
@@ -1189,7 +1189,7 @@ User answers, 2026-12-01: Q-56-1 the same account; Q-56-2 allowed; Q-56-3 no Lak
   Verify: T-P5S1–T-P5S6 for its pages (Design System — *Section states*)
 - [x] **P5S2** Section states: Management, Settings, Account (`feature/phase-5-section-states-manage`) *(CI green on `main` at `b186a0b`, 2026-12-09)*
   Verify: T-P5S1–T-P5S6 for its pages
-- [x] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit) *(ticked 2026-12-15: walk done 2026-12-09, report `status/2026-12-09-empty-seed-walk.md` in the project files; finding F1 fixed by LNC1)*
+- [x] After P5S1 and P5S2: one walk of every page on a table seeded with `pnpm db:seed:empty` (a check, not a unit) *(ticked 2026-12-15: walk done 2026-12-09, report `status/2026-12-09-empty-seed-walk.md` in the project files; finding F1 fixed by LNC1 `82ca42a`)*
 - [x] **LNC1** LiteLLM users list: not configured is a state, not an outage (`claude/project-thread-d4wynv`; user, 2026-12-09: fix finding F1 of the empty-table walk)
   Verify: `GET /api/litellm/users` without a stored connection is `200 configured:false` with no LiteLLM call in list, team and search modes; an outage stays `503`; the Users tab and the *Cost by user* LiteLLM panel show "LiteLLM not configured" (LiteLLM spec — LD37, extended 2026-12-09)
 - [x] **CL1** Collector package and the capture tool (`feature/phase-6-collector-scaffold`; built on `feature/phase-6-collector-package`, 2026-12-01)
@@ -1303,7 +1303,7 @@ small and medium screens. Plan to fix it and sjould be good to debug it
 with Playwright". It runs now, at the user's direction, ahead of the Round 6 tier 3 units.
 
 - [x] **FR0** (coordinator): this spec text. *(ticked 2026-12-15, spec housekeeping: on `main` as `3f7d44b`; CI green on `main` at `8c53403`, full Vitest and e2e)*
-- [x] **RV1** — find the layout defects at 375, 768 and 1024 with a *(ticked 2026-12-15, spec housekeeping: on `main` as `ce40d0a`; CI green on `main` at `8c53403`, full Vitest and e2e)*
+- [x] **RV1** — find the layout defects at 375, 768 and 1024 with a *(ticked 2026-12-15, spec housekeeping: on `main` as `5831ee7` and `ce40d0a`; CI green on `main` at `8c53403`, full Vitest and e2e)*
   Playwright sweep, then fix them. Branch `fix/responsive-small-medium`.
   Verify: T-RV1–T-RV9.
 
@@ -1420,7 +1420,7 @@ before L4, never during a unit that edits the same files (Rule 60.24a).
   `departments.spec.ts` cases that re-ran `DepartmentsContent.test.tsx`
   with a stubbed API were removed; the other e2e specs assert shell,
   navigation, responsive or axe behaviour a component test cannot see)
-- [x] Verify (the CI and timing parts carried into the second pass, 2026-11-24; the coverage list is done): `pnpm check` green in CI on push and the full `pnpm test:e2e` *(ticked 2026-12-15: CI green on `main` at `8c53403`; the build workflow runs `pnpm check`'s steps and the full e2e on every push)*
+- [x] Verify (the CI and timing parts carried into the second pass, 2026-11-24; the coverage list is done): `pnpm check` green in CI on push and the full `pnpm test:e2e` *(ticked 2026-12-15: CI green on `main` at `8c53403`; the build workflow runs `pnpm check`'s steps and the full e2e on every push; the timing report was done by the second pass, TS1 and TS2)*
   green in CI (Rule 70.12 — *E2E budget*); no spec
   rule, rule item or threat item loses its last test (coverage
   list per removed case: done, in the finish report); test lines and run time
@@ -1692,7 +1692,7 @@ Phase 4 (all sub-phases complete).
 > *Refresh now* button are not in the round.*
 
 - [x] Create Lambda project in `apps/collector` (Node.js 22.x, TypeScript), depends on `@llm-usage-lens/shared` *(ticked 2026-12-15: built by Round 5 units CL1–CL3 on Node.js 24, the project runtime since 2026-11-18)*
-- [x] Implement Lambda handler (`bedrock-cost-collector`) *(ticked 2026-12-15: units CL1–CL6, CL4 the real adapters; nothing deployed)*
+- [x] Implement Lambda handler (`bedrock-cost-collector`) *(ticked 2026-12-15: units CL1–CL6, CL4 the real adapters; nothing deployed; except the dashboard's list-price comparison, split out below as its own box)*
   - Read account registry from DynamoDB (all active accounts)
   - Assume `CostExplorerReadRole` in the management account, query Cost Explorer
     - `GetCostAndUsage` for three UTC days: the day before yesterday, yesterday and today (partial) (amended 2026-12-13, CL4; supersedes "yesterday (finalized) + today (partial)")
@@ -1746,6 +1746,7 @@ Phase 4 (all sub-phases complete).
   - **Prerequisite (2026-12-01, CL2 review, carried by CL3):** PM1 has landed (the dashboard shows "price missing", not `$0.00`; **done**, unit PM1) and the Sydney price entries are in `packages/shared/src/prices/bedrock-ap-southeast-2.ts`; until both, the collector is not deployed (Data Model — *Price fields in the schema*). **Also PERF-1b (2026-12-01, CL3 review):** the account-registry index has landed and the collector reads the registry by `Query`; until then its `Scan` (CL3, local and v1 testing only) would need `dynamodb:Scan` on the whole table, against Platform — *Data isolation*.
 - [ ] Verify: Lambda runs on schedule, DailyRollup items appear in DynamoDB, SyncStatus updates
 - [ ] Switch Next.js app from DynamoDB Local to the production DynamoDB table
+- [ ] The Admin/Auditor list-price comparison on finalised days, computed on read and labelled "list-price estimate" (System Architecture — *Price table (effective-dated)* → *List-price comparison (dashboard)*; split out of the handler task 2026-12-15, not built)
 - [ ] Settings → Sync: a **Refresh now** button that starts a collection on demand (`internal-admin`; user, 2026-11-18)
 
 ### Dependencies
