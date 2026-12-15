@@ -563,7 +563,7 @@ effect, and an estimate uses the price in effect when the tokens were used.
   *Round 5: unit CL2 ships the schema, the lookup and their tests with **no
   production entry** (agent decision, 2026-12-01: an agent never invents a
   price). Until a person adds entries from the pricing page, every
-  token-priced model is `priceMissing`. Amended 2026-12-09 (PR1-D1): the three Claude 5.5 entries are committed; every other model stays `priceMissing`. Amended 2026-12-15 (PR1b-D1): Haiku 4.5, Opus 4.6, Sonnet 4.5, Sonnet 4.6 and Nova Micro are added, pending the user's confirmation of the numbers.*
+  token-priced model is `priceMissing`. Amended 2026-12-09 (PR1-D1): the three Claude 5.5 entries are committed; every other model stays `priceMissing`. Amended 2026-12-15 (PR1b-D1): Haiku 4.5, Opus 4.6, Sonnet 4.5, Sonnet 4.6 and Nova Micro are added; the user confirmed the numbers (decision card, 2026-12-15).*
 - **Append-only history.** A merged entry is never edited or deleted. A price
   change is a **new entry** with a later `effectiveFrom`, so every past
   estimate can be reproduced. Validation fails on duplicate
@@ -645,7 +645,7 @@ effect, and an estimate uses the price in effect when the tokens were used.
     A listed model with no Geo / In-region input rate is reported missing.
 
   Decisions, unit PR1b (2026-12-15; user, 2026-12-15: "any development work
-  pending? if so do it today"; the numbers are the user's to confirm):
+  pending? if so do it today"; the user confirmed the numbers on a decision card, 2026-12-15):
   - **PR1b-D1 (agent).** The model list widens to every model the CL4
     capture shows in use in the sandbox (`cloudwatch-list-metrics.json` of
     `20261212b` and `20261213`, resolved through the `au.` / `apac.`
