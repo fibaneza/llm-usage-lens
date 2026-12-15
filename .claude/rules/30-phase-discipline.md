@@ -17,8 +17,9 @@ Source: `docs/specs/2026-05-15-implementation-phases.md`.
 (Superseded 2026-12-01 for the Phase 6 collector *code* by the Round 5
 exception below: it runs in parallel with Phase 5; its deploy stays last.)
 
-Phase 4.9b (tag coverage) is deferred and does not block Phase 5; it starts
-once its data path is specced (implementation-phases — *Phase 4.9b*).
+Phase 4.9b (tag coverage) was deferred and did not block Phase 5; its data
+path was specced and it was built on 2026-12-15 (implementation-phases —
+*Phase 4.9b*, TG-D1–TG-D3).
 
 The Phase 5 *UI refresh — fluid workspace* task may run before Phases 4R.2–4R.5
 and the LiteLLM units at the user's direction (decided 2026-11-11;

@@ -449,6 +449,8 @@ export function teamRowFixture(
     invocations: 10,
     serviceCount: 2,
     userCount: 3,
+    taggedTokens: 1_200,
+    totalTokens: 1_500,
     ...overrides,
   };
 }
@@ -481,6 +483,8 @@ export function teamDetailFixture(
     invocations: 1_200,
     serviceCount: 2,
     userCount: 2,
+    taggedTokens: 900_000,
+    totalTokens: 1_500_000,
     nonModelByCategory: [],
     accounts: [],
     dailyTrend: [],

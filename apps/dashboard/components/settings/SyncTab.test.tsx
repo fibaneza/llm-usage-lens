@@ -2,7 +2,12 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiError, apiResponse, NEVER_SYNCED } from "@/test/fakes/api-stubs";
+import {
+  apiError,
+  apiResponse,
+  NEVER_SYNCED,
+  teamsBody,
+} from "@/test/fakes/api-stubs";
 import { renderWithProviders } from "@/test/support/render-providers";
 
 import { SyncTab } from "./SyncTab";
@@ -24,6 +29,8 @@ function stubSync(sync: () => Response) {
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
       if (path === "/api/sync-status") return sync();
+      // Phase 4.9b (TG-D1): the Tag coverage section reads GET /api/teams.
+      if (path === "/api/teams") return apiResponse(teamsBody([]));
       throw new Error(`unexpected fetch ${path}`);
     }),
   );
@@ -40,6 +47,36 @@ describe("SyncTab", () => {
       screen.getByRole("heading", { name: /data retention/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/365 days/)).toBeInTheDocument();
+  });
+
+  // Design System -- Settings page, Tag coverage (Phase 4.9b, 2026-12-15): the
+  // section sits between Sync status and Data retention.
+  it("places the Tag coverage section between Sync status and Data retention", async () => {
+    stubSync(() => apiResponse({ data: NEVER_SYNCED }));
+    renderWithProviders(<SyncTab />);
+    await screen.findByRole("heading", { name: /sync status/i });
+    const names = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((h) => h.textContent?.trim());
+    expect(names).toEqual(["Sync status", "Tag coverage", "Data retention"]);
+  });
+
+  // Rule 40.9 (a label not plain from its name carries a FieldHelp); Design
+  // System -- Settings page, Tag coverage: the meter measures inference-profile
+  // (service tag) discipline, not Cost Explorer tag activation.
+  it("Rule 40.9: the Tag coverage section carries a FieldHelp 'About Tag coverage' saying it measures service-tag discipline, not Cost Explorer tag activation", async () => {
+    stubSync(() => apiResponse({ data: NEVER_SYNCED }));
+    renderWithProviders(<SyncTab />);
+    const button = await screen.findByRole("button", {
+      name: "About Tag coverage",
+    });
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(button);
+    const text = await screen.findByText(/inference profile/i);
+    expect(text).toBeVisible();
+    expect(text.textContent).toMatch(/service/i);
+    expect(text.textContent).toMatch(/tag/i);
+    expect(text.textContent).toMatch(/Cost Explorer/);
+    expect(text.textContent).toMatch(/not .*(activat|Cost Explorer)/i);
   });
 
   it("shows the neutral never-synced message, not an error", async () => {

@@ -63,6 +63,8 @@ const CURRENT: DepartmentDetailResponse = departmentDetailFixture({
       invocations: 400,
       serviceCount: 2,
       userCount: 3,
+      taggedTokens: 0,
+      totalTokens: 0,
     },
     {
       teamId: "team-b",
@@ -77,6 +79,8 @@ const CURRENT: DepartmentDetailResponse = departmentDetailFixture({
       invocations: 800,
       serviceCount: 2,
       userCount: 3,
+      taggedTokens: 0,
+      totalTokens: 0,
     },
   ],
   teamTrend: [

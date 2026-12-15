@@ -112,6 +112,8 @@ const EMPTY = teamDetailFixture({
   outputTokens: 0,
   invocations: 0,
   serviceCount: 0,
+  taggedTokens: 0,
+  totalTokens: 0,
   userCount: 0,
 });
 

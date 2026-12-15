@@ -55,6 +55,23 @@ function attributionCounts(list: readonly DatedDailyRollup[]) {
   return { serviceCount: services.size, userCount: users.size };
 }
 
+// Phase 4.9b, TG-D1: tokens attributed to a service tag vs every token the
+// service breakdown holds; `_untagged` is the untagged remainder.
+function tagCoverageTokens(list: readonly DatedDailyRollup[]) {
+  let taggedTokens = 0;
+  let totalTokens = 0;
+  for (const r of list) {
+    for (const entry of Object.values(r.models)) {
+      for (const [service, v] of Object.entries(entry.byService)) {
+        const tokens = v.inputTokens + v.outputTokens;
+        totalTokens += tokens;
+        if (service !== "_untagged") taggedTokens += tokens;
+      }
+    }
+  }
+  return { taggedTokens, totalTokens };
+}
+
 function teamRow(
   teamId: string,
   list: readonly DatedDailyRollup[],
@@ -69,6 +86,7 @@ function teamRow(
     departmentName: latest?.departmentName ?? "",
     ...totalsOf(list),
     ...attributionCounts(list),
+    ...tagCoverageTokens(list),
   };
 }
 

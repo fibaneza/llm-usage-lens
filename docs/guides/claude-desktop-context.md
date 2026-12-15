@@ -43,7 +43,7 @@ them.
   4. **CL6** collector reads the account registry by `Query`. After CL5.
   5. **PERF-0 to PERF-4** caching. Do not start until I say go.
   6. AWS set-up, collector deploy, live table. My actions, last.
-- Deferred: Phase 4.9b tag coverage. Open issues: #90, #106, #107.
+- Phase 4.9b tag coverage built 2026-12-15. Open issues: #90, #106, #107.
 
 ## Use workflows and parallel agents, within limits
 Default to a plan-first workflow, then parallel execution where it pays off.

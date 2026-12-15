@@ -110,3 +110,19 @@ describe("GET /api/teams -- serviceCount and userCount", () => {
     });
   });
 });
+
+// Phase 4.9b, TG-D1: the rows carry tag-coverage token sums (100 in + 50 out
+// per byService entry in the builder; payments has 3 tagged + 1 _untagged).
+describe("GET /api/teams -- taggedTokens and totalTokens (TG-D1)", () => {
+  it("returns the byService token sums, 0 and 0 with no byService", async () => {
+    const teams = await listTeams();
+    expect(teams.find((t) => t.teamId !== "team-idle")).toMatchObject({
+      taggedTokens: 450,
+      totalTokens: 600,
+    });
+    expect(teams.find((t) => t.teamId === "team-idle")).toMatchObject({
+      taggedTokens: 0,
+      totalTokens: 0,
+    });
+  });
+});

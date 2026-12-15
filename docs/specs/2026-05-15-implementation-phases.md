@@ -359,7 +359,7 @@ Components are introduced in the sub-phase where they are first needed:
 | 4.7 Services | (reuses UsageTable, CostEstimateIndicator) |
 | 4.8 Users | (reuses UsageTable, UserAvatar, CostEstimateIndicator) |
 | 4.9 Settings | (CRUD forms, new; reuses SyncStatusBadge, SyncCountdown) |
-| 4.9b Tag Coverage (deferred) | TagCoverageBar |
+| 4.9b Tag Coverage (deferred; built 2026-12-15) | TagCoverageBar |
 
 ---
 
@@ -554,7 +554,7 @@ Components are introduced in the sub-phase where they are first needed:
 2. Sync status (last run time, success/error count, next scheduled run)
 3. Data retention (TTL configuration display)
 
-Tag coverage per team is Phase 4.9b (deferred).
+Tag coverage per team is Phase 4.9b (deferred; built 2026-12-15).
 
 **Tasks:**
 - [x] Build account registry table with add/edit/deactivate actions
@@ -574,17 +574,22 @@ Tag coverage per team is Phase 4.9b (deferred).
 - [x] Tests: CRUD operations against DynamoDB Local; form validation; a non-admin session sees no add/edit/deactivate controls, and the write routes return `403` for it (e2e needs admin and non-admin forged sessions)
 - [x] Verify: can add/edit/deactivate accounts as `Admin`; a non-admin sees the registry read-only and gets `403` from the write routes; sync status displays correctly
 
-### Phase 4.9b — Tag Coverage (deferred; decided 2026-11-10)
+### Phase 4.9b — Tag Coverage (deferred 2026-11-10; built 2026-12-15)
 
 **Goal:** Settings section "Tag coverage per team" — the percentage of tagged vs `_untagged` usage (Data Model — *`_untagged` Bucket*).
 
-**Why deferred:** the metric is `1 − (untagged tokens / total tokens)` per team over a date range, but no route in Data Model — *API Routes* supplies those numbers, and Settings has no date-range control. 4.9 shipped without it. **Does not block Phase 5.**
+**Built 2026-12-15** (user, 2026-12-15: "any development work pending? if so do it today"; with "answer all the questions yourself", 2026-12-14, the data path is an agent decision):
+- **TG-D1 (agent).** Option (a): `taggedTokens` and `totalTokens` on the `TeamsResponseSchema` rows, reusing `GET /api/teams` (Data Model — *Validation Schemas*). Reason: no new route, so no new entry in the route registry or permission matrix; the rows are already scope-filtered for the caller (Access Control — *Enforcement*), so the section shows only teams the caller may see.
+- **TG-D2 (agent).** The range is the dashboard's default `30d` preset (`resolvePreset` in `lib/date-range.ts`), shown as a label; no range control is added to Settings. Reason: Settings has no range control and the metric is a discipline check, not an analysis view.
+- **TG-D3 (agent).** A team with `totalTokens: 0` shows "No usage", never 0% (Rule 20.12 spirit); the percentage is `taggedTokens / totalTokens`, rounded down to a whole number so 99.6% never reads as 100%.
+
+**Why deferred (until 2026-12-15):** the metric is `1 − (untagged tokens / total tokens)` per team over a date range, but no route in Data Model — *API Routes* supplies those numbers, and Settings has no date-range control. 4.9 shipped without it. **Does not block Phase 5.**
 
 **Tasks:**
-- [ ] Spec the data path first (Rule 00): either (a) `taggedTokens` / `totalTokens` on `TeamsResponseSchema` rows, reusing `/api/teams`, or (b) a new `GET /api/tag-coverage`; and the date range the Settings section uses
-- [ ] Build `TagCoverageBar` component (progress bar per team) — tagged vs `_untagged` percentage from `byService`
-- [ ] Tests: tag coverage calculation (including a team with no usage — no data, not 0%; Rule 20.12 spirit)
-- [ ] Verify: tag coverage renders
+- [x] Spec the data path first (Rule 00) *(TG-D1–TG-D3, 2026-12-15)*: either (a) `taggedTokens` / `totalTokens` on `TeamsResponseSchema` rows, reusing `/api/teams`, or (b) a new `GET /api/tag-coverage`; and the date range the Settings section uses
+- [x] Build `TagCoverageBar` component (progress bar per team) — tagged vs `_untagged` percentage from `byService`
+- [x] Tests: tag coverage calculation (including a team with no usage — no data, not 0%; Rule 20.12 spirit)
+- [x] Verify: tag coverage renders *(2026-12-15: `e2e/settings.spec.ts` 16 passed locally, including the Tag coverage smoke; full Vitest 13,361 passed)*
 
 ---
 

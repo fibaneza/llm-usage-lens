@@ -375,7 +375,7 @@ independently deliverable — one Phase 4 sub-phase per PR.
 | 4.7 Services | (reuses `UsageTable`, `CostEstimateIndicator`) |
 | 4.8 Users | (reuses `UsageTable`, `UserAvatar`, `CostEstimateIndicator`) |
 | 4.9 Settings | (CRUD forms, new) |
-| 4.9b Tag Coverage (deferred) | `TagCoverageBar` |
+| 4.9b Tag Coverage (deferred; built 2026-12-15) | `TagCoverageBar` |
 
 ---
 
@@ -638,7 +638,7 @@ Only `Admin` members see the write controls. You also learn that a missing
 - [x] Can add / edit / deactivate accounts as `Admin`; non-admins see the registry read-only and get `403`
 - [x] Sync status displays correctly
 
-Tag coverage (`TagCoverageBar`) moved to the deferred Phase 4.9b; it does not block Phase 5.
+Tag coverage (`TagCoverageBar`) moved to the deferred Phase 4.9b; it did not block Phase 5 and was built on 2026-12-15.
 
 **Gate:**  `[ ] Works   [ ] Tested   [ ] Reviewed`
 

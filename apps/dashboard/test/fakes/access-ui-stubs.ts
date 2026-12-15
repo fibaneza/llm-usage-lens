@@ -280,6 +280,8 @@ function teamRow(
     invocations: 1,
     serviceCount: 1,
     userCount: 1,
+    taggedTokens: 0,
+    totalTokens: 0,
   };
 }
 function departmentRow(departmentId: string, departmentName: string) {

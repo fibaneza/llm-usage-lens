@@ -563,6 +563,47 @@ describe("aggregateTeams serviceCount / userCount", () => {
   });
 });
 
+// Source: data-model -- `TeamsResponseSchema` (Phase 4.9b, TG-D1) and
+// `_untagged` Bucket: totalTokens sums inputTokens + outputTokens over every
+// byService entry of every model entry; taggedTokens is the same without
+// `_untagged`. The builder gives each byService entry 100 in + 50 out tokens.
+describe("aggregateTeams taggedTokens / totalTokens (TG-D1)", () => {
+  it("sums a team mixing a tagged service and _untagged", () => {
+    const rows = aggregateTeams(rollups);
+    // payments: day 1 sonnet {payments-api, _untagged}; day 2 sonnet {payments-api}
+    expect(rows.find((t) => t.teamId === "team-payments")).toMatchObject({
+      taggedTokens: 300,
+      totalTokens: 450,
+    });
+  });
+
+  it("is all untagged when the only service is _untagged", () => {
+    const rows = aggregateTeams([
+      buildRollup({
+        date: "2026-10-01",
+        models: { "claude-sonnet": { cost: 1, byService: { _untagged: 1 } } },
+      }),
+    ]);
+    expect(rows[0]).toMatchObject({ taggedTokens: 0, totalTokens: 150 });
+  });
+
+  it("is 0 and 0 when no model entry has byService (TG-D3 no usage)", () => {
+    const rows = aggregateTeams(rollups.filter((r) => r.date === "2026-10-03"));
+    expect(rows[0]).toMatchObject({
+      teamId: "team-ledger",
+      taggedTokens: 0,
+      totalTokens: 0,
+    });
+  });
+
+  it("carries both into the team detail (inherited row)", () => {
+    expect(aggregateTeamDetail(rollups, "team-ledger")).toMatchObject({
+      taggedTokens: 150,
+      totalTokens: 150,
+    });
+  });
+});
+
 // Source: docs/specs/2026-05-15-design-system.md - "Price missing (unit PM1)":
 // PM-D1 (a model row is flagged, sorts last), PM-D2 (a sum adds the others and
 // carries priceMissingCount), PM-D3 (a chart point is absent, not 0), PM-D4

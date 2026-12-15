@@ -191,6 +191,8 @@ const TEAM_ROW = {
   invocations: 1_200,
   serviceCount: 4,
   userCount: 7,
+  taggedTokens: 900_000,
+  totalTokens: 1_500_000,
 };
 
 describe("TeamsResponseSchema -- serviceCount and userCount", () => {
@@ -215,6 +217,39 @@ describe("TeamsResponseSchema -- serviceCount and userCount", () => {
   });
 
   it.each(["serviceCount", "userCount"] as const)(
+    "rejects a negative, fractional or non-numeric %s",
+    (key) => {
+      for (const bad of [-1, 1.5, "3", null]) {
+        expect(
+          TeamsResponseSchema.safeParse({
+            teams: [{ ...TEAM_ROW, [key]: bad }],
+          }).success,
+        ).toBe(false);
+      }
+    },
+  );
+});
+
+// Source: data-model -- `TeamsResponseSchema` (Added 2026-12-15, Phase 4.9b,
+// TG-D1): `taggedTokens` and `totalTokens` are non-negative integers; 0 is
+// valid (no usage, TG-D3).
+describe("TeamsResponseSchema -- taggedTokens and totalTokens (TG-D1)", () => {
+  it("accepts zero for both", () => {
+    expect(
+      TeamsResponseSchema.safeParse({
+        teams: [{ ...TEAM_ROW, taggedTokens: 0, totalTokens: 0 }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each(["taggedTokens", "totalTokens"] as const)("requires %s", (key) => {
+    expect(
+      TeamsResponseSchema.safeParse({ teams: [without(TEAM_ROW, key)] })
+        .success,
+    ).toBe(false);
+  });
+
+  it.each(["taggedTokens", "totalTokens"] as const)(
     "rejects a negative, fractional or non-numeric %s",
     (key) => {
       for (const bad of [-1, 1.5, "3", null]) {
@@ -339,6 +374,8 @@ describe("ServicesResponseSchema -- per-team service rows", () => {
       invocations: 0,
       serviceCount: 1,
       userCount: 0,
+      taggedTokens: 0,
+      totalTokens: 0,
       nonModelByCategory: [],
       accounts: [],
       dailyTrend: [],
@@ -437,6 +474,8 @@ describe("UsersResponseSchema -- per-team user rows", () => {
         invocations: 0,
         serviceCount: 0,
         userCount: 1,
+        taggedTokens: 0,
+        totalTokens: 0,
         nonModelByCategory: [],
         accounts: [],
         dailyTrend: [],

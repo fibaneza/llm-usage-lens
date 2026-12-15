@@ -112,6 +112,27 @@ test.describe("settings page -- admin", () => {
     await expect(firstName()).toHaveText("Legacy Sandbox");
   });
 
+  // Phase 4.9b, Design System -- Settings page, Tag coverage (Rule 70.11):
+  // the section renders on the Sync and data tab.
+  test("the Sync and data tab shows the Tag coverage section with a meter or an empty state", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockApi(page);
+    await page.goto("/dashboard/settings/sync");
+    await waitForHydration(page);
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tag coverage" }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("meter")
+        .or(page.getByText(/No usage|No teams/))
+        .first(),
+    ).toBeVisible();
+  });
+
   test("the Sync and data tab shows sync status and retention, no console errors", async ({
     page,
   }) => {

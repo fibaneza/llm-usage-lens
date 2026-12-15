@@ -121,6 +121,9 @@ const TeamRowSchema = z.object({
   ...TotalsShape,
   serviceCount: z.number().int().nonnegative(),
   userCount: z.number().int().nonnegative(),
+  // Phase 4.9b, TG-D1: tokens carrying a service tag vs all tokens.
+  taggedTokens: z.number().int().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
 });
 
 const RankingRowSchema = z.object({

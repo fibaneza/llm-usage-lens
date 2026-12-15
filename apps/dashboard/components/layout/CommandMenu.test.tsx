@@ -404,6 +404,8 @@ const team = (id: string, name: string) => ({
   ...totals,
   serviceCount: 1,
   userCount: 1,
+  taggedTokens: 0,
+  totalTokens: 0,
 });
 const attribution = {
   cost: 1,
