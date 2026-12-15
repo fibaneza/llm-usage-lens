@@ -32,6 +32,8 @@ const TEAMS = [
     nonModelCost: 0,
     serviceCount: 2,
     userCount: 3,
+    taggedTokens: 1_000_000,
+    totalTokens: 1_500_000,
     ...ROW,
   },
   {
@@ -44,6 +46,8 @@ const TEAMS = [
     nonModelCost: 0,
     serviceCount: 1,
     userCount: 1,
+    taggedTokens: 1_000_000,
+    totalTokens: 1_500_000,
     ...ROW,
   },
 ];

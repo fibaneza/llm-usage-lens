@@ -19,6 +19,8 @@ export const TEAM_ROW = {
   invocations: 1,
   serviceCount: 1,
   userCount: 1,
+  taggedTokens: 1,
+  totalTokens: 2,
 };
 export const DEPARTMENT_ROW = {
   departmentId: "dept-eng",

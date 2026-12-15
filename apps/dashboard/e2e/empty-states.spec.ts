@@ -56,6 +56,8 @@ const TEAM_NO_ROWS = {
   invocations: 1_200,
   serviceCount: 0,
   userCount: 0,
+  taggedTokens: 1_000_000,
+  totalTokens: 1_500_000,
   nonModelByCategory: [],
   accounts: [],
   dailyTrend: [],

@@ -128,6 +128,8 @@ test.describe("local login role choice", () => {
                 invocations: 1,
                 serviceCount: 1,
                 userCount: 1,
+                taggedTokens: 1,
+                totalTokens: 2,
               },
             ],
           },

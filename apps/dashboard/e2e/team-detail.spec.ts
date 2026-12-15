@@ -49,6 +49,8 @@ const DETAIL = {
   invocations: 1_200,
   serviceCount: 3,
   userCount: 2,
+  taggedTokens: 1_000_000,
+  totalTokens: 1_500_000,
   nonModelByCategory: [],
   accounts: [
     {

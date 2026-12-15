@@ -42,6 +42,8 @@ const TEAM_ROW = {
   ...TOKENS,
   serviceCount: 1,
   userCount: 1,
+  taggedTokens: 1_000,
+  totalTokens: 1_500,
 };
 
 const DEPARTMENT_DETAIL = {

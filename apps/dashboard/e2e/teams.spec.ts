@@ -31,6 +31,8 @@ type TeamStub = {
   invocations: number;
   serviceCount: number;
   userCount: number;
+  taggedTokens: number;
+  totalTokens: number;
   priceMissingCount?: number;
 };
 
@@ -56,6 +58,8 @@ function team(
     invocations: 1_200,
     serviceCount,
     userCount,
+    taggedTokens: 1_000_000,
+    totalTokens: 1_500_000,
   };
 }
 

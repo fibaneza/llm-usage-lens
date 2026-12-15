@@ -29,6 +29,8 @@ function team(teamId: string, teamName: string, cost: number) {
     invocations: cost,
     serviceCount: 2,
     userCount: 3,
+    taggedTokens: cost * 1_000,
+    totalTokens: cost * 1_500,
   };
 }
 

@@ -40,6 +40,8 @@ test.describe("command menu with real data (T-P5C6)", () => {
                 ...totals,
                 serviceCount: 1,
                 userCount: 1,
+                taggedTokens: 1,
+                totalTokens: 2,
               },
             ],
           },
