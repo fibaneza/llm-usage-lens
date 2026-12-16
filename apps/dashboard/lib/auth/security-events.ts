@@ -1,3 +1,5 @@
+import "server-only";
+
 import { randomUUID } from "node:crypto";
 
 import { trace } from "@opentelemetry/api";
@@ -12,6 +14,8 @@ export type SecurityEvent = {
     | "auth.master.signin"
     | "auth.master.failure"
     | "auth.master.lockout"
+    | "auth.password.failure"
+    | "auth.password.lockout"
     | "auth.signin.error";
   result: "success" | "failed";
   oid?: string;

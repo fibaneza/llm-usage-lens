@@ -1,3 +1,5 @@
+import "server-only";
+
 import type { Session } from "next-auth";
 
 import type { AccessViewer } from "@/components/settings/access/types";

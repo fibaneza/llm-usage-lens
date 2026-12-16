@@ -469,8 +469,9 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   }),
   read("teams/[id]/admins/route.ts", { validParams: { id: "team-a" } }),
   read("teams/[id]/members/route.ts", { validParams: { id: "team-a" } }),
-  // INV1 (Access Control - API routes, Accept a pending invite). Frozen only
-  // for the detail-read sweep: that check reads without a seed and expects 200
+  // INV1 (Access Control - API routes, Accept a pending invite). Stays frozen
+  // (SV-D6): the detail-read sweep never runs a read entry's `seed`, so it
+  // reads without a seed and expects 200
   // for an admin, while this read is the same 404 for a key that is not
   // pending (T-INV5). Its 401 and no-store parity still apply; its matrix and
   // candidate rules are in its own route.integration.test.ts.
@@ -490,10 +491,9 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     query: RANGE,
     badQuery: BAD_RANGE,
   }),
-  read("litellm/users/route.ts", { family: "litellm", frozen: true }),
+  read("litellm/users/route.ts", { family: "litellm" }),
   read("litellm/users/[litellmUserId]/route.ts", {
     family: "litellm",
-    frozen: true,
     validParams: { litellmUserId: "lu-1" },
     query: RANGE,
     badQuery: BAD_RANGE,

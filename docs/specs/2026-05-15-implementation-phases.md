@@ -1524,10 +1524,7 @@ Design System — *Route-level states* (2026-12-15).
 
 ### Queued in this round
 
-- [ ] **SV1** server follow-ups (review S1 to S8): the access-review CSV's
-  LiteLLM link and pending rows, password sign-in security events, cached
-  account reads on read paths, bounded fan-outs, `server-only` on
-  `lib/auth`
+- [x] **SV1** server follow-ups (review S1 to S8): *SV1 — Server follow-ups* below
 - [x] **DC1** docs drift (review D1 to D4) *(ticked 2026-12-15: stale Netlify/SAM/"not built" statements fixed, the external-repo references removed, Rules 10.3, 50.4 and 30 shrunk to invariants plus a pointer table, learning-path made a lesson only, broken links, plans README and future-improvements brought up to date; the two "Missing" items skipped by decision)*
 - [ ] **TH1** test health (review T1, T2, T6)
 - [x] **AS1** attribution source for a deploy without a Lake store (review
@@ -1540,6 +1537,72 @@ Design System — *Route-level states* (2026-12-15).
   the set-up guide step for the Bedrock logging configuration (AS-D3, with
   the data-delivery check). Waits for the user's go, because it changes
   `packages/shared` schemas (project instructions — *Ask me before*)
+
+### SV1 — Server follow-ups (`feature/sv1-server-follow-ups`)
+
+Review S1 to S8. Owns `apps/dashboard/app/api/access-review/**`,
+`app/api/notifications/**`, `app/api/teams/**`, `app/api/budget-resets/**`,
+`app/api/budget-reset-requests/**`, `app/api/litellm/orphans/**`,
+`app/api/litellm/org/**`, `lib/manage/team-list.ts`, `lib/auth/password-*.ts`,
+`lib/auth/master-user.ts`, `lib/auth/security-events.ts`,
+`lib/data/access/access-review.ts`, `test/route-registry.ts` and the tests
+next to them. Agent decisions (Rule 00.3; the user, 2026-12-14).
+
+- **SV-D1 — the access-review CSV is what the spec says (S1, S6).** The
+  `litellmLink` column carries the identity's LiteLLM user id (empty when
+  unlinked), and the pending LiteLLM links the read already returns are
+  appended as rows of their own with their stale flag (Access Control —
+  *Access review*). The route writes through `lib/csv.ts` `toCsv`, so the
+  formula rule applies (LT46). Reason: the task is ticked and the residual
+  risk text relies on it.
+- **SV-D2 — password sign-in leaves a security event (S2).** A wrong
+  password for a usable credential records `auth.password.failure`, and an
+  attempt refused by the lockout records `auth.password.lockout`, both
+  `result: failed`, through `recordSecurityEvent`, carrying the
+  credential's `oid` only (never the email, the password or the hash, Rule
+  50.6). An unknown, disabled or unbound email records nothing: it has no
+  `oid`, and a record per guess would let a flood fill the audit table. A
+  failed audit write never fails the sign-in (as for every event but the
+  master sign-in). No new alarm (the master user's alarm stays the one alarm).
+  Reason: T23 had no detection signal. *Residual (SV1 review, accepted):*
+  the event write adds one or two round trips that only the known-credential
+  path pays, widening the timing gap `reservePasswordAttempt` already has;
+  Argon2id dominates and sign-in is VPN-only (T23). Not awaiting the write is
+  the fix if the gap is ever measured as usable.
+- **SV-D3 — read paths use the cached account registry (S3, S4).** The
+  teams, budget-reset, budget-reset-request and notifications read paths call
+  `getAllAccountsCached()`, and so do the budget-reset-request create,
+  approve and deny scope checks (the team's department), as `findTeamEntry`
+  and the team `DELETE` already do: account writes revalidate the
+  `accounts` tag, so the cached read is current after a registry change; the notifications route reads its items with
+  `runBounded` instead of one at a time. The registry is account metadata,
+  not authorization data (Rule 60.10); scope filtering stays after the read.
+  The Scan fallback in `getAllAccounts()` stays until the deployed-table
+  backfill has run (PB-D6).
+- **SV-D4 — fan-outs are bounded (S5).** The orphans route's LiteLLM calls,
+  `lib/manage/team-list.ts`'s member queries and the org route's per-team
+  reads go through `runBounded` with the limit already used elsewhere.
+- **SV-D5 — `lib/auth` server files say so (S7).** The password, master-user
+  and security-event modules start with `import "server-only"`, and a
+  structure test fails when a `lib/auth` module that imports `@/lib/data` or
+  `node:crypto` lacks it.
+- **SV-D6 — the frozen registry entries are unfrozen (S8)** when the
+  shared contract suite can seed them; an entry that still cannot stays
+  frozen with its reason in `test/route-registry.ts`.
+
+Tests: T-SV1-1 the CSV has the link value and a pending row, and a cell
+starting `=` is neutralised; T-SV1-2 a wrong password and a locked attempt
+each record one id-only event, an unknown email none; T-SV1-3 the read paths
+call the cached registry (behaviour: one registry read across two requests
+in a test with the cache stubbed as the existing cached-read tests do);
+T-SV1-4 bounded fan-out (at most the limit in flight); T-SV1-5 the
+structure test; T-SV1-6 the contract suite runs the unfrozen routes.
+
+- [x] SV1 built: SV-D1 to SV-D6 *(SV-D6: two of the three frozen entries
+  cleared; `candidates` stays frozen, its reason in the registry)*
+- [x] Verify: T-SV1-1 to T-SV1-6 green; the branch gate; review APPROVE
+  (security scope: SV-D2) *(2026-12-15: full Vitest, widened by the shared
+  schema change, 457 files, 13,730 passed; Opus security-scope APPROVE)*
 
 ## Decision policy (decided 2026-11-15, user)
 

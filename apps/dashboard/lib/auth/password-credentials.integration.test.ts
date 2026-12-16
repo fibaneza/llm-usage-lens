@@ -7,6 +7,10 @@ vi.mock("hash-wasm", async (orig) => {
   verifySpy.mockImplementation(actual.argon2Verify);
   return { ...actual, argon2Verify: verifySpy };
 });
+const eventSpy = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/security-events", () => ({
+  recordSecurityEvent: eventSpy,
+}));
 vi.mock("@/lib/dynamodb", () =>
   import("@/test/support/access-test-support").then((m) => m.faultyDynamodb()),
 );
@@ -59,6 +63,8 @@ beforeAll(ensureTestTable);
 beforeEach(async () => {
   await clearTable();
   verifySpy.mockClear();
+  eventSpy.mockReset();
+  eventSpy.mockResolvedValue(undefined);
 });
 
 async function activeUser(opts: { admin?: boolean } = {}) {
@@ -464,3 +470,57 @@ describe(
     });
   },
 );
+
+// Source: implementation-phases - SV1, SV-D2 / T-SV1-2; Access Control threat
+// T23 (a detection signal for password guessing), Rule 50.6 (id-only). A wrong
+// password for a usable credential records `auth.password.failure`; an attempt
+// the lockout refuses records `auth.password.lockout`; an unknown email has no
+// oid and records nothing.
+describe("authorizePasswordUser security events (SV-D2, T23)", () => {
+  const recorded = () => eventSpy.mock.calls.map(([event]) => event);
+
+  it("a wrong password records exactly one auth.password.failure, failed, carrying the oid only", async () => {
+    const { user, email } = await activeUser();
+    await authorizePasswordUser({ email, password: OTHER_PASSWORD }, at(MIN));
+    expect(recorded()).toHaveLength(1);
+    expect(recorded()[0]).toMatchObject({
+      action: "auth.password.failure",
+      result: "failed",
+      oid: user.oid,
+    });
+    const serialised = JSON.stringify(recorded());
+    expect(serialised).not.toContain(email);
+    expect(serialised).not.toContain(OTHER_PASSWORD);
+    expect(serialised).not.toContain("$argon2");
+  });
+
+  it("an attempt refused by the lockout records exactly one auth.password.lockout and no failure", async () => {
+    const { user, email } = await activeUser();
+    for (let i = 0; i < 5; i += 1) {
+      await authorizePasswordUser({ email, password: OTHER_PASSWORD }, at(MIN));
+    }
+    eventSpy.mockClear();
+    expect(
+      await authorizePasswordUser(
+        { email, password: GOOD_PASSWORD },
+        at(2 * MIN),
+      ),
+    ).toBeNull();
+    expect(recorded()).toHaveLength(1);
+    expect(recorded()[0]).toMatchObject({
+      action: "auth.password.lockout",
+      result: "failed",
+      oid: user.oid,
+    });
+    expect(JSON.stringify(recorded())).not.toContain(email);
+  });
+
+  it("an unknown email records nothing (no oid; a flood must not fill the audit table)", async () => {
+    await activeUser();
+    await authorizePasswordUser(
+      { email: "ghost@example.com", password: OTHER_PASSWORD },
+      at(MIN),
+    );
+    expect(recorded()).toEqual([]);
+  });
+});

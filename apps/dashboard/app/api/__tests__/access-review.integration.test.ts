@@ -146,7 +146,7 @@ describe("GET /api/access-review", () => {
     ]);
   });
 
-  it("exports one row per identity with roles, team, scopes, sign-in, aliases and flags; the LiteLLM link is empty", async () => {
+  it("exports one row per identity with roles, team, scopes, sign-in, aliases and flags; the LiteLLM link carries the linked id (Access Control - Access review; SV-D1)", async () => {
     await seedIdentity({
       oid: OID_A,
       email: "ada@example.com",
@@ -205,7 +205,7 @@ describe("GET /api/access-review", () => {
       adminScopes: "department:dept-1 (ui)",
       lastSignInAt: "2026-11-10T00:00:00.000Z",
       aliases: "ada.old@example.com",
-      litellmLink: "",
+      litellmLink: "lu-1",
       flags: "overage",
     });
     expect(records.find((r) => r.oid === OID_B)).toMatchObject({

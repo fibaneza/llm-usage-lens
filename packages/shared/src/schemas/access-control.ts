@@ -297,6 +297,8 @@ export const AUDIT_ACTIONS = [
   "auth.master.signin",
   "auth.master.failure",
   "auth.master.lockout",
+  "auth.password.failure",
+  "auth.password.lockout",
   "auth.signin.error",
   "role.grant",
   "role.revoke",
@@ -459,6 +461,9 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
   "auth.master.failure",
   "auth.master.lockout",
   "auth.signin.error",
+  // SV-D2 (Access Control - T23): password sign-in failures are security events.
+  "auth.password.failure",
+  "auth.password.lockout",
   "role.grant",
   "role.revoke",
 ]);

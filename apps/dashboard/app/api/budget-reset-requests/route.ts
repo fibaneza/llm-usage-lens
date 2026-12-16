@@ -20,7 +20,7 @@ import {
 import { scopeFor } from "@/lib/api/scoped-rollups";
 import { can } from "@/lib/auth/policy";
 import { getAffiliation } from "@/lib/data/access/affiliations";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import {
   createBudgetResetRequest,
   listTeamBudgetResetRequests,
@@ -60,7 +60,9 @@ export const POST = withRoute(
     );
     const teamId = memberTeams.get(request);
     if (!teamId) throw new Error("request reached without a member team");
-    const meta = (await getAllAccounts()).find((a) => a.teamId === teamId);
+    const meta = (await getAllAccountsCached()).find(
+      (a) => a.teamId === teamId,
+    );
     if (!meta) return notFound();
 
     const link = await getTeamLink(teamId);
@@ -135,7 +137,9 @@ export const POST = withRoute(
 
 export const GET = withRoute(async (request, _ctx, session) => {
   const query = parseSearchParams(request, BudgetResetRequestListQuerySchema);
-  const meta = (await getAllAccounts()).find((a) => a.teamId === query.teamId);
+  const meta = (await getAllAccountsCached()).find(
+    (a) => a.teamId === query.teamId,
+  );
   if (!meta) return notFound();
 
   const scope = await scopeFor(session, [], {
@@ -171,7 +175,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
     return jsonData({ items: [], count: page.value.items.length });
   }
   return jsonData({
-    items: await toRequestViews(page.value.items),
+    items: await toRequestViews(page.value.items, [meta]),
     ...(page.value.cursor !== undefined ? { cursor: page.value.cursor } : {}),
   });
 });

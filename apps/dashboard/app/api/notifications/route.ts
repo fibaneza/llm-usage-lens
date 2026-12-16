@@ -2,6 +2,7 @@ import {
   NotificationListQuerySchema,
   NotificationListResponseSchema,
 } from "@llm-usage-lens/shared";
+import { runBounded } from "@llm-usage-lens/shared";
 import type {
   BudgetResetRequest,
   KeyRequest,
@@ -15,7 +16,7 @@ import { jsonData, parseSearchParams, withRoute } from "@/lib/api/respond";
 import { scopeFor } from "@/lib/api/scoped-rollups";
 import { findTeamEntry } from "@/lib/api/team-directory";
 import { decideWrite } from "@/lib/auth/write-policy";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import {
   getBudgetResetRequest,
   mayDecide,
@@ -33,7 +34,11 @@ import { notifSk } from "@/lib/data/notifications-keys";
 // (`/api/notifications`); LiteLLM spec MG-D13; Access Control BR4/BR8 (a
 // notification is a pointer: the request is re-read per call and shown only
 // while the caller may still read it; `canDecide` is re-checked each time).
-// Never cached (Rule 60.10); Cache-Control is set by withRoute.
+// Authorization data is never cached (Rule 60.10); the account registry is
+// account metadata and is read through the cache (SV-D3). Cache-Control is set
+// by withRoute.
+const READ_CONCURRENCY = 5;
+
 export const dynamic = "force-dynamic";
 
 export const GET = withRoute(async (request, _ctx, session) => {
@@ -50,16 +55,22 @@ export const GET = withRoute(async (request, _ctx, session) => {
 
   const isKey = (kind: string) => kind.startsWith("key-request.");
   const requests = new Map<string, BudgetResetRequest | null>();
-  for (const id of new Set(
-    notifications.filter((n) => !isKey(n.kind)).map((n) => n.requestId),
-  )) {
-    requests.set(id, await getBudgetResetRequest(id));
-  }
+  await runBounded(
+    [
+      ...new Set(
+        notifications.filter((n) => !isKey(n.kind)).map((n) => n.requestId),
+      ),
+    ],
+    READ_CONCURRENCY,
+    async (id) => {
+      requests.set(id, await getBudgetResetRequest(id));
+    },
+  );
   const found = [...requests.values()].filter(
     (r): r is BudgetResetRequest => r !== null,
   );
 
-  const accounts = found.length > 0 ? await getAllAccounts() : [];
+  const accounts = found.length > 0 ? await getAllAccountsCached() : [];
   const teamOf = (teamId: string) => {
     const meta = accounts.find((a) => a.teamId === teamId);
     return meta
@@ -74,7 +85,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
 
   const readable = found.filter((r) => mayReadRequest(scope, r, oid));
   const views = new Map(
-    (await toRequestViews(readable)).map((v) => [v.id, v] as const),
+    (await toRequestViews(readable, accounts)).map((v) => [v.id, v] as const),
   );
 
   // A key request is shown to its requester, or to a caller who may still
@@ -85,15 +96,15 @@ export const GET = withRoute(async (request, _ctx, session) => {
       notifications.filter((n) => isKey(n.kind)).map((n) => n.requestId),
     ),
   ];
-  const readableKeys: KeyRequest[] = [];
-  for (const id of keyIds) {
+  const readableKeysById = new Map<string, KeyRequest>();
+  await runBounded(keyIds, READ_CONCURRENCY, async (id) => {
     const req = await getKeyRequest(id);
-    if (!req) continue;
+    if (!req) return;
     if (req.requesterOid === oid) {
-      readableKeys.push(req);
-      continue;
+      readableKeysById.set(id, req);
+      return;
     }
-    if (!actor) continue;
+    if (!actor) return;
     const meta = await findTeamEntry(req.teamId);
     const verdict = decideWrite(actor, {
       operation: "member",
@@ -101,8 +112,12 @@ export const GET = withRoute(async (request, _ctx, session) => {
         ? { teamId: meta.teamId, departmentId: meta.departmentId }
         : null,
     });
-    if (verdict === "allow" && meta) readableKeys.push(req);
-  }
+    if (verdict === "allow" && meta) readableKeysById.set(id, req);
+  });
+  const readableKeys = keyIds.flatMap((id) => {
+    const req = readableKeysById.get(id);
+    return req ? [req] : [];
+  });
   for (const view of await toKeyRequestViews(readableKeys)) {
     keyViews.set(view.id, view);
   }

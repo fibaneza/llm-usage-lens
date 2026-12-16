@@ -1,5 +1,7 @@
 import "server-only";
 
+import { runBounded } from "@llm-usage-lens/shared";
+
 import { listTeamDirectory } from "@/lib/api/team-directory";
 import { listAllTeamMemberOids } from "@/lib/data/access/team-member-lookup";
 import { listTeamLinks } from "@/lib/data/litellm/team-links";
@@ -9,6 +11,9 @@ import { listTeamLinks } from "@/lib/data/litellm/team-links";
 // rule; members are counted only for the teams it allows. Member and link
 // counts are read per request, never cached (Rule 60.10; they sit beside
 // authorization data).
+// Same limit as lib/manage/team-summary.ts (SV-D4).
+const MEMBER_READ_CONCURRENCY = 5;
+
 export type TeamListRow = {
   teamId: string;
   teamName: string;
@@ -29,15 +34,20 @@ export async function listTeamRows(
     listTeamLinks(),
   ]);
   const linkByTeam = new Map(links.map((l) => [l.teamId, l.litellmTeamId]));
-  const rows = await Promise.all(
-    directory.filter(allowed).map(async (entry) => ({
-      teamId: entry.teamId,
-      teamName: entry.teamName,
-      departmentId: entry.departmentId,
-      departmentName: entry.departmentName,
-      memberCount: (await listAllTeamMemberOids(entry.teamId)).length,
-      litellmTeamId: linkByTeam.get(entry.teamId) ?? null,
-    })),
+  const rows: TeamListSourceRow[] = [];
+  await runBounded(
+    directory.filter(allowed),
+    MEMBER_READ_CONCURRENCY,
+    async (entry) => {
+      rows.push({
+        teamId: entry.teamId,
+        teamName: entry.teamName,
+        departmentId: entry.departmentId,
+        departmentName: entry.departmentName,
+        memberCount: (await listAllTeamMemberOids(entry.teamId)).length,
+        litellmTeamId: linkByTeam.get(entry.teamId) ?? null,
+      });
+    },
   );
   return rows.sort((a, b) => a.teamName.localeCompare(b.teamName));
 }

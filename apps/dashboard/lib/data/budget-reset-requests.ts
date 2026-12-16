@@ -551,6 +551,7 @@ const personOf = (oid: string, names: Map<string, PersonNames>) => ({
 
 export async function toRequestViews(
   requests: readonly BudgetResetRequest[],
+  knownAccounts?: readonly { teamId: string; teamName: string }[],
 ): Promise<BudgetResetRequestView[]> {
   if (requests.length === 0) return [];
   const [names, accounts] = await Promise.all([
@@ -559,7 +560,7 @@ export async function toRequestViews(
         r.decidedBy ? [r.requesterOid, r.decidedBy] : [r.requesterOid],
       ),
     ),
-    getAllAccounts(),
+    knownAccounts ?? getAllAccounts(),
   ]);
   const teamNames = new Map(accounts.map((a) => [a.teamId, a.teamName]));
   return requests.map((r) => ({

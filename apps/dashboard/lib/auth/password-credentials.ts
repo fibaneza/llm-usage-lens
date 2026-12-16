@@ -1,3 +1,5 @@
+import "server-only";
+
 import { z } from "zod";
 
 import {
@@ -8,6 +10,7 @@ import {
 import { getPasswordSignIn } from "@/lib/data/access/password-users";
 
 import { verifyPassword } from "./password-hash";
+import { recordSecurityEvent } from "./security-events";
 
 // Source: docs/specs/2026-11-10-access-control.md — "Password users" (Sign-in,
 // Alongside Entra D24; no authenticator code, D38), threats T7, T23, T28. Every refusal is
@@ -56,10 +59,22 @@ export async function authorizePasswordUser(
   const reservation = await reservePasswordAttempt(email, now);
   if (!reservation.allowed) {
     await verifyPassword(password, null);
+    await recordSecurityEvent({
+      action: "auth.password.lockout",
+      result: "failed",
+      oid: usable.oid,
+      at: now.toISOString(),
+    });
     return null;
   }
 
   if (!(await verifyPassword(password, usable.passwordHash ?? null))) {
+    await recordSecurityEvent({
+      action: "auth.password.failure",
+      result: "failed",
+      oid: usable.oid,
+      at: now.toISOString(),
+    });
     return null;
   }
 

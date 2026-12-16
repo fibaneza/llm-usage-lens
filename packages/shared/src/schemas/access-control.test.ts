@@ -440,7 +440,11 @@ describe("audit schemas", () => {
     // L8 adds finance.statement.download (LiteLLM spec - Monthly statement (L8), Audit).
     // The count pins the list so an added action is a deliberate change; it follows every
     // AUDIT_ACTIONS append (unit L7 also appends one, so it changes again at merge).
-    expect(AUDIT_ACTIONS).toHaveLength(85);
+    // SV1 (SV-D2, Access Control - T23) adds auth.password.failure and
+    // auth.password.lockout.
+    expect(AUDIT_ACTIONS).toHaveLength(87);
+    expect(AUDIT_ACTIONS).toContain("auth.password.failure");
+    expect(AUDIT_ACTIONS).toContain("auth.password.lockout");
     expect(AUDIT_ACTIONS).toContain("finance.statement.download");
     for (const action of [
       "litellm.user.sync",
@@ -597,10 +601,13 @@ describe("auditCategory", () => {
     "auth.master.failure",
     "auth.master.lockout",
     "auth.signin.error",
+    "auth.password.failure",
+    "auth.password.lockout",
     "role.grant",
     "role.revoke",
-  ] as const)("%s is security", (action) =>
-    expect(auditCategory(action)).toBe("security"),
+  ] as const)(
+    "%s is security (Access Control - Audit log; SV-D2 for auth.password.*)",
+    (action) => expect(auditCategory(action)).toBe("security"),
   );
   it("every denied record is security, whatever the action (D17)", () => {
     for (const action of AUDIT_ACTIONS) {
@@ -623,6 +630,8 @@ describe("auditCategory", () => {
       "auth.master.failure",
       "auth.master.lockout",
       "auth.signin.error",
+      "auth.password.failure",
+      "auth.password.lockout",
       "role.grant",
       "role.revoke",
     ]);

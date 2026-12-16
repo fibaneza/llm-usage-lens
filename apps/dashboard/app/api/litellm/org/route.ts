@@ -1,6 +1,7 @@
 import {
   DateRangeQuerySchema,
   LiteLLMOrgResponseSchema,
+  runBounded,
 } from "@llm-usage-lens/shared";
 
 import {
@@ -291,12 +292,10 @@ export const GET = withRoute(async (request, _ctx, session) => {
     const budget = {
       remaining: Math.max(0, MEMBER_READ_BUDGET - (1 + reads.length)),
     };
-    const sized = await Promise.all(
-      unlinked.map(async (teamId) => {
-        const oids = await listAllTeamMemberOids(teamId);
-        return { teamId, oids };
-      }),
-    );
+    const sized: { teamId: string; oids: string[] }[] = [];
+    await runBounded(unlinked, READ_CONCURRENCY, async (teamId) => {
+      sized.push({ teamId, oids: await listAllTeamMemberOids(teamId) });
+    });
     sized.sort(
       (a, b) =>
         a.oids.length - b.oids.length ||

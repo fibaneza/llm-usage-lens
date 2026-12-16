@@ -1,3 +1,5 @@
+import { runBounded } from "@llm-usage-lens/shared";
+
 import { jsonData, withRoute } from "@/lib/api/respond";
 import { buildTeamDirectory } from "@/lib/api/team-directory";
 import { getAllAccountsCached } from "@/lib/api/cached-reads";
@@ -20,6 +22,8 @@ import {
 // "API routes" (/api/litellm/orphans GET Admin, Auditor), "Reads" (getTeam),
 // LD23 (identities only, no spend or limits; not subject to the Organisation
 // cap).
+
+const READ_CONCURRENCY = 5;
 
 export const dynamic = "force-dynamic";
 
@@ -46,32 +50,35 @@ export const GET = withRoute(async (_request, _ctx, session) => {
     for (const a of accounts)
       if (!names.has(a.teamId)) names.set(a.teamId, a.teamName);
 
-    const perTeam = await Promise.all(
-      links.map(async (link): Promise<OrphanRow[]> => {
-        const [info, dashboardMembers] = await Promise.all([
-          getTeam({ litellmTeamId: link.litellmTeamId }),
-          mapTeamMembers(link.teamId),
-        ]);
-        const teamName = names.get(link.teamId) ?? link.teamId;
-        return (info.team_info.members_with_roles ?? []).flatMap((m) => {
-          if (!m.user_id) return [];
-          const email = m.user_email ?? m.user_id;
-          const known =
-            dashboardMembers.has(m.user_id.toLowerCase()) ||
-            dashboardMembers.has(email.toLowerCase());
-          return known
-            ? []
-            : [
-                {
-                  teamId: link.teamId,
-                  teamName,
-                  litellmUserId: m.user_id,
-                  email,
-                },
-              ];
-        });
-      }),
-    );
+    const perTeam: OrphanRow[][] = [];
+    await runBounded(links, READ_CONCURRENCY, async (link) => {
+      perTeam.push(
+        await (async (): Promise<OrphanRow[]> => {
+          const [info, dashboardMembers] = await Promise.all([
+            getTeam({ litellmTeamId: link.litellmTeamId }),
+            mapTeamMembers(link.teamId),
+          ]);
+          const teamName = names.get(link.teamId) ?? link.teamId;
+          return (info.team_info.members_with_roles ?? []).flatMap((m) => {
+            if (!m.user_id) return [];
+            const email = m.user_email ?? m.user_id;
+            const known =
+              dashboardMembers.has(m.user_id.toLowerCase()) ||
+              dashboardMembers.has(email.toLowerCase());
+            return known
+              ? []
+              : [
+                  {
+                    teamId: link.teamId,
+                    teamName,
+                    litellmUserId: m.user_id,
+                    email,
+                  },
+                ];
+          });
+        })(),
+      );
+    });
     const items = perTeam
       .flat()
       .sort(

@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { MatrixArgs } from "@/lib/api/matrix-route";
 import { notFoundResponse } from "@/lib/api/matrix-route";
 import { jsonError, parseInput, recordDeniedWrite } from "@/lib/api/respond";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { getBudgetResetRequest } from "@/lib/data/budget-reset-requests";
 import { openModeRefusal } from "@/lib/litellm/route-guard";
 
@@ -30,7 +30,9 @@ export async function loadDecidable(
   const found = await getBudgetResetRequest(id);
   if (!found) return notFoundResponse();
 
-  const meta = (await getAllAccounts()).find((a) => a.teamId === found.teamId);
+  const meta = (await getAllAccountsCached()).find(
+    (a) => a.teamId === found.teamId,
+  );
   const scopeRefusal = await refuse({
     operation: "member",
     team: meta

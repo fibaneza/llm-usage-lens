@@ -7,7 +7,7 @@ import type { BudgetResetCounts } from "@llm-usage-lens/shared";
 import { jsonData, parseSearchParams, withRoute } from "@/lib/api/respond";
 import { scopeFor } from "@/lib/api/scoped-rollups";
 import { can } from "@/lib/auth/policy";
-import { getAllAccounts } from "@/lib/data/account-meta";
+import { getAllAccountsCached } from "@/lib/api/cached-reads";
 import { listResetsOf, listTeamResets } from "@/lib/data/budget-reset-counts";
 import type { LedgerRow } from "@/lib/data/budget-reset-counts";
 
@@ -33,7 +33,7 @@ export const GET = withRoute(async (request, _ctx, session) => {
   );
 
   const departments = new Map<string, string>();
-  for (const account of await getAllAccounts()) {
+  for (const account of await getAllAccountsCached()) {
     if (!departments.has(account.teamId)) {
       departments.set(account.teamId, account.departmentId);
     }

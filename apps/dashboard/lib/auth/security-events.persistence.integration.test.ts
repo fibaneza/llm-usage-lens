@@ -143,6 +143,9 @@ describe("recordSecurityEvent persistence failures", () => {
     "auth.master.failure",
     "auth.master.lockout",
     "auth.signin.error",
+    // SV-D2: a failed audit write never fails a password sign-in.
+    "auth.password.failure",
+    "auth.password.lockout",
   ] as const)(
     "does not throw for %s, records the exception on the span",
     async (action) => {
