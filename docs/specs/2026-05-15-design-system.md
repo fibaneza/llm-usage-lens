@@ -1884,7 +1884,12 @@ so the not-found page is a routine screen, not an edge case.
   focused, with the standard focus ring. WCAG 2.4.1.
 - **Touch size.** The date-range preset pills use the control height on
   desktop and the 44px touch target below `md`, like `Button` and
-  `PageTabs` (*Layout*).
+  `PageTabs` (*Layout*). *Amended 2026-12-16 (agent decision, fix after CI;
+  reason: 32px pills inside the segmented group's padding made the top bar
+  59px, past the one-row bar of RV1 D4, `e2e/responsive.spec.ts`):* on
+  desktop the segmented group is the control and the pills keep their
+  compact 28px height inside it; below `md` each pill is 44px. The skip link
+  has no padding until focused, so while hidden it is no target.
 - **One switch.** Every `role="switch"` control is the `Switch` of
   `components/ui/`; no component builds its own.
 

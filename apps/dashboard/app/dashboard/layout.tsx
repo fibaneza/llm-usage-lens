@@ -87,7 +87,7 @@ export default async function DashboardLayout({
           tab stop; hidden until focused. */}
       <a
         href="#main-content"
-        className="bg-primary text-primary-foreground focus-visible:ring-focus-ring rounded-control sr-only z-50 px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus-visible:ring-2 focus-visible:ring-offset-2"
+        className="bg-primary text-primary-foreground focus-visible:ring-focus-ring rounded-control max-md:focus:min-h-touch sr-only z-50 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus-visible:ring-2 focus-visible:ring-offset-2 max-md:focus:inline-flex max-md:focus:items-center"
       >
         Skip to content
       </a>
