@@ -175,7 +175,7 @@ describe("7-day expiry (BR6; Flow 5)", () => {
   // Review m4-r1 Q-B1: R1 expires unread, R2 takes the person's claim, then R1
   // is read. R1 must still move to expired (the claim is R2's, so it is
   // treated as released), never stay open and approvable (BR3, BR6, MG-D12a).
-  describe("an expired request whose claim now belongs to a newer request (review m4-r1 Q-B1; BR6)", () => {
+  describe("an expired request whose claim now belongs to a newer request (Q-B1; BR6)", () => {
     const afterExpiry = new Date(NOW.getTime() + 7 * DAY_MS + 1000);
     const setup = async () => {
       const r1 = await open();

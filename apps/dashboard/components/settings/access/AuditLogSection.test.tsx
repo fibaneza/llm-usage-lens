@@ -392,7 +392,7 @@ describe("AuditLogSection", () => {
   });
 
   // AD1 review B3: the server trims q (2-100), so the client trims first.
-  it("T-AD2 (review B3): a q of one character after trimming is not sent and raises no error", async () => {
+  it("T-AD2: a q of one character after trimming is not sent and raises no error", async () => {
     const api = stubAccessApi({ "GET /api/audit": page(ROWS) });
     renderWithProviders(<AuditLogSection />, {
       searchParams: { ...RANGE, q: "a " },
@@ -405,7 +405,7 @@ describe("AuditLogSection", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("T-AD2 (review B3): a q of 'ab ' is sent trimmed as 'ab'", async () => {
+  it("T-AD2: a q of 'ab ' is sent trimmed as 'ab'", async () => {
     const api = stubAccessApi({ "GET /api/audit": page(ROWS) });
     renderWithProviders(<AuditLogSection />, {
       searchParams: { ...RANGE, q: "ab " },
@@ -415,7 +415,7 @@ describe("AuditLogSection", () => {
   });
 
   // AD1 review B5: Design System - Audit, round 4 (T-AD4), FieldHelp on "Searched to".
-  it("T-AD4 (review B5): 'Searched to <day>' has a FieldHelp that explains the 2,000-record stop", async () => {
+  it("T-AD4: 'Searched to <day>' has a FieldHelp that explains the 2,000-record stop", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     stubAccessApi({
       "GET /api/audit": {

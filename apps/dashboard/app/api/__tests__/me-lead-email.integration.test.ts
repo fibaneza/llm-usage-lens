@@ -207,7 +207,7 @@ async function asAliceInTeamC() {
   });
 }
 
-describe("GET /api/me leadEmail: suspension and global roles (B2 review)", () => {
+describe("GET /api/me leadEmail: suspension and global roles (Access Control - Group overage)", () => {
   it("an SSO team scope suspended during a groups overage is not the lead (Group overage item 6)", async () => {
     await seedRawIdentity(PEOPLE.dave, { groupsOverage: true });
     await seedScope(PEOPLE.dave.oid, "team-c", "sso");
@@ -256,7 +256,7 @@ describe("GET /api/me leadEmail: suspension and global roles (B2 review)", () =>
     expect(await leadEmailOf()).toBeNull();
   });
 
-  it("a failed lead lookup gives 200 with leadEmail null, the rest intact, and the exception on the span (B2 review)", async () => {
+  it("a failed lead lookup gives 200 with leadEmail null, the rest intact, and the exception on the span (Rule 60.17)", async () => {
     // A corrupt identity record makes the lookup throw.
     await putRaw({
       PK: identPk(PEOPLE.dave.oid),

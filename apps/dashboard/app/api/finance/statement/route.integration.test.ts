@@ -594,7 +594,7 @@ describe("GET /api/finance/statement: audit (T-L8-6, LT47)", () => {
 
 // ------------------------------------------------- L8 review round 1
 
-describe("GET /api/finance/statement: failures fail the download (LT47; L8 r1 Errors; Rule 60.17)", () => {
+describe("GET /api/finance/statement: failures fail the download (LT47; LiteLLM spec - Monthly statement (L8), Errors; Rule 60.17)", () => {
   it("a failed audit write fails the download: an error answer, no CSV body, no success record (LT47)", async () => {
     faults.audit = true;
     const { res, text } = await statement("admin");

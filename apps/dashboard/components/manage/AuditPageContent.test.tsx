@@ -409,8 +409,8 @@ describe("AuditPageContent sorting by time (unit SRT1, D-SR1)", () => {
   // Design System - "Sorting in the other tables (unit SRT1": newest first on
   // the gateway and oldest first on the app by default. The two sources share
   // the URL `sort`/`dir`, so switching source clears them and each view opens
-  // in its own default (review W-U1).
-  describe("switching source resets the order to that source's default (review W-U1)", () => {
+  // in its own default (Design System - Component Inventory, URL state).
+  describe("switching source resets the order to that source's default (Design System - Component Inventory, URL state)", () => {
     it("app sorted dir=asc, then Gateway: sort and dir leave the URL and the Gateway shows newest first", async () => {
       const onUrlUpdate = vi.fn();
       const api = stubAccessApi(routes());

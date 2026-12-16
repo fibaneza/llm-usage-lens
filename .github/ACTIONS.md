@@ -4,7 +4,7 @@ This folder holds the project's GitHub-side automation.
 
 | File | Trigger | Purpose |
 | --- | --- | --- |
-| [`workflows/llm-usage-lens-build.yml`](workflows/llm-usage-lens-build.yml) | Push to `main`; pull request | Dashboard CI: `quality` (lint, format, typecheck, gitleaks), then `test` (Vitest against DynamoDB Local), `build` (`pnpm build:ci`), `e2e` (headless Playwright, both projects, production servers, against DynamoDB Local) and `e2e-dev` (the dev-login specs on `next dev`) in parallel |
+| [`workflows/llm-usage-lens-build.yml`](workflows/llm-usage-lens-build.yml) | Push to `main`; pull request | Dashboard CI: `quality` (lint, format, typecheck, gitleaks), then `test` (Vitest against DynamoDB Local, one coverage run: a summary table in the run summary and the `coverage-lcov` artifact kept 14 days, no threshold; TH1-D1), `build` (`pnpm build:ci`), `e2e` (headless Playwright, both projects, production servers, against DynamoDB Local) and `e2e-dev` (the dev-login specs on `next dev`) in parallel |
 | [`workflows/llm-usage-lens-deploy.yml`](workflows/llm-usage-lens-deploy.yml) | `workflow_dispatch` (environment = dev or prod) | Builds the dashboard image, pushes it to ECR (tag = commit SHA) and runs `cdk deploy` of the DashboardServiceStack only, assuming `vars.DEPLOY_ROLE_ARN` via GitHub OIDC (no static keys). Never deploys the FoundationStack. **Running it is a user action.** |
 | [`workflows/claude-pr-review.yml`](workflows/claude-pr-review.yml) | Pull request events | Inline review comments + PR comment with HIGH/MEDIUM security findings; HIGH findings submit a REQUEST_CHANGES review and fail the check |
 | [`workflows/claude-code-review.yml`](workflows/claude-code-review.yml) | Push of release tags (`v*`, `*-rc*`, `*-beta*`) and `workflow_dispatch` | Release audit (code review + security) scoped to commits since the previous release tag; files GitHub issues for HIGH/MEDIUM security and HIGH code-review findings |
@@ -42,6 +42,10 @@ Playwright projects) with `E2E_LOCK=off`, since CI has no other session.
 (`scripts/e2e-prepare-table.ts`, via `e2e-lock.mjs --prepare`), so the `e2e`
 and `e2e-dev` jobs have no create-table or seed step (2026-12-02, unit ET1;
 the `test` job is unchanged).
+The `test` job runs every Vitest project once with v8 coverage
+(`text-summary`, `lcov`, `json-summary` reporters), writes the summary to
+`$GITHUB_STEP_SUMMARY`, uploads `coverage/` as the `coverage-lcov` artifact
+(14 days, also on failure) and has a 35-minute timeout (TH1-D1, 2026-12-16).
 It uses no secrets: the web servers' env is pinned in
 `apps/dashboard/playwright.config.ts`.
 

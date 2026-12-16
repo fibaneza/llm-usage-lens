@@ -344,7 +344,7 @@ describe("T-CL22 CloudWatch adapter - hourly tokens for today's estimate (Today'
 // per account; ListMetrics (ownedModels) is memoised per adapter instance
 // whatever the account set. System Architecture - Known Limitations item 6;
 // Lambda Collector Flow step 4.
-describe("R2-B1 CloudWatch adapter - three accounts asked one at a time", () => {
+describe("CloudWatch adapter (Known Limitations item 6; Lambda Collector Flow step 4) - three accounts asked one at a time", () => {
   const NOVA = "amazon.nova-micro-v1:0";
   const split = (id: string | undefined) =>
     id === NOVA ? ACCOUNT_B : ACCOUNT_A;

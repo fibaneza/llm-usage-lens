@@ -798,7 +798,7 @@ describe("price missing (PM1, T-PM1)", () => {
     }
   });
 
-  it("the department teamTrend leaves a team's point out on a day it has a flagged model, as dailyTrend does (strict PM-D3; PM1 review ruling 2026-12-02, W7)", () => {
+  it("the department teamTrend leaves a team's point out on a day it has a flagged model, as dailyTrend does (strict PM-D3; PM1 ruling 2026-12-02)", () => {
     const d = aggregateDepartmentDetail(withFlag, "dept-engineering");
     const today = d.teamTrend.find((x) => x.date === TODAY);
     expect((today?.teams ?? []).map((t) => t.teamId)).not.toContain(

@@ -230,7 +230,7 @@ describe("POST /api/group-mappings", () => {
     ],
     ["a non-object body", "[]"],
     [
-      "a target id over 128 characters (slice-1 review warning)",
+      "a target id over 128 characters (Access Control - Group mappings, target id bound)",
       { ...mapping("g-1"), target: { type: "team", id: "t".repeat(129) } },
     ],
   ])(
@@ -340,7 +340,7 @@ describe("PATCH /api/group-mappings/[groupId]", () => {
     ["a negative version", { version: -1 }],
     ["a string version", { version: "1" }],
     [
-      "a target id over 128 characters (slice-1 review warning)",
+      "a target id over 128 characters (Access Control - Group mappings, target id bound)",
       { target: { type: "team", id: "t".repeat(129) } },
     ],
   ])("400 BAD_REQUEST for %s; no update audited", async (_name, override) => {

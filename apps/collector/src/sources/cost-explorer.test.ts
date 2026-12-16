@@ -329,7 +329,7 @@ describe("T-CL21 Cost Explorer adapter - result (G6, Lambda Collector Flow step 
 // accounts. System Architecture - Known Limitations item 6 (Cost Explorer API
 // cost: (1 + S) calls per run, independent of the account count); Lambda
 // Collector Flow step 2.
-describe("R2-B1 Cost Explorer adapter - one fetch per run for three accounts asked one at a time", () => {
+describe("Cost Explorer adapter (Known Limitations item 6; Lambda Collector Flow step 2) - one fetch per run for three accounts asked one at a time", () => {
   const SERVICES = ["Amazon Bedrock", SONNET_SERVICE, HAIKU_SERVICE];
   const ids = [ACCOUNT_A, ACCOUNT_B, ACCOUNT_C];
   const line = (account: string, usageType: string) => ({

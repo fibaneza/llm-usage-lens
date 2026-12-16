@@ -340,7 +340,7 @@ describe("AuditSection pages and search (unit AD1, T-AD4)", () => {
   });
 
   // AD1 review B3: the server trims q (2-100), so the client trims first.
-  it("T-AD3 (review B3): a q of one character after trimming is not sent; 'ab ' is sent as 'ab'", async () => {
+  it("T-AD3: a q of one character after trimming is not sent; 'ab ' is sent as 'ab'", async () => {
     const urls = paged();
     const { unmount } = renderWithProviders(<Subject />, {
       searchParams: { ...RANGE, q: "a " },

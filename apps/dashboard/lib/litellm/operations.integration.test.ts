@@ -1899,7 +1899,7 @@ describe("responses are Zod-parsed", () => {
 // blocked state carried), "Security architecture" item 2 (gate order: toggle
 // -> edition -> input validation), "Gateway guardrails" item 4, threats LT4,
 // LT7, LT14; Rule 60.17 (no silent failures).
-describe("L2 review carry-overs: rotateKey, generateMemberKey, memberKeyTokens", () => {
+describe("L2 operations (LT4, LT7, LT14; Rule 60.17): rotateKey, generateMemberKey, memberKeyTokens", () => {
   const REVIEW_NOW = "2026-11-14T10:00:00.000Z";
   const REVIEW_CTX = {
     actor: { oid: "oid-actor-1", email: "admin@company.com" },

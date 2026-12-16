@@ -392,7 +392,7 @@ describe("T-INV1 - only a server-computed target, strict body", () => {
       [caller, "a foreign-tenant oid", FOREIGN_OID] as const,
     ]),
   )(
-    "%s accepting with %s gets the same 404 body as a missing key, exactly one denied NOT_FOUND record, nothing else written (R2-B1; Audit log D17, T22: no existence oracle)",
+    "%s accepting with %s gets the same 404 body as a missing key, exactly one denied NOT_FOUND record, nothing else written (Audit log D17, T22: no existence oracle)",
     async (caller, _name, oid) => {
       await seedSignedIn(FOREIGN_OID, { upn: KEY, tid: FOREIGN_TENANT });
       signInAs(caller);

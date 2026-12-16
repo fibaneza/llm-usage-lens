@@ -44,7 +44,7 @@ const requestFromMemberA = async () => {
   return made;
 };
 
-describe("GET /api/budget-reset-requests in prod without the per-user approval (review m4-r1 Q-W2; MG-D12, BR10)", () => {
+describe("GET /api/budget-reset-requests in prod without the per-user approval (Q-W2; MG-D12, BR10)", () => {
   it.each(["admin", "orgAdmin", "teamAdminA", "deptAdminEng"] as const)(
     "%s (a decider of the team) sees the requester's name, email and reason",
     async (who) => {

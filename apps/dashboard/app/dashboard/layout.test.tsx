@@ -196,7 +196,7 @@ describe("DashboardLayout management navigation (B2-1, B2-2)", () => {
   });
 });
 
-describe("DashboardLayout authorization read failure (review round 2, D2)", () => {
+describe("DashboardLayout authorization read failure (Access Control - Enforcement, fail closed; D2)", () => {
   it("fails closed to the no-team rail, and records the error, when scopeFor throws", async () => {
     authMock.mockResolvedValue({ user: { oid: "u", roles: [] } });
     const failure = new Error("dynamodb down");

@@ -374,7 +374,7 @@ test.describe("Usage source panels (M5)", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("Cost by team with visibility 'warn': the double-count warning shows and axe is clean (U-W1, review m5-r1; LiteLLM spec - Combined usage States)", async ({
+  test("Cost by team with visibility 'warn': the double-count warning shows and axe is clean (U-W1; LiteLLM spec - Combined usage States)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -394,7 +394,7 @@ test.describe("Usage source panels (M5)", () => {
     await expectNoBlockingViolations(page);
   });
 
-  test("Cost by team at 375px: pressing Sum of members and opening the details stays inside the viewport, axe clean (U-W2, review m5-r1; AT6, M5-D5)", async ({
+  test("Cost by team at 375px: pressing Sum of members and opening the details stays inside the viewport, axe clean (U-W2; AT6, M5-D5)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -417,7 +417,7 @@ test.describe("Usage source panels (M5)", () => {
     await expectNoBlockingViolations(page);
   });
 
-  test("Cost by user at 375px: a populated LiteLLM users list stays inside the viewport, axe clean (U-W3, review m5-r1; M5-D4)", async ({
+  test("Cost by user at 375px: a populated LiteLLM users list stays inside the viewport, axe clean (U-W3; M5-D4)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });

@@ -163,7 +163,7 @@ describe("toCsv with statement names (T-L8-5, LT46)", () => {
 // LT46 + "Agent decisions (2026-12-02, L8 review round 1)", Money: the writer
 // leaves a plain decimal number string untouched (a negative reconciliation is
 // a number, not text) and still neutralises every formula-like text.
-describe("toCsv with decimal strings and formula-like text (LT46, L8 r1 Money)", () => {
+describe("toCsv with decimal strings and formula-like text (LT46, LiteLLM spec - Monthly statement (L8), Money)", () => {
   const cell = (value: string): string => {
     const csv = toCsv(
       [{ header: "v", value: (r: { v: string }) => r.v }],
@@ -200,7 +200,7 @@ describe("toCsv with decimal strings and formula-like text (LT46, L8 r1 Money)",
 // LT46 + L8 review round 2 ruling: Excel with ";" as the list separator splits
 // "1;=cmd" into a cell starting with "=", so a cell holding ";" or a tab
 // followed by a formula character is neutralised too; plain decimals stay.
-describe("toCsv with a formula character after a separator (LT46, L8 r2)", () => {
+describe("toCsv with a formula character after a separator (LT46, LiteLLM spec - Monthly statement (L8), formula characters)", () => {
   // LT46 + the L8 amendment (spec "Monthly statement (L8)" CSV safety): a field
   // with ";" or a tab is always quoted; a ";"/tab followed by = + - @ also keeps
   // the leading apostrophe; a plain decimal is written as is. Raw text asserted.

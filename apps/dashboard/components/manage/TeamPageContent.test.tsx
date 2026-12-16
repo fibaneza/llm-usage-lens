@@ -914,7 +914,7 @@ describe("TeamPageContent page frame (Management pages - Team)", () => {
 // caller's rights and passes it as `editLabel`; the component prints one link
 // and nothing else (T-TM5). The Edit team dialog and the access sections other
 // than the member list are no longer here (superseded by TM2).
-describe("TeamPageContent the one Edit button (Team page, round 4; T-TM5)", () => {
+describe("TeamPageContent the one Edit button (Team page; T-TM5)", () => {
   const editControls = () =>
     [
       ...screen.queryAllByRole("link"),
@@ -1437,7 +1437,7 @@ describe("TeamPageContent view tabs (Team page views and links)", () => {
   // Review B1: Component Inventory `PageTabs` (label prop -> tablist aria-label).
   // C1 item 8 (B2b review): Design System - Component Inventory, PageTabs;
   // WAI-ARIA tabs: every tab names the panel it controls.
-  it("each tab's aria-controls is the id of the one tabpanel (PageTabs; B2b review)", async () => {
+  it("each tab's aria-controls is the id of the one tabpanel (Design System - Component Inventory, PageTabs)", async () => {
     stub();
     renderConfig();
     await screen.findByRole("tablist");
@@ -1448,7 +1448,7 @@ describe("TeamPageContent view tabs (Team page views and links)", () => {
     }
   });
 
-  it("the view tablist has the accessible name 'Team views' (PageTabs label; review B1)", async () => {
+  it("the view tablist has the accessible name 'Team views' (Design System - Component Inventory, PageTabs label)", async () => {
     stub();
     renderConfig();
     expect(
@@ -1458,7 +1458,7 @@ describe("TeamPageContent view tabs (Team page views and links)", () => {
 
   // Review B1: Team page views and links -- unlinked / not configured has
   // Members alone, so no Tabs wrapper (no tablist, no tabpanel).
-  it("an unlinked team renders no tablist and no tabpanel (review B1)", async () => {
+  it("an unlinked team renders no tablist and no tabpanel (Team page views; Design System - Component Inventory, PageTabs)", async () => {
     stubUnlinked();
     renderWithAccess();
     await screen.findByText(SENTENCE);
@@ -1466,7 +1466,7 @@ describe("TeamPageContent view tabs (Team page views and links)", () => {
     expect(screen.queryByRole("tabpanel")).toBeNull();
   });
 
-  it("LiteLLM not configured (LD37) renders no tablist and no tabpanel (review B1)", async () => {
+  it("LiteLLM not configured (LD37) renders no tablist and no tabpanel (Team page views; Design System - Component Inventory, PageTabs)", async () => {
     stubNotConfigured();
     renderWithAccess();
     await settleNotConfigured();
@@ -1509,7 +1509,7 @@ describe("TeamPageContent view tabs (Team page views and links)", () => {
 // ---- Slice B2b, L5b review warning: the shown-once dialog returns focus to the
 // button that opened it - Generate key or Rotate - and calls no preventDefault
 // when there is no ref to focus (so Radix restores focus itself).
-describe("TeamPageContent shown-once key dialog focus (L5b review warning)", () => {
+describe("TeamPageContent shown-once key dialog focus return (WCAG 2.4.3; LiteLLM spec - Key requests, shown once)", () => {
   it("Generate key: closing the dialog returns focus to Generate key", async () => {
     stub({
       "POST /api/litellm/teams/t1/keys": () =>

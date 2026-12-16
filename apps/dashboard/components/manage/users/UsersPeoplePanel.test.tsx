@@ -866,7 +866,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
     ).toBe(true);
   });
 
-  it("two invites give two actions, one per team named, each opening the accept dialog for its own team and key (review W4)", async () => {
+  it("two invites give two actions, one per team named, each opening the accept dialog for its own team and key (Access Control - Accept a pending invite)", async () => {
     const urls = stub([TWO_INVITES]);
     show();
     const u = userEvent.setup();
@@ -896,7 +896,7 @@ describe("UsersPeoplePanel placing a person by hand (INV2)", () => {
 // Design System - Users, round 3 (unit UP1; D-R3-10, D-R3-11, D-R3-12), T-UP1,
 // T-UP2, T-UP3, T-UP4. Whether the name link is visible and a row click opens the
 // person's page is a component behaviour; the route and page are not re-tested.
-describe("UsersPeoplePanel round 3 (T-UP1, T-UP2, T-UP3, T-UP4)", () => {
+describe("UsersPeoplePanel (unit UP1; T-UP1, T-UP2, T-UP3, T-UP4)", () => {
   it("T-UP1: the create action reads 'Create LiteLLM user' with its help beside it, and never 'Create and link'", async () => {
     stub([NONE]);
     show(STEPS.admin, { canCreate: true });

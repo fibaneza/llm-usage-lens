@@ -27,7 +27,7 @@ function Harness() {
   );
 }
 
-describe("ShownOnceKeyDialog focus return (L5b review warning)", () => {
+describe("ShownOnceKeyDialog focus return (WCAG 2.4.3; LiteLLM spec - Key requests, shown once)", () => {
   it("focuses the given button when it closes", async () => {
     render(<Harness />);
     await userEvent.click(await screen.findByRole("button", { name: "Close" }));

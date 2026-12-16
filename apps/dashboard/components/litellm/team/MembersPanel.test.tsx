@@ -589,7 +589,7 @@ describe("MembersPanel bulk reset (Bulk reset, agent decision B2)", () => {
   });
 });
 
-describe("MembersPanel bulk reset counts only members with an oid (B2 review)", () => {
+describe("MembersPanel bulk reset counts only members with an oid (Bulk reset, agent decision B2)", () => {
   const withoutOid = (name: string) => ({
     ...member("x", name, 5, 10),
     oid: undefined,
@@ -846,7 +846,7 @@ describe("MembersPanel member daily spend (Slice B2b, G1)", () => {
   // Review W1: under the Organisation cap (LD23) members carry no `spend`
   // (the panel shows "Hidden until per-user reporting is approved"); the
   // per-user route omits `daily` too, so the action is hidden, not misleading.
-  it("hides the Daily spend action when per-user cost is hidden (spend omitted; LD23, review W1)", async () => {
+  it("hides the Daily spend action when per-user cost is hidden (spend omitted; LD23)", async () => {
     stub([...ALL_OPS, "getUserDailySpend"], {
       "GET /api/litellm/teams/t1/members": () =>
         apiResponse({
@@ -877,7 +877,7 @@ describe("MembersPanel member daily spend (Slice B2b, G1)", () => {
 
 // Review W4: a row with no available action renders nothing for MemberActions
 // (no empty wrapper span), as before the G1 change.
-describe("MembersPanel member actions with no operation enabled (review W4)", () => {
+describe("MembersPanel member actions with no operation enabled (LiteLLM spec - Allowlist, Writes)", () => {
   it("leaves the actions cell empty: no empty span", async () => {
     stub([]);
     renderPanel();

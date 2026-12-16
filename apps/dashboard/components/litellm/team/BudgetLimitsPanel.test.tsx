@@ -87,7 +87,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("open budget reset requests on the Team page with the toggles off (review m4-r1 Q-W3; MG-D12)", () => {
+describe("open budget reset requests on the Team page with the toggles off (Q-W3; MG-D12)", () => {
   it("the request is listed even though resetMemberSpend and requestBudgetReset are off", async () => {
     stub(["setTeamBudget"]);
     renderPanel();

@@ -391,7 +391,7 @@ describe("RankingContent — model filter", () => {
 // Loading (a pending section shows a skeleton or a busy region, never stale
 // data under new labels); WCAG 2.4.3 (focus order); Rule 60.24 (deferred
 // promises, no timers).
-describe("RankingContent — pending state after a selection change (round 2 B1b)", () => {
+describe("RankingContent — pending state after a selection change (Design System - States / Loading; WCAG 2.4.3)", () => {
   type Pending = { url: URL; resolve: (rows: RankingRow[]) => void };
 
   // Serves the default data until `held` matches, then parks that request
@@ -1413,7 +1413,7 @@ describe("RankingContent -- figure format by layout", () => {
 // one-line description, the tabs strip is the shared PageTabs, and one toolbar
 // row holds search, the Model filter, then Columns and Export CSV.
 describe("RankingContent — compact workspace page frame", () => {
-  it("opens with a one-line description above the tabs and no entity title (list page, plan 2.2)", async () => {
+  it("opens with a one-line description above the tabs and no entity title (list page; Rule 40.9)", async () => {
     stubApi({ ranking: rankingFor() });
     renderWithProviders(<RankingContent />, URL_PARAMS);
     await loadedTable();
@@ -1463,7 +1463,7 @@ describe("RankingContent — compact workspace page frame", () => {
     await selected("Users");
   });
 
-  it("holds search, the Model filter, Columns and Export CSV in one toolbar row, in that order (plan 2.4)", async () => {
+  it("holds search, the Model filter, Columns and Export CSV in one toolbar row, in that order (Rule 40.9)", async () => {
     stubApi({ ranking: rankingFor() });
     renderWithProviders(<RankingContent />, URL_PARAMS);
     const table = await loadedTable();

@@ -92,7 +92,7 @@ describe("access-control storage boundary", () => {
     expect(importsOf(path)).toEqual(["../../lib/data/access/keys"]);
   });
 
-  it('keys-test-support.ts body is only `export { ... } from "../../lib/data/access/keys"` statements (coordinator 2026-11-16, 4R.5; review W1)', () => {
+  it('keys-test-support.ts body is only `export { ... } from "../../lib/data/access/keys"` statements (coordinator 2026-11-16, 4R.5)', () => {
     const source = readFileSync(
       join(ROOT, "apps/dashboard/test/support/keys-test-support.ts"),
       "utf8",

@@ -61,7 +61,7 @@ describe("Tabs keyboard navigation", () => {
     expect(screen.getByRole("button", { name: "Inside one" })).toHaveFocus();
   });
 
-  it("a panel with no focusable content is itself focusable and shows a focus ring (WCAG 2.4.7; review B2)", async () => {
+  it("a panel with no focusable content is itself focusable and shows a focus ring (WCAG 2.4.7)", async () => {
     const user = userEvent.setup();
     renderTabs();
     await user.click(tab("Two"));

@@ -1526,7 +1526,7 @@ Design System — *Route-level states* (2026-12-15).
 
 - [x] **SV1** server follow-ups (review S1 to S8): *SV1 — Server follow-ups* below
 - [x] **DC1** docs drift (review D1 to D4) *(ticked 2026-12-15: stale Netlify/SAM/"not built" statements fixed, the external-repo references removed, Rules 10.3, 50.4 and 30 shrunk to invariants plus a pointer table, learning-path made a lesson only, broken links, plans README and future-improvements brought up to date; the two "Missing" items skipped by decision)*
-- [ ] **TH1** test health (review T1, T2, T6)
+- [x] **TH1** test health (review T1, T2, T6): *TH1 — Test health* below *(ticked 2026-12-16: coverage run and artifact in CI, clean-up figures recorded, titles retitled; opus APPROVE)*
 - [x] **AS1** attribution source for a deploy without a Lake store (review
   P1, C4): decided and specified before it is built *(2026-12-15: System
   Architecture — *Attribution source without a Lake store*, AS-D1 to AS-D5,
@@ -1603,6 +1603,33 @@ structure test; T-SV1-6 the contract suite runs the unfrozen routes.
 - [x] Verify: T-SV1-1 to T-SV1-6 green; the branch gate; review APPROVE
   (security scope: SV-D2) *(2026-12-15: full Vitest, widened by the shared
   schema change, 457 files, 13,730 passed; Opus security-scope APPROVE)*
+
+### TH1 — Test health (`chore/th1-test-health`)
+
+Review T1, T2 and T6 (T3 to T5 stay queued). Owns
+`.github/workflows/llm-usage-lens-build.yml` (the `test` job only),
+`scripts/ci-e2e-workflow.test.ts`, `docs/guides/testing.md`, the build
+workflow's lines in `.github/ACTIONS.md` and test titles.
+Agent decisions (Rule 00.3; the user, 2026-12-14).
+
+- **TH1-D1 — CI measures coverage (T1).** The `test` job runs the suite
+  once with `--coverage`, puts the totals on the run's summary page and
+  uploads `lcov.info`; no threshold. Reason: the only baseline was from
+  2026-11-17 and measured by hand; one run, not a second job, keeps CI time
+  close to today's (the job timeout rises from 25 to 35 minutes).
+- **TH1-D2 — the clean-up figures are recorded (T6)** in
+  `docs/guides/testing.md` — *Coverage*, measured afterwards with
+  `vitest list`; the seconds of TS1 and TS2 are not reconstructed.
+- **TH1-D3 — titles cite sources, not rounds (T2).** A test title that
+  names a review round, a plan or a run (Rule 60.24a) is retitled to the
+  spec line, rule or threat item it proves; the assertion is unchanged.
+
+Tests: T-TH1-1 the workflow test asserts one suite run with coverage and
+lcov, and the artifact upload with `if: always()` and no threshold.
+
+- [x] TH1 built: TH1-D1 to TH1-D3
+- [x] Verify: T-TH1-1 green; no assertion changed by the retitle (diff of
+  titles only); the branch gate; review APPROVE
 
 ## Decision policy (decided 2026-11-15, user)
 

@@ -379,7 +379,7 @@ describe("LiteLLMSyncDialog preview (Design System - Sync from LiteLLM)", () => 
   });
 });
 
-describe("LiteLLMSyncDialog truncated plan (review change V1, T-SY7)", () => {
+describe("LiteLLMSyncDialog truncated plan (T-SY7)", () => {
   it("says the plan is truncated and Apply is disabled and sends nothing", async () => {
     const calls = stub({ gets: [plan({ truncated: true })] });
     open();

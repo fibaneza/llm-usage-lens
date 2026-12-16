@@ -219,7 +219,7 @@ describe("POST /api/litellm/users/[litellmUserId]/reset-spend", () => {
 
   // R2-B1 (review RS2 r2; Data Model - BudgetReset, scope user): budget is the
   // user's own max_budget from getUser, or null when the user has none.
-  it("the user-scope ledger item stores the user's max_budget from getUser as budget (R2-B1)", async () => {
+  it("the user-scope ledger item stores the user's max_budget from getUser as budget (Budget reset ledger)", async () => {
     installIdFake(state, { userBudgets: { [LU.ab]: 42.5 } });
     signInAs("admin");
     await reset(LU.ab);
@@ -227,7 +227,7 @@ describe("POST /api/litellm/users/[litellmUserId]/reset-spend", () => {
     expect(item?.budget).toBe(42.5);
   });
 
-  it("the user-scope ledger item stores budget null when the user has no max_budget (R2-B1)", async () => {
+  it("the user-scope ledger item stores budget null when the user has no max_budget (Budget reset ledger)", async () => {
     signInAs("admin");
     await reset(LU.ab);
     const [item] = await luserLedger(LU.ab);

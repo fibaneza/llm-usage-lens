@@ -887,7 +887,7 @@ const PROBES: Probe[] = [
   },
 ];
 
-describe("createSanitiser - reviewer probe (review round 2; Captured data, T-CL1; Rule 50.6/50.9)", () => {
+describe("createSanitiser - adversarial probes (Captured data, T-CL1; Rule 50.6/50.9)", () => {
   it.each(PROBES)(
     "$name: no leak token in the output",
     ({ name, input, check }) => {
@@ -1504,7 +1504,7 @@ const R4_PROBES: { name: string; input: unknown }[] = [
   },
 ];
 
-describe("createSanitiser - round 4 probe (System Architecture - Captured data, amended 2026-12-01 round 3, T-CL1; Rule 50.6/50.9)", () => {
+describe("createSanitiser - further adversarial probes (System Architecture - Captured data, amended 2026-12-01 round 3, T-CL1; Rule 50.6/50.9)", () => {
   it.each(R4_PROBES)("$name: no leak token in the output", ({ input }) => {
     expect(JSON.stringify(fresh().sanitise(input))).not.toMatch(R4_LEAK);
   });

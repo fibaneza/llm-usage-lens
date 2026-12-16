@@ -298,7 +298,7 @@ describe("POST /api/budget-reset-requests/[id]/approve: the reset that runs (MG-
   });
 });
 
-describe("POST /api/budget-reset-requests/[id]/approve: an expired request whose claim passed to a newer one (review m4-r1 Q-B1; BR3, BR6, MG-D12a)", () => {
+describe("POST /api/budget-reset-requests/[id]/approve: an expired request whose claim passed to a newer one (Q-B1; BR3, BR6, MG-D12a)", () => {
   it("R1 expires unread, R2 is created: R1 reads as expired, the open list holds only R2, approving R1 is 409 with no reset_spend call, no ledger item and no stuck approving", async () => {
     const r1 = await createRequest("memberA", "first");
     advance(7 * DAY_MS + 1000);

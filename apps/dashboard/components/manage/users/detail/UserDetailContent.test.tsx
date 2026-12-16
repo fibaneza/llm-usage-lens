@@ -679,7 +679,7 @@ describe("every edit calls the existing route (D-US7, D-US9)", () => {
     expectNoLiteLLMUserOrMemberWrite();
   });
 
-  it("Make team lead: POST /api/teams/<member team>/admins with { oid }, never an email or UPN (R2 ruling 2026-11-24)", async () => {
+  it("Make team lead: POST /api/teams/<member team>/admins with { oid }, never an email or UPN (US2, 2026-11-24)", async () => {
     const user = userEvent.setup();
     show(detailOf({ leadScopes: [] }));
     await user.click(
@@ -694,7 +694,7 @@ describe("every edit calls the existing route (D-US7, D-US9)", () => {
     expectNoLiteLLMUserOrMemberWrite();
   });
 
-  it("Make team lead is present for an Entra person with no UPN and sends the oid (R2 ruling 2026-11-24)", async () => {
+  it("Make team lead is present for an Entra person with no UPN and sends the oid (US2, 2026-11-24)", async () => {
     const user = userEvent.setup();
     show(
       detailOf({
@@ -714,7 +714,7 @@ describe("every edit calls the existing route (D-US7, D-US9)", () => {
     });
   });
 
-  it("Make team lead for a password user sends the oid too (R2 ruling 2026-11-24)", async () => {
+  it("Make team lead for a password user sends the oid too (US2, 2026-11-24)", async () => {
     const user = userEvent.setup();
     const detail = pamOf({
       memberTeamId: "team-a",
@@ -918,7 +918,7 @@ describe("UserDetailContent placing a person by hand (INV2)", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("two invites give two actions, one per team named (review W4)", async () => {
+  it("two invites give two actions, one per team named (Access Control - Accept a pending invite)", async () => {
     show(
       noTeam({
         state: "invited",

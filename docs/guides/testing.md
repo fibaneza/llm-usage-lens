@@ -334,7 +334,7 @@ a removal of tests is safe for coverage when nothing with a hit before
 has none after (implementation-phases — *Maintenance — test clean-up,
 second pass*).
 
-No threshold is enforced yet, and CI does not run coverage. Baseline at
+No threshold is enforced yet; CI measures and publishes coverage on every run (TH1-D1 below). Baseline at
 `chore/test-structure` (2026-11-17, all three projects, 8020 tests):
 
 | Statements | Branches | Functions | Lines |
@@ -342,3 +342,24 @@ No threshold is enforced yet, and CI does not run coverage. Baseline at
 | 93.70% | 86.54% | 93.29% | 94.85% |
 
 A threshold, if one is added, starts from this baseline.
+
+**CI (unit TH1, TH1-D1, 2026-12-15).** The `test` job runs the whole
+suite once with `--coverage` (reporters `text-summary`, `lcov`,
+`json-summary`), writes the four totals to the run's summary page and
+uploads `coverage/lcov.info` as the `coverage-lcov` artifact (14 days),
+also when tests fail. No threshold: a ratchet is a later decision, taken
+from the published figures.
+
+**Test clean-up figures (unit TH1, TH1-D2; review T6).** Measured
+afterwards with `vitest list` (cases collected, all five projects), because
+the clean-up did not record them:
+
+| Point | Commit | Cases | Files |
+|---|---|---|---|
+| Before TC1 (route duplicates) | `543ee16~1` | 11,941 | 452 |
+| After TC1 | `543ee16` (2026-11-24) | 11,679 | 452 |
+| `main` at TH1 | 2026-12-15 | 16,334 | 607 |
+
+TC1 removed 262 cases and no file. TS1 and TS2 changed run time, not cases;
+their seconds were not recorded and are not reconstructed. The CI `test`
+job took 13 minutes on 2026-12-15 (before coverage was added).

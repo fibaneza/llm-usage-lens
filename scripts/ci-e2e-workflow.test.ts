@@ -52,7 +52,7 @@ describe("ci e2e job (llm-usage-lens-build.yml)", () => {
   // Coordinator follow-up: runs at 39fa452 and 5e8a5a5 on main were cancelled
   // by the next push, so no full e2e on main completed. .github/ACTIONS.md
   // (the concurrency note) documents that only PR runs are superseded.
-  it("triggers on push to main and pull_request, cancelling superseded pull-request runs only, never runs on main (coordinator follow-up; ACTIONS.md concurrency)", () => {
+  it("triggers on push to main and pull_request, cancelling superseded pull-request runs only, never runs on main (ACTIONS.md concurrency)", () => {
     expect(block(workflow, "on", 0)).toMatch(
       /^ {2}push:\n {4}branches: \[main\]\n {2}pull_request:/m,
     );
@@ -282,5 +282,28 @@ describe("supply chain workflow guards (SC2)", () => {
     expect(group).toContain("github.sha");
     expect(group).toContain("refs/heads/main");
     expect(group).toContain("github.ref");
+  });
+});
+
+// implementation-phases - TH1, TH1-D1 (review T1): the test job measures
+// coverage on every run and publishes it; nothing enforces a threshold.
+describe("test job coverage (TH1-D1)", () => {
+  const steps = stepsOf(jobBlock("test"));
+
+  it("runs the whole suite once, with coverage and an lcov report", () => {
+    const runs = steps.filter((s) => /pnpm exec vitest run/.test(s));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatch(/--coverage\b/);
+    expect(runs[0]).toMatch(/--coverage\.reporter=lcov/);
+    expect(runs[0]).not.toMatch(/--project/);
+  });
+
+  it("publishes lcov.info as an artifact even when tests fail, with no threshold", () => {
+    const upload = steps.find((s) =>
+      /actions\/upload-artifact@[0-9a-f]{40}/.test(s),
+    );
+    expect(upload).toMatch(/coverage\/lcov\.info/);
+    expect(upload).toMatch(/if: always\(\)/);
+    expect(steps.join("\n")).not.toMatch(/thresholds?/);
   });
 });

@@ -345,7 +345,7 @@ describe("LiteLLMLinkCell unlink (D16)", () => {
 
 // Design System - Users, round 3 (unit UP1; D-R3-10, D-R3-11, D-R3-12), the
 // FieldHelp text table.
-describe("LiteLLMLinkCell round 3 (T-UP1, T-UP2)", () => {
+describe("LiteLLMLinkCell (unit UP1; T-UP1, T-UP2)", () => {
   const help = (field: string) =>
     screen.getByRole("button", { name: `About ${field}` });
 

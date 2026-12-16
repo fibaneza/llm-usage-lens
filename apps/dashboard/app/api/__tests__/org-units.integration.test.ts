@@ -144,7 +144,7 @@ describe("GET /api/access/org-units", () => {
     expect(data.teams).toEqual([ALL_TEAMS[2]]);
   });
 
-  it("returns teams and departments sorted by name, not by id or registry order (D37, 4R.4 review B4)", async () => {
+  it("returns teams and departments sorted by name, not by id or registry order (D37)", async () => {
     await loadFixtures({
       accounts: [
         makeAccount(7, {

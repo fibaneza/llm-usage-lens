@@ -155,7 +155,7 @@ describe.each(["import", "create"] as Mode[])(
         expect(str(s.Condition)).toContain(ACCOUNT);
       });
 
-      it("scheduler role trust also has ArnLike aws:SourceArn on this account's default-group schedules (V12; review sync2 r1 W1)", () => {
+      it("scheduler role trust also has ArnLike aws:SourceArn on this account's default-group schedules (V12)", () => {
         const { role } = schedulerRole(t);
         const s = (
           (role.AssumeRolePolicyDocument as Json).Statement as Json[]
@@ -170,7 +170,7 @@ describe.each(["import", "create"] as Mode[])(
         expect(s.Condition.StringEquals["aws:SourceAccount"]).toBeDefined();
       });
 
-      it("the failed-run rule's ARN is a stack output for the topic policy (Platform - Operations; review sync2 r1 B1)", () => {
+      it("the failed-run rule's ARN is a stack output for the topic policy (Platform - Operations)", () => {
         const rules = t.findResources("AWS::Events::Rule");
         const [ruleId] = Object.entries(rules).find(([, r]) =>
           str((r.Properties as Json).EventPattern).includes(

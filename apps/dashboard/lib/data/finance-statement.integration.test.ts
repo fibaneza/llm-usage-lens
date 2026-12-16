@@ -499,7 +499,7 @@ async function seedBudgetWorld() {
   });
 }
 
-describe("buildStatement: a deterministic read budget (L8 r1 Read budget; LD34, AT6)", () => {
+describe("buildStatement: a deterministic read budget (Monthly statement (L8) Read budget; LD34, AT6)", () => {
   it("sizes the teams smallest first: with U (3 members) listed before V (1), V keeps its figure and U is over budget", async () => {
     await seedBudgetWorld();
     const { rows } = await statement([...ALL, TEAM_V], "organisation", 15);
@@ -541,7 +541,7 @@ describe("buildStatement: a deterministic read budget (L8 r1 Read budget; LD34, 
   });
 });
 
-describe("buildStatement: errors (L8 r1 Errors; Rule 60.17)", () => {
+describe("buildStatement: errors (Monthly statement (L8) Errors; Rule 60.17)", () => {
   it("a LiteLLM error on a member read gives empty cells and the note LiteLLM unavailable, never the budget note", async () => {
     await seedMonth();
     await seedScenario();
@@ -564,7 +564,7 @@ describe("buildStatement: errors (L8 r1 Errors; Rule 60.17)", () => {
   });
 });
 
-describe("buildStatement: coverage on aggregates (L8 r1 Coverage; App Teams section 4)", () => {
+describe("buildStatement: coverage on aggregates (Monthly statement (L8) Coverage; App Teams section 4)", () => {
   it("a member sum that matched only some members carries 'n of m members matched'; a full match carries none", async () => {
     await seedMonth();
     await seedLinkedMembers("team-v", 1);
@@ -605,7 +605,7 @@ describe("buildStatement: coverage on aggregates (L8 r1 Coverage; App Teams sect
   });
 });
 
-describe("statementCsv: a negative reconciliation is a number (L8 r1 Money; Columns; LT46)", () => {
+describe("statementCsv: a negative reconciliation is a number (Monthly statement (L8) Money; Columns; LT46)", () => {
   it("writes -25.000000 with no apostrophe in the team row and carries it into the department and total rows", async () => {
     await seedMonth();
     // C's gateway slice is 15; LiteLLM reports 40 of Bedrock spend for it.
