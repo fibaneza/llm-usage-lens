@@ -42,7 +42,7 @@ export async function AppHeader({ scope }: { scope?: NavScope } = {}) {
           is a client component embedded in this server header — fine, the
           boundary stays as deep as possible (Rule 60.7). */}
       <div className="flex min-w-0 items-center gap-3 md:flex-auto md:gap-2 lg:gap-3">
-        <PageTitle />
+        <PageTitle scope={scope} />
         {showSync ? <SyncStatusBadge /> : null}
       </div>
 

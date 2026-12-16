@@ -17,6 +17,7 @@ import { isMatrixWriter } from "@/lib/auth/write-policy";
 import { authorizationFor } from "@/lib/litellm/route-guard";
 import { managementAccessFor } from "@/lib/manage-access";
 import { findTeamInScope } from "@/lib/manage/team-scope";
+import { pageMetadata } from "@/lib/nav";
 
 const SKELETON = <Skeleton className="h-40 w-full" />;
 
@@ -105,3 +106,5 @@ export default async function TeamEditPage({
     </div>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/team");

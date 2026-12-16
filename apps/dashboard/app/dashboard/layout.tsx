@@ -83,6 +83,14 @@ export default async function DashboardLayout({
   const defaultPreset = resolveDefaultDateRange(config).value;
   return (
     <DefaultPresetProvider preset={defaultPreset}>
+      {/* WCAG 2.4.1 (Design System - Route-level states, T-UI1-5): the first
+          tab stop; hidden until focused. */}
+      <a
+        href="#main-content"
+        className="bg-primary text-primary-foreground focus-visible:ring-focus-ring rounded-control sr-only z-50 px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus-visible:ring-2 focus-visible:ring-offset-2"
+      >
+        Skip to content
+      </a>
       {/* Rollup queries refetch when a new sync lands; only for callers who
           see the sync status, so no one else gets the extra request. */}
       {scope?.global === true ? <SyncInvalidator /> : null}
@@ -97,7 +105,8 @@ export default async function DashboardLayout({
           <AppHeader scope={scope} />
           <main
             id="main-content"
-            className="w-full flex-1 p-4 md:p-6 min-[90rem]:p-8"
+            tabIndex={-1}
+            className="focus-visible:ring-focus-ring w-full flex-1 p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset md:p-6 min-[90rem]:p-8"
           >
             {children}
           </main>

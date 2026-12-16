@@ -1511,11 +1511,16 @@ Owns `apps/dashboard/app/**` outside `app/api/**`,
 `apps/dashboard/components/**`, `apps/dashboard/e2e/**`, `lib/nav.ts`.
 Design System — *Route-level states* (2026-12-15).
 
-- [ ] UI1 built: the dashboard's own not-found and error pages inside the
+- [x] UI1 built: the dashboard's own not-found and error pages inside the
   shell, a global error page, a document title per page, a skip link, the
   date-range pills at touch size, both hand-built switches on `Switch`
-- [ ] Verify: T-UI1-1 to T-UI1-7 green (Design System — *Route-level
-  states*); the targeted e2e specs; the branch gate; review APPROVE
+- [x] Verify: T-UI1-1 to T-UI1-7 green (Design System — *Route-level
+  states*); the targeted e2e specs; the branch gate; review APPROVE *(2026-12-15:
+  changed tests 57 files, 1210 passed; targeted e2e 205 passed and one
+  refresh-button spec that passed on its own rerun (3 of 3); Opus review
+  REQUEST CHANGES (Account title, titles on landed tabs and detail pages),
+  then delta APPROVE; follow-ups: a typed `NavScope` fixture in
+  `PageTitle.test.tsx` and href assertions in `page-titles.test.ts`)*
 
 ### Queued in this round
 

@@ -2,7 +2,12 @@
 
 import { usePathname } from "next/navigation";
 
-import { isNavItemActive, NAV_ITEMS } from "@/lib/nav";
+import {
+  isNavItemActive,
+  NAV_ITEMS,
+  navGroupsFor,
+  type NavScope,
+} from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 // The descriptive page heading, derived from the active nav item — the page's
@@ -14,14 +19,35 @@ const OFF_RAIL_TITLES: readonly { href: string; title: string }[] = [
   { href: "/dashboard/account", title: "Account" },
 ];
 
-export function PageTitle({ className }: { className?: string }) {
+const NOT_FOUND_TITLE = "Page not found";
+
+// With a scope, a route the caller's nav does not list reads "Page not found",
+// never its real title, so a hidden route leaks nothing (Design System -
+// Route-level states, UI1; Access Control - the hidden 404).
+export function PageTitle({
+  className,
+  scope,
+}: {
+  className?: string;
+  scope?: NavScope;
+}) {
   const pathname = usePathname();
   const active = NAV_ITEMS.find((item) => isNavItemActive(pathname, item.href));
   const offRail = OFF_RAIL_TITLES.find((item) =>
     isNavItemActive(pathname, item.href),
   );
 
-  const title = active?.pageTitle ?? offRail?.title ?? "Dashboard";
+  const visible =
+    !scope ||
+    !active ||
+    navGroupsFor(scope).some((group) =>
+      group.items.some((item) => item.href === active.href),
+    );
+  const title = !visible
+    ? NOT_FOUND_TITLE
+    : (active?.pageTitle ??
+      offRail?.title ??
+      (scope ? NOT_FOUND_TITLE : "Dashboard"));
 
   return (
     <h1

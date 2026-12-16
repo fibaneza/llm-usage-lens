@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { DepartmentDetailContent } from "@/components/departments/DepartmentDetailContent";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireGlobalReader } from "@/lib/usage-access";
+import { pageMetadata } from "@/lib/nav";
 
 type DepartmentDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -19,3 +20,5 @@ export default async function DepartmentDetailPage({
     </Suspense>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/departments");

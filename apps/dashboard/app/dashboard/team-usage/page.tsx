@@ -7,6 +7,7 @@ import { authorizationFor } from "@/lib/litellm/route-guard";
 import { viewableTeams } from "@/lib/litellm/read-views";
 import { managementAccessFor } from "@/lib/manage-access";
 import { scopeLabelFor } from "@/lib/scope-labels";
+import { pageMetadata } from "@/lib/nav";
 
 // Server-side gate (Access Control - MI-D7, T-MI4): the teamUsage flag (every
 // global reader, and a caller with a live admin scope for its teams); everyone
@@ -44,3 +45,5 @@ export default async function TeamUsagePage({
     />
   );
 }
+
+export const metadata = pageMetadata("/dashboard/team-usage");

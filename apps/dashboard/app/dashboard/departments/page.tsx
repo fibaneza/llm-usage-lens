@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { DepartmentsContent } from "@/components/departments/DepartmentsContent";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireGlobalReader } from "@/lib/usage-access";
+import { pageMetadata } from "@/lib/nav";
 
 // Server Component shell (Rule 60.7); the client boundary sits in
 // DepartmentsContent. It reads the URL date range via nuqs (useSearchParams),
@@ -17,3 +18,5 @@ export default async function DepartmentsPage() {
     </Suspense>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/departments");

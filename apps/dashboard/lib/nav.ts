@@ -13,6 +13,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import type { Metadata } from "next";
 
 import type { Scope } from "@/lib/auth/policy";
 
@@ -148,6 +149,20 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap(
   (group) => group.items,
 );
+
+// A page's document title comes from the same source as the top bar's page
+// title; the root layout's template adds the app name (Design System -
+// Route-level states, T-UI1-4). A detail page uses its section's title.
+export function pageMetadata(href: string): Metadata {
+  const item = NAV_ITEMS.find((entry) => entry.href === href);
+  if (!item) throw new Error(`No nav item for ${href}`);
+  return { title: item.pageTitle };
+}
+
+// Routes with no rail item (Account) title their document the same way.
+export function offRailMetadata(title: string): Metadata {
+  return { title };
+}
 
 // Overview owns the exact "/dashboard" path; every other link also matches its
 // nested detail routes (e.g. /dashboard/teams/123 highlights Cost by team).

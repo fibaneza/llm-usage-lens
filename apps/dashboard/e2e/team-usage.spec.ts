@@ -209,7 +209,9 @@ test.describe("Team usage (unit M2, MI-D7)", () => {
     await signInAsTestUser(context, { roles: ["internal-admin"] });
     const response = await page.goto(`${TEAM_USAGE}?team=no-such-team`);
     expect(response?.status()).toBe(404);
-    await expect(page.getByText(/this page could not be found/i)).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("Page not found"),
+    ).toBeVisible();
   });
 
   // Design System - Component Inventory, NativeSelect, T-FX8: a caller's width

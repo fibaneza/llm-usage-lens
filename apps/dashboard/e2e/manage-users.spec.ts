@@ -305,7 +305,9 @@ test.describe("Management -> Users table (unit US1)", () => {
     await signInAsTestUser(context, { roles: ["internal-viewer"] });
     const response = await page.goto("/dashboard/manage/users");
     expect(response?.status()).toBe(404);
-    await expect(page.getByText(/this page could not be found/i)).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("Page not found"),
+    ).toBeVisible();
   });
 
   test("axe is clean and nothing scrolls sideways at 375px with the search results open", async ({

@@ -26,7 +26,7 @@ const jetbrainsMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "LLM Usage Lens",
+  title: { template: "%s · LLM Usage Lens", default: "LLM Usage Lens" },
   description: "AWS Bedrock usage and cost tracking across the organization.",
 };
 

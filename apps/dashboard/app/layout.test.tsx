@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QueryProvider } from "@/components/providers/QueryProvider";
 
-import RootLayout from "./layout";
+import RootLayout, { metadata } from "./layout";
 
 // Source: docs/specs/2026-05-15-design-system.md - Caching Strategy, FU1-D1
 // (T-FU1-1; Access Control - Enforcement, threat of cross-user data): the
@@ -116,5 +116,16 @@ describe("RootLayout keys the QueryProvider by identity (T-FU1-1, FU1-D1)", () =
     authMock.mockRejectedValue(new Error("jwt decode failed"));
     expect(await keyFor()).toBe("anon");
     expect(recordException).toHaveBeenCalledTimes(1);
+  });
+});
+
+// T-UI1-4 (Design System - Route-level states, unit UI1; WCAG 2.4.2): pages set
+// a short title; the root layout adds the app name through a template.
+describe("root metadata (T-UI1-4)", () => {
+  it("has the title template and default", () => {
+    expect(metadata.title).toEqual({
+      template: "%s · LLM Usage Lens",
+      default: "LLM Usage Lens",
+    });
   });
 });

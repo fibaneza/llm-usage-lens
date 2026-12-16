@@ -5,6 +5,7 @@ import { AuditPageContent } from "@/components/manage/AuditPageContent";
 import { AccessSections } from "@/components/settings/access/AccessSections";
 import { loadSettingsAccessViewer } from "@/lib/auth/settings-access";
 import { managementAccessFor } from "@/lib/manage-access";
+import { pageMetadata } from "@/lib/nav";
 
 import {
   stepUpWithCredentials,
@@ -48,3 +49,5 @@ export default async function AuditManagePage() {
     />
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/audit");

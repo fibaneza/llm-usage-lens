@@ -3,6 +3,7 @@ import { ChangePasswordForm } from "@/components/account/ChangePasswordForm";
 import { Panel } from "@/components/display/Panel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AUTH_METHOD_LABELS } from "@/lib/auth/roles";
+import { offRailMetadata } from "@/lib/nav";
 
 // Source: docs/specs/2026-11-10-access-control.md (D30)
 // - "Password users" (POST /api/account/password is for password sessions
@@ -48,3 +49,5 @@ export default async function AccountPage() {
     </div>
   );
 }
+
+export const metadata = offRailMetadata("Account");

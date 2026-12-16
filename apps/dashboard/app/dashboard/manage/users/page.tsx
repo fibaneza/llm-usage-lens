@@ -9,6 +9,7 @@ import { isLiteLLMConfigured } from "@/lib/litellm/client";
 import { enabledOperations } from "@/lib/litellm/read-views";
 import { managementAccessFor } from "@/lib/manage-access";
 import { usersPageAccessFor } from "@/lib/manage-users-access";
+import { pageMetadata } from "@/lib/nav";
 
 import {
   stepUpWithCredentials,
@@ -68,3 +69,5 @@ export default async function UsersManagePage() {
     </div>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/users");

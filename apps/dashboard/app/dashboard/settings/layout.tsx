@@ -8,6 +8,7 @@ import { SettingsTabs } from "@/components/settings/SettingsTabs";
 import { loadSettingsAccessViewer } from "@/lib/auth/settings-access";
 import { managementAccessFor } from "@/lib/manage-access";
 import { settingsTabsFor } from "@/lib/settings-tabs";
+import { pageMetadata } from "@/lib/nav";
 
 // The tab row shows only the tabs the caller can use (Design System "Settings
 // Page"); Settings itself is closed to a lead and a user (slice B2, B2-10). A
@@ -30,3 +31,5 @@ export default async function SettingsLayout({
     </div>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/settings");

@@ -16,6 +16,7 @@ import { authorizationFor } from "@/lib/litellm/route-guard";
 import { managementAccessFor } from "@/lib/manage-access";
 import { findTeamInScope } from "@/lib/manage/team-scope";
 import { scopeLabelFor } from "@/lib/scope-labels";
+import { pageMetadata } from "@/lib/nav";
 
 import {
   stepUpWithCredentials,
@@ -99,3 +100,5 @@ export default async function TeamDetailPage({
     />
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/team");

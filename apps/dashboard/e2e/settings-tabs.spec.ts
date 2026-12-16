@@ -155,7 +155,9 @@ test.describe("settings tabs - a tab the caller cannot use is a 404", () => {
         const before = seen.length;
         const response = await page.goto(url);
         expect(response?.status()).toBe(404);
-        await expect(page.getByText(/could not be found/i)).toBeVisible();
+        await expect(
+          page.getByRole("main").getByText("Page not found"),
+        ).toBeVisible();
         // The refused tab fetched nothing from its own API (Rule 10.3).
         expect(
           seen.slice(before).filter((s) => s.path.startsWith("/api/litellm")),
@@ -168,7 +170,9 @@ test.describe("settings tabs - a tab the caller cannot use is a 404", () => {
     await as(page, "internal-admin", "/dashboard");
     const response = await page.goto(`${BASE}/does-not-exist`);
     expect(response?.status()).toBe(404);
-    await expect(page.getByText(/could not be found/i)).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("Page not found"),
+    ).toBeVisible();
   });
 });
 

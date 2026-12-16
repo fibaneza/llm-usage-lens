@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
+import { pageMetadata } from "@/lib/nav";
 
 import { MeContent } from "./MeContent";
 
@@ -18,3 +19,5 @@ export default function MePage() {
     </div>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/me");

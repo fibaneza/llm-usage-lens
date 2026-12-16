@@ -12,6 +12,7 @@ import { managementAccessFor } from "@/lib/manage-access";
 import { listTeamRows, type TeamListRow } from "@/lib/manage/team-list";
 import { findTeamInScope, teamInScope } from "@/lib/manage/team-scope";
 import { scopeLabelFor } from "@/lib/scope-labels";
+import { pageMetadata } from "@/lib/nav";
 
 // The server's current UTC calendar month, as the statement route judges it.
 const currentUtcMonth = (): string => new Date().toISOString().slice(0, 7);
@@ -94,3 +95,5 @@ async function TeamListSection({
     />
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/team");

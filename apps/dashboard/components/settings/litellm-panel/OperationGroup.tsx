@@ -1,3 +1,5 @@
+import { Switch } from "@/components/ui/switch";
+
 import { OPERATION_INFO } from "./operation-families";
 
 type Op = {
@@ -47,27 +49,15 @@ function OperationRow({
           {op.unavailable ?? (locked ? "Set in config.yaml" : op.source)}
         </span>
         {canEdit ? (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={op.enabled}
+          <Switch
+            checked={op.enabled}
             aria-label={op.name}
             aria-describedby={
               locked ? `litellm-op-source-${op.name}` : undefined
             }
             disabled={pending || locked}
-            onClick={onToggle}
-            className={`focus-visible:ring-focus-ring relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 ${
-              op.enabled ? "bg-primary" : "bg-input"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`bg-background block size-4 rounded-full transition-transform ${
-                op.enabled ? "translate-x-4" : "translate-x-0.5"
-              }`}
-            />
-          </button>
+            onCheckedChange={() => onToggle()}
+          />
         ) : (
           <span className="w-8 text-right">{op.enabled ? "On" : "Off"}</span>
         )}

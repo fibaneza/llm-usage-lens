@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { auth } from "@/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { managementAccessFor } from "@/lib/manage-access";
+import { pageMetadata } from "@/lib/nav";
 
 import { LiteLLMAreaTabs } from "./LiteLLMAreaTabs";
 
@@ -27,3 +28,5 @@ export default async function LiteLLMAreaLayout({
     </div>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/litellm");

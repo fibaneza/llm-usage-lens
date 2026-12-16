@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { managementAccessFor } from "@/lib/manage-access";
-import { withSearchParams } from "@/lib/nav";
+import { withSearchParams, pageMetadata } from "@/lib/nav";
 
 import { LITELLM_AREA_TABS, liteLLMAreaTabHref } from "./litellm-area-tabs";
 
@@ -18,3 +18,5 @@ export default async function LiteLLMAreaIndexPage({
   const first = LITELLM_AREA_TABS[0];
   redirect(withSearchParams(liteLLMAreaTabHref(first.id), await searchParams));
 }
+
+export const metadata = pageMetadata("/dashboard/manage/litellm");

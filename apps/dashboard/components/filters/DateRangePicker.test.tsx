@@ -257,3 +257,19 @@ describe("DateRangePicker", () => {
     });
   });
 });
+
+// T-UI1-6 (Design System - Route-level states, unit UI1; Layout): the preset
+// pills use the control height on desktop and the 44px touch target below md,
+// like Button and PageTabs.
+describe("DateRangePicker touch size (T-UI1-6)", () => {
+  it.each(["7D — last 7 days", "30D — last 30 days", "90D — last 90 days"])(
+    "the %s pill carries the control height and the touch floor",
+    (name) => {
+      renderWithUrl({});
+      const pill = screen.getByRole("button", { name });
+      expect(pill).toHaveClass("h-8");
+      expect(pill).toHaveClass("max-md:min-h-touch");
+      expect(pill).not.toHaveClass("h-7");
+    },
+  );
+});

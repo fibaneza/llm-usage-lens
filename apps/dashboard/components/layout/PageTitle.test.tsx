@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { NavScope } from "@/lib/nav";
+
 import { PageTitle } from "./PageTitle";
 
 const mockUsePathname = vi.fn<() => string>();
@@ -29,5 +31,34 @@ describe("PageTitle", () => {
     render(<PageTitle />);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
+  });
+
+  // UI1 B1 / W2 (Design System - Route-level states; Account Page): with a scope
+  // the off-rail Account route still reads "Account"; a route the caller's nav
+  // does not list reads "Page not found", never its real title.
+  describe("with a nav scope (UI1)", () => {
+    const noAccess = {
+      roles: [],
+      isLead: false,
+      isMember: false,
+    } as unknown as NavScope;
+
+    it("/dashboard/account reads Account for a scoped caller (B1)", () => {
+      mockUsePathname.mockReturnValue("/dashboard/account");
+      render(<PageTitle scope={noAccess} />);
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Account",
+      );
+    });
+
+    it("a hidden route reads Page not found, not its title (W2)", () => {
+      mockUsePathname.mockReturnValue("/dashboard/manage/audit");
+      render(<PageTitle scope={noAccess} />);
+
+      const h1 = screen.getByRole("heading", { level: 1 });
+      expect(h1).toHaveTextContent("Page not found");
+      expect(h1).not.toHaveTextContent("Audit log");
+    });
   });
 });

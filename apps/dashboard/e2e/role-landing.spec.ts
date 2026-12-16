@@ -215,7 +215,9 @@ async function expectSidebarAndWalk(page: Page, groups: Group[]) {
 async function expectNotFound(page: Page, path: string) {
   const response = await page.goto(path);
   expect(response?.status(), `${path} status`).toBe(404);
-  await expect(page.getByText(/this page could not be found/i)).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Page not found"),
+  ).toBeVisible();
 }
 
 const HIDDEN_USAGE_PATHS = [
@@ -227,6 +229,49 @@ const HIDDEN_USAGE_PATHS = [
   "/dashboard/services",
   "/dashboard/users",
 ];
+
+// T-UI1-1 (Design System - Route-level states, unit UI1): the not-found page
+// reads the same for a missing route and for one hidden from the caller's role,
+// renders inside the shell, and offers one way back.
+async function expectUi1NotFoundPage(page: Page) {
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page not found" }),
+  ).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByText("Page not found")).toBeVisible();
+  await expect(
+    main.getByText(
+      "This page does not exist, or you do not have access to it.",
+    ),
+  ).toBeVisible();
+  await expect(main.getByRole("link")).toHaveCount(1);
+  await expect(
+    main.getByRole("link", { name: "Go to Overview" }),
+  ).toBeVisible();
+  await expect(primaryNav(page)).toBeVisible();
+}
+
+test.describe("not-found page (T-UI1-1)", () => {
+  test("a missing /dashboard route shows the not-found page inside the shell", async ({
+    context,
+    page,
+  }) => {
+    await open(page, context, byName("internal-admin"), "/dashboard");
+    const response = await page.goto("/dashboard/no-such-page");
+    expect(response?.status()).toBe(404);
+    await expectUi1NotFoundPage(page);
+  });
+
+  test("a route hidden from the member's role shows the same page", async ({
+    context,
+    page,
+  }) => {
+    await open(page, context, byName("member"), "/dashboard");
+    const response = await page.goto("/dashboard/ranking");
+    expect(response?.status()).toBe(404);
+    await expectUi1NotFoundPage(page);
+  });
+});
 
 test.describe("journey: admin", () => {
   test("lands on Cost overview, sees every group, every link opens its page, sync status is in the top bar", async ({

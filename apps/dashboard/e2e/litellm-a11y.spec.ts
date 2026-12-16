@@ -513,7 +513,9 @@ test.describe("axe per role and dialog state (L5 Accessibility floor)", () => {
     await mockApi(page, { teams: [] });
     const response = await page.goto("/dashboard/manage/team");
     expect(response?.status()).toBe(404);
-    await expect(page.getByText(/this page could not be found/i)).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("Page not found"),
+    ).toBeVisible();
     await expectNoBlockingViolations(page);
   });
 

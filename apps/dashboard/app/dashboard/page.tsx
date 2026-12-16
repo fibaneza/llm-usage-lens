@@ -8,7 +8,7 @@ import { scopeFor } from "@/lib/api/scoped-rollups";
 import { getAppConfig } from "@/lib/config/app-config";
 import { resolveDefaultDateRange } from "@/lib/config/resolvers";
 import { resolveUrlRange } from "@/lib/date-range";
-import { landingPathFor } from "@/lib/nav";
+import { landingPathFor, pageMetadata } from "@/lib/nav";
 
 import { OverviewPrefetch } from "./overview-prefetch";
 
@@ -55,3 +55,5 @@ export default async function OverviewPage({
     </div>
   );
 }
+
+export const metadata = pageMetadata("/dashboard");

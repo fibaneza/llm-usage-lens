@@ -8,6 +8,7 @@ import { parsePageIdParam } from "@/lib/api/id-param";
 import { managementAccessFor } from "@/lib/manage-access";
 import { withLiteLLMSuggestion } from "@/lib/manage/litellm-email-suggestion";
 import { loadIdentityDetail } from "@/lib/manage/user-detail";
+import { pageMetadata } from "@/lib/nav";
 
 import {
   stepUpWithCredentials,
@@ -47,3 +48,5 @@ export default async function UserDetailPage({
     />
   );
 }
+
+export const metadata = pageMetadata("/dashboard/manage/users");

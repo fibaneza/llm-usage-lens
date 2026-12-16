@@ -9,6 +9,7 @@ import {
   isNavItemActive,
   landingPathFor,
   navGroupsFor,
+  pageMetadata,
 } from "./nav";
 import type { ManagementNav, NavGroup, NavScope } from "./nav";
 
@@ -524,4 +525,16 @@ describe("isNavItemActive", () => {
       isNavItemActive("/dashboard/manage/team", "/dashboard/manage/team"),
     ).toBe(true);
   });
+});
+
+// T-UI1-4 (Design System - Route-level states, unit UI1): a page's document
+// title comes from the same source as the top bar's page title; the root
+// layout's template adds the app name. The helper is `pageMetadata(href)`.
+describe("pageMetadata (T-UI1-4)", () => {
+  it.each(NAV_ITEMS.map((item) => [item.href, item.pageTitle] as const))(
+    "%s has the document title %s",
+    (href, pageTitle) => {
+      expect(pageMetadata(href)).toEqual({ title: pageTitle });
+    },
+  );
 });

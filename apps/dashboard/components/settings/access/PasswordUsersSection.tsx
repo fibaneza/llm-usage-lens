@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -54,7 +55,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
 import { fetchApi, mutateApi } from "@/lib/query/fetch-api";
 import { sectionData } from "@/lib/query/section-data";
 import { queryKeys } from "@/lib/query/keys";
@@ -310,29 +310,15 @@ function PasswordSignInSwitch({
   return (
     <div className="flex max-w-[72ch] flex-col gap-2">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={state.enabled}
+        <Switch
+          checked={state.enabled}
           aria-labelledby="password-sign-in-label"
           disabled={!canEdit || toggle.isPending}
-          onClick={() => {
+          onCheckedChange={() => {
             toggle.reset();
             toggle.mutate({ enabled: !state.enabled, version: state.version });
           }}
-          className={cn(
-            "focus-visible:ring-focus-ring relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent transition-colors outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50",
-            state.enabled ? "bg-primary" : "bg-input",
-          )}
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "bg-background pointer-events-none block size-5 rounded-full shadow transition-transform",
-              state.enabled ? "translate-x-5" : "translate-x-0.5",
-            )}
-          />
-        </button>
+        />
         <span id="password-sign-in-label" className="text-sm font-medium">
           Password sign-in
         </span>

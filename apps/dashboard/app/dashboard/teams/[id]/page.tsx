@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { TeamDetailContent } from "@/components/teams/TeamDetailContent";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireGlobalReader } from "@/lib/usage-access";
+import { pageMetadata } from "@/lib/nav";
 
 type TeamDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -17,3 +18,5 @@ export default async function TeamDetailPage({ params }: TeamDetailPageProps) {
     </Suspense>
   );
 }
+
+export const metadata = pageMetadata("/dashboard/teams");

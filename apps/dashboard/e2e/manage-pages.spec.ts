@@ -394,7 +394,9 @@ test.describe("retired /dashboard/litellm redirects", () => {
     await signInAsTestUser(context, { roles: ["internal-viewer"] });
     await page.goto("/dashboard/litellm?tab=organisation");
 
-    await expect(page.getByText(/this page could not be found/i)).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("Page not found"),
+    ).toBeVisible();
   });
 });
 
