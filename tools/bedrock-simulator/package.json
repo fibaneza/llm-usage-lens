@@ -18,17 +18,17 @@
     "hooks:uninstall": "rm -f ../../.git/hooks/pre-push && echo 'pre-push hook removed'"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.164",
-    "@types/node": "^26.6.11",
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "typescript": "^6.0.3",
-    "vite": "^8.4.0",
+    "vite": "^8.4.3",
     "vitest": "^5.1.1"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock": "^3.1185.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.1185.0",
-    "@aws-sdk/client-sts": "^3.1185.0",
+    "@aws-sdk/client-bedrock": "^3.1189.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
+    "@aws-sdk/client-sts": "^3.1189.0",
     "zod": "^4.6.7"
   }
 }
