@@ -71,7 +71,7 @@ rates go to stderr). Nova models are in the `AmazonBedrock` offer, not
 `--offer amazon` (PR1b-D2). Confirm each number against the pricing page, then append the
 entries; never edit an existing one.
 
-**Lambda config:** Node.js 24.x on arm64, 5-minute timeout, 512 MB, reserved
+**Lambda config:** Node.js 26.x on arm64 (was 24.x until 2026-12-30), 5-minute timeout, 512 MB, reserved
 concurrency 1 (two hourly runs never overlap), no automatic retry of a failed
 run (the next hourly run re-collects today, and the next daily cost run at 12:00 UTC the last three UTC days; amended 2026-12-14, CE1).
 

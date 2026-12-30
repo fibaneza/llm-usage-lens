@@ -103,7 +103,7 @@ Single SAM stack `bedrock-simulator`. All resources in the sandbox member accoun
 
 | Resource | Purpose | Key properties |
 |---|---|---|
-| `SimulatorLambda` | Reads the invocation payload, fans out InvokeModel calls | Node.js 22, ARM64, 512 MB, 5 min timeout |
+| `SimulatorLambda` | Reads the invocation payload, fans out InvokeModel calls | Node.js 26 (`nodejs26.x`; was Node.js 22 until 2026-12-30, user; the bundle keeps `@aws-sdk/*` external and uses the runtime's SDK), ARM64, 512 MB, 5 min timeout |
 | `SimulatorLambdaRole` | Lambda execution role | Permits `sts:AssumeRole` on the three `SimUserRole-*` ARNs only; `logs:CreateLogStream` + `PutLogEvents` on its own log group. No Bedrock perms |
 | `SimUserRole-engineering` / `-research` / `-marketing` | The three "user" roles the Lambda assumes per call. Each one's name appears in CloudTrail `userIdentity.sessionIssuer.userName` | Trust policy: `SimulatorLambdaRole`'s ARN as `Principal.AWS`. Inline policy: `bedrock:InvokeModel` + `InvokeModelWithResponseStream` + `ApplyGuardrail`, Resource-scoped to the foundation models, inference profiles, and guardrail created in this stack (no wildcards) |
 | `InferenceProfile-chat` / `-summarizer` / `-translator` | Customer application inference profiles, tagged `service=<name>` per `docs/specs/2026-05-15-system-architecture.md:27` | Each wraps either a foundation model ID or a system cross-region profile (see "Cross-region wrapper compatibility" below) |

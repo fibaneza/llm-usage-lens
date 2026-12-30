@@ -237,13 +237,13 @@ describe.each(["dev", "prod"] as const)(
   (env) => {
     const template = synthCollector(env);
 
-    it("T-CL29: 5-minute timeout, 512 MB, reserved concurrency 1, Node.js 24", () => {
+    it("T-CL29: 5-minute timeout, 512 MB, reserved concurrency 1, Node.js 26 (System Architecture - Runtime)", () => {
       template.hasResourceProperties("AWS::Lambda::Function", {
         FunctionName: `llm-usage-lens-${env}-collector`,
         Timeout: 300,
         MemorySize: 512,
         ReservedConcurrentExecutions: 1,
-        Runtime: "nodejs24.x",
+        Runtime: "nodejs26.x",
         Architectures: ["arm64"],
       });
     });
