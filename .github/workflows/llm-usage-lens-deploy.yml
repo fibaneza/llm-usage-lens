@@ -93,7 +93,7 @@ jobs:
     # Runs after a successful foundation job, or alone when it was skipped
     # (stacks = dashboard); never after the foundation job failed.
     if: >-
-      always() && github.ref == 'refs/heads/main' && inputs.stacks != 'foundation' &&
+      !cancelled() && github.ref == 'refs/heads/main' && inputs.stacks != 'foundation' &&
       (needs.foundation.result == 'success' || needs.foundation.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 45

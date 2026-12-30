@@ -49,7 +49,7 @@ ROLE_NAME="llm-usage-lens-${APP_ENV}-deployer"
 REPO="llm-usage-lens"
 
 if [[ "$DELETE" == true ]]; then
-  exec "$ENGINE" --role-name "$ROLE_NAME" "${PROFILE_ARGS[@]}" --delete
+  exec "$ENGINE" --role-name "$ROLE_NAME" ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} --delete
 fi
 
 if [[ -z "$OWNER" ]]; then
@@ -66,7 +66,7 @@ sed -e "s|__ENV__|${APP_ENV}|g" "$POLICY_FILE" > "$POLICY_TMP"
 
 "$ENGINE" \
   --role-name "$ROLE_NAME" \
-  "${PROFILE_ARGS[@]}" \
+  ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
   --region ap-southeast-2 \
   --owner "$OWNER" \
   --repo "$REPO" \

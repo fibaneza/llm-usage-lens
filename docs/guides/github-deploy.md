@@ -74,8 +74,10 @@ the Lambda concurrency quota above 10 ([collector-deployment.md](collector-deplo
 
 ## 2. GitHub setup
 
-1. **Settings → Environments**: create `dev` (and `prod` later). On `prod`,
-   add **Required reviewers** and limit deployment branches to `main`.
+1. **Settings → Environments**: create `dev` (and `prod` later). On both,
+   limit deployment branches to `main` (the environment's own guard, which
+   also covers the older in-stack CI role). On `prod`, also add **Required
+   reviewers**.
 2. **Settings → Secrets and variables → Actions → Variables** (on the
    environment, so `dev` and `prod` can differ). No secrets are needed.
 
