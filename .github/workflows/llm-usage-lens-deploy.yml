@@ -1,9 +1,17 @@
-name: "llm-usage-lens: deploy - dashboard"
+name: "llm-usage-lens: deploy"
 
-# Builds the dashboard image, pushes it to ECR and deploys the DashboardServiceStack only.
-# The FoundationStack is deployed once by the user, never from CI.
-# Running this workflow is a user action (workflow_dispatch).
-# Source: docs/specs/2026-11-10-platform.md - IaC layout.
+# Deploys LLM Usage Lens from GitHub, signing in to AWS through GitHub OIDC
+# (no static AWS keys, Rule 50.1). Running it is a user action (workflow_dispatch).
+#
+#   stacks = dashboard   build and push the image, deploy the DashboardServiceStack
+#   stacks = foundation  deploy the FoundationStack, then the CollectorStack when enabled
+#   stacks = all         foundation, then dashboard
+#
+# The role it assumes (vars.DEPLOY_ROLE_ARN) is created once, out of band, by
+# .github/scripts/aws/create-llm-usage-lens-deployer-role.sh, so the very first
+# deploy can run from here. The CDK context is built by
+# .github/scripts/deploy/cdk-deploy.sh from the variables below.
+# Source: docs/specs/2026-11-10-platform.md - "Deploy from GitHub" (GD-D1 to GD-D7).
 
 on:
   workflow_dispatch:
@@ -12,6 +20,12 @@ on:
         description: Target environment
         type: choice
         options: [dev, prod]
+        required: true
+      stacks:
+        description: What to deploy
+        type: choice
+        options: [dashboard, foundation, all]
+        default: dashboard
         required: true
 
 concurrency:
@@ -22,16 +36,68 @@ permissions:
   id-token: write # OIDC token for role assumption; no static AWS keys (Rule 50.1)
   contents: read
 
+env:
+  APP_ENV: ${{ inputs.environment }}
+  AWS_REGION: ap-southeast-2
+  # The CDK context (cdk-deploy.sh). Plain variables only; the deployer role
+  # cannot read SSM secrets.
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  VPC_ID: ${{ vars.VPC_ID }}
+  AVAILABILITY_ZONES: ${{ vars.AVAILABILITY_ZONES }}
+  PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
+  CERTIFICATE_ARN: ${{ vars.CERTIFICATE_ARN }}
+  DASHBOARD_HOSTNAME: ${{ vars.DASHBOARD_HOSTNAME }}
+  ALARM_TOPIC_ARN: ${{ vars.ALARM_TOPIC_ARN }}
+  ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+  ENTRA_ISSUER: ${{ vars.ENTRA_ISSUER }}
+  MASTER_USERNAME: ${{ vars.MASTER_USERNAME }}
+  GITHUB_REPOSITORY_NAME: ${{ github.repository }}
+  LISTENER_ARN: ${{ vars.LISTENER_ARN }}
+  LISTENER_RULE_PRIORITY: ${{ vars.LISTENER_RULE_PRIORITY }}
+  ALB_SECURITY_GROUP_ID: ${{ vars.ALB_SECURITY_GROUP_ID }}
+  COMPANY_CIDRS: ${{ vars.COMPANY_CIDRS }}
+  OPS_ROLE_ARN: ${{ vars.OPS_ROLE_ARN }}
+  DYNAMODB_VPC_ENDPOINT_ID: ${{ vars.DYNAMODB_VPC_ENDPOINT_ID }}
+  LITELLM_ALLOWED_HOSTS: ${{ vars.LITELLM_ALLOWED_HOSTS }}
+  LITELLM_USER_SYNC_SCHEDULE: ${{ vars.LITELLM_USER_SYNC_SCHEDULE }}
+  # Compiled into the client bundle, so the image is per prefix (Platform BP-D6).
+  BASE_PATH: ${{ vars.BASE_PATH }}
+  COLLECTOR_ENABLED: ${{ vars.COLLECTOR_ENABLED }}
+  COST_EXPLORER_ROLE_ARN: ${{ vars.COST_EXPLORER_ROLE_ARN }}
+  EVENT_DATA_STORE_ID: ${{ vars.EVENT_DATA_STORE_ID }}
+  ROLLUP_RETENTION_DAYS: ${{ vars.ROLLUP_RETENTION_DAYS }}
+
 jobs:
-  deploy:
-    name: deploy ${{ inputs.environment }}
-    if: github.ref == 'refs/heads/main'
+  foundation:
+    name: foundation ${{ inputs.environment }}
+    if: github.ref == 'refs/heads/main' && inputs.stacks != 'dashboard'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ inputs.environment }}
-    env:
-      APP_ENV: ${{ inputs.environment }}
-      AWS_REGION: ap-southeast-2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/node-setup
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - name: Deploy FoundationStack and CollectorStack
+        run: .github/scripts/deploy/cdk-deploy.sh foundation
+
+  dashboard:
+    name: dashboard ${{ inputs.environment }}
+    needs: foundation
+    # Runs after a successful foundation job, or alone when it was skipped
+    # (stacks = dashboard); never after the foundation job failed.
+    if: >-
+      always() && github.ref == 'refs/heads/main' && inputs.stacks != 'foundation' &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/node-setup
@@ -48,73 +114,17 @@ jobs:
       - name: Build and push image
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
-          # The CI role cannot read SSM, so the repository name is a variable.
+          # Optional override; otherwise the FoundationStack's non-secret SSM
+          # parameter names the repository (GD-D5).
           ECR_REPOSITORY_NAME: ${{ vars.ECR_REPOSITORY_NAME }}
-          # Compiled into the client bundle, so the image is per prefix (Platform BP-D6).
-          BASE_PATH: ${{ vars.BASE_PATH }}
         run: |
           set -euo pipefail
+          if [ -z "${ECR_REPOSITORY_NAME}" ]; then
+            ECR_REPOSITORY_NAME="$(aws ssm get-parameter --name "/llm-usage-lens/${APP_ENV}/infra/repository-name" --query Parameter.Value --output text)"
+          fi
           IMAGE="${REGISTRY}/${ECR_REPOSITORY_NAME}:${GITHUB_SHA}"
           docker build -f apps/dashboard/Dockerfile \
             --build-arg "NEXT_PUBLIC_BASE_PATH=${BASE_PATH}" -t "$IMAGE" .
           docker push "$IMAGE"
       - name: Deploy DashboardServiceStack
-        env:
-          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-          VPC_ID: ${{ vars.VPC_ID }}
-          AVAILABILITY_ZONES: ${{ vars.AVAILABILITY_ZONES }}
-          PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
-          CERTIFICATE_ARN: ${{ vars.CERTIFICATE_ARN }}
-          DASHBOARD_HOSTNAME: ${{ vars.DASHBOARD_HOSTNAME }}
-          ALARM_TOPIC_ARN: ${{ vars.ALARM_TOPIC_ARN }}
-          ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
-          ENTRA_ISSUER: ${{ vars.ENTRA_ISSUER }}
-          MASTER_USERNAME: ${{ vars.MASTER_USERNAME }}
-          GITHUB_REPOSITORY_NAME: ${{ github.repository }}
-          LISTENER_ARN: ${{ vars.LISTENER_ARN }}
-          LISTENER_RULE_PRIORITY: ${{ vars.LISTENER_RULE_PRIORITY }}
-          ALB_SECURITY_GROUP_ID: ${{ vars.ALB_SECURITY_GROUP_ID }}
-          COMPANY_CIDRS: ${{ vars.COMPANY_CIDRS }}
-          LITELLM_ALLOWED_HOSTS: ${{ vars.LITELLM_ALLOWED_HOSTS }}
-          LITELLM_USER_SYNC_SCHEDULE: ${{ vars.LITELLM_USER_SYNC_SCHEDULE }}
-          BASE_PATH: ${{ vars.BASE_PATH }}
-        run: |
-          set -euo pipefail
-          if [ -n "${LISTENER_ARN}" ]; then
-            LB_ARGS=(-c "listenerArn=${LISTENER_ARN}" -c "listenerRulePriority=${LISTENER_RULE_PRIORITY}" -c "albSecurityGroupId=${ALB_SECURITY_GROUP_ID}")
-          else
-            LB_ARGS=(-c "companyCidrs=${COMPANY_CIDRS}")
-          fi
-          if [ -n "${ENTRA_CLIENT_ID}" ]; then
-            ENTRA_ARGS=(-c "entraClientId=${ENTRA_CLIENT_ID}" -c "entraIssuer=${ENTRA_ISSUER}")
-          else
-            ENTRA_ARGS=()
-          fi
-          OPTIONAL_ARGS=()
-          if [ -n "${LITELLM_ALLOWED_HOSTS}" ]; then
-            OPTIONAL_ARGS+=(-c "litellmAllowedHosts=${LITELLM_ALLOWED_HOSTS}")
-          fi
-          if [ -n "${LITELLM_USER_SYNC_SCHEDULE}" ]; then
-            OPTIONAL_ARGS+=(-c "litellmUserSyncSchedule=${LITELLM_USER_SYNC_SCHEDULE}")
-          fi
-          if [ -n "${BASE_PATH}" ]; then
-            OPTIONAL_ARGS+=(-c "basePath=${BASE_PATH}")
-          fi
-          pnpm --filter @llm-usage-lens/infra exec cdk deploy \
-            "LlmUsageLens-${APP_ENV}-App" \
-            --exclusively \
-            --require-approval never \
-            -c "env=${APP_ENV}" \
-            -c "account=${AWS_ACCOUNT_ID}" \
-            -c "vpcId=${VPC_ID}" \
-            -c "availabilityZones=${AVAILABILITY_ZONES}" \
-            -c "privateSubnetIds=${PRIVATE_SUBNET_IDS}" \
-            -c "certificateArn=${CERTIFICATE_ARN}" \
-            -c "dashboardHostname=${DASHBOARD_HOSTNAME}" \
-            -c "alarmTopicArn=${ALARM_TOPIC_ARN}" \
-            -c "masterUsername=${MASTER_USERNAME}" \
-            -c "githubRepository=${GITHUB_REPOSITORY_NAME}" \
-            -c "imageTag=${GITHUB_SHA}" \
-            "${LB_ARGS[@]}" \
-            "${ENTRA_ARGS[@]}" \
-            "${OPTIONAL_ARGS[@]}"
+        run: .github/scripts/deploy/cdk-deploy.sh dashboard

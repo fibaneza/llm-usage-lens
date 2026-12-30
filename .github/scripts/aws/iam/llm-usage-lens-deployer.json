@@ -1,0 +1,40 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AssumeCdkBootstrapRoles",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": [
+        "arn:__PARTITION__:iam::__ACCOUNT_ID__:role/cdk-hnb659fds-deploy-role-__ACCOUNT_ID__-__REGION__",
+        "arn:__PARTITION__:iam::__ACCOUNT_ID__:role/cdk-hnb659fds-file-publishing-role-__ACCOUNT_ID__-__REGION__",
+        "arn:__PARTITION__:iam::__ACCOUNT_ID__:role/cdk-hnb659fds-image-publishing-role-__ACCOUNT_ID__-__REGION__",
+        "arn:__PARTITION__:iam::__ACCOUNT_ID__:role/cdk-hnb659fds-lookup-role-__ACCOUNT_ID__-__REGION__"
+      ]
+    },
+    {
+      "Sid": "EcrLogin",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "EcrPushDashboardImage",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:InitiateLayerUpload",
+        "ecr:UploadLayerPart",
+        "ecr:CompleteLayerUpload",
+        "ecr:PutImage"
+      ],
+      "Resource": "arn:__PARTITION__:ecr:__REGION__:__ACCOUNT_ID__:repository/llmusagelens-__ENV__-infra-*"
+    },
+    {
+      "Sid": "ReadRepositoryName",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:__PARTITION__:ssm:__REGION__:__ACCOUNT_ID__:parameter/llm-usage-lens/__ENV__/infra/repository-name"
+    }
+  ]
+}

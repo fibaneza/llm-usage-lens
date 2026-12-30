@@ -260,10 +260,10 @@ shared and stays.
 
 ## 7. CI/CD
 
-Not built. The dashboard's deploy workflow (`llm-usage-lens-deploy.yml`) deploys
-the DashboardServiceStack only; a collector deploy job, with its own OIDC role
-scoped to the CollectorStack, is part of the Phase 6 deploy tasks
-(implementation-phases — Phase 6 *Tasks*).
+Built 2026-12-30 (unit GD1): the deploy workflow's `foundation` job deploys
+the FoundationStack and the CollectorStack, through the out-of-band
+`llm-usage-lens-<env>-deployer` role (Platform — GD-D4). Running it is the
+user's action; runbook [github-deploy.md](github-deploy.md).
 
 ---
 

@@ -17,6 +17,7 @@ Related documents:
 | [dashboard-deployment.md](dashboard-deployment.md) | The dashboard (DashboardServiceStack) and the CDK context you share with it |
 | [collector-local-run.md](collector-local-run.md) | Running the real adapters on your laptop against DynamoDB Local, before any deploy |
 | [operations.md](operations.md) | Alarms, redeploy, rotation after go-live |
+| [github-deploy.md](github-deploy.md) | Steps 3 and 5 from GitHub Actions instead of your machine (`stacks = foundation`) |
 
 ## What gets deployed where
 
