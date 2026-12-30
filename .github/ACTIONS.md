@@ -5,7 +5,7 @@ This folder holds the project's GitHub-side automation.
 | File | Trigger | Purpose |
 | --- | --- | --- |
 | [`workflows/llm-usage-lens-build.yml`](workflows/llm-usage-lens-build.yml) | Push to `main`; pull request | Dashboard CI: `quality` (lint, format, typecheck, gitleaks), then `test` (Vitest against DynamoDB Local, one coverage run: a summary table in the run summary and the `coverage-lcov` artifact kept 14 days, no threshold; TH1-D1), `build` (`pnpm build:ci`), `e2e` (headless Playwright, both projects, production servers, against DynamoDB Local) and `e2e-dev` (the dev-login specs on `next dev`) in parallel |
-| [`workflows/llm-usage-lens-deploy.yml`](workflows/llm-usage-lens-deploy.yml) | `workflow_dispatch` (environment = dev or prod) | Builds the dashboard image, pushes it to ECR (tag = commit SHA) and runs `cdk deploy` of the DashboardServiceStack only, assuming `vars.DEPLOY_ROLE_ARN` via GitHub OIDC (no static keys). Never deploys the FoundationStack. **Running it is a user action.** |
+| [`workflows/llm-usage-lens-deploy.yml`](workflows/llm-usage-lens-deploy.yml) | `workflow_dispatch` (environment = dev or prod; stacks = dashboard, foundation or all) | `foundation` deploys the FoundationStack and, when enabled, the CollectorStack; `dashboard` builds the image, pushes it to ECR (tag = commit SHA) and deploys the DashboardServiceStack. Assumes `vars.DEPLOY_ROLE_ARN` (the out-of-band `llm-usage-lens-<env>-deployer`) via GitHub OIDC (no static keys). **Running it is a user action.** Runbook: [github-deploy.md](../docs/guides/github-deploy.md) |
 | [`workflows/claude-pr-review.yml`](workflows/claude-pr-review.yml) | Pull request events | Inline review comments + PR comment with HIGH/MEDIUM security findings; HIGH findings submit a REQUEST_CHANGES review and fail the check |
 | [`workflows/claude-code-review.yml`](workflows/claude-code-review.yml) | Push of release tags (`v*`, `*-rc*`, `*-beta*`) and `workflow_dispatch` | Release audit (code review + security) scoped to commits since the previous release tag; files GitHub issues for HIGH/MEDIUM security and HIGH code-review findings |
 | [`workflows/bedrock-simulator-build.yml`](workflows/bedrock-simulator-build.yml) | `workflow_dispatch`; `release: published` | Builds the simulator SAM artifact. `gate` (typecheck + tests + `sam validate`) and `deps` (freshness/duplicates report + **blocking `pnpm audit`**) run in parallel; `build` needs both, so a vulnerability blocks the artifact. pnpm store cached. Touches no AWS |
@@ -174,25 +174,27 @@ flowchart LR
 
 ### `llm-usage-lens-deploy.yml` configuration
 
-The job runs in the GitHub Environment named by the `environment` input
-(`dev` or `prod`) and reads only repository or environment **variables**
-(no secrets; the CI role cannot read SSM secrets): `DEPLOY_ROLE_ARN`,
-`AWS_ACCOUNT_ID`, `VPC_ID`, `AVAILABILITY_ZONES`, `PRIVATE_SUBNET_IDS`,
-`CERTIFICATE_ARN`, `DASHBOARD_HOSTNAME`, `ALARM_TOPIC_ARN`,
-`ECR_REPOSITORY_NAME`, `ENTRA_CLIENT_ID` (Entra application ID), `ENTRA_ISSUER`
-(`https://login.microsoftonline.com/<tenant>/v2.0`), and either `LISTENER_ARN` + `LISTENER_RULE_PRIORITY` +
-`ALB_SECURITY_GROUP_ID` (import mode) or `COMPANY_CIDRS` (create mode). The
-deploy role is created by the DashboardServiceStack and trusts the account's existing
-GitHub OIDC provider (adding that provider if absent is a user action), so
-the first DashboardServiceStack deploy is run by the user locally. The role trust is
-scoped to `repo:<owner/repo>:environment:<env>`, so GitHub environments named
-`dev` and `prod` **must exist** (add required-reviewer protection rules on
-`prod`). The role assumes the CDK bootstrap deploy role, so run
-`cdk bootstrap` with a scoped `--cloudformation-execution-policies`, not
-`AdministratorAccess`; otherwise CI inherits that breadth (recorded residual
-risk). Source:
-[Platform spec](../docs/specs/2026-11-10-platform.md) and the
-[operations guide](../docs/guides/operations.md).
+The jobs run in the GitHub Environment named by the `environment` input
+(`dev` or `prod`), from `main` only, and read only repository or environment
+**variables** (no secrets; the deployer role cannot read SSM secrets). The
+full variable list and the first-deploy order are in
+[docs/guides/github-deploy.md](../docs/guides/github-deploy.md);
+`.github/scripts/deploy/cdk-deploy.sh` turns them into the CDK context and
+passes every key on every deploy (Platform — GD-D3).
+
+The role (`DEPLOY_ROLE_ARN`) is `llm-usage-lens-<env>-deployer`, created once
+per environment, outside every stack, by
+`.github/scripts/aws/create-llm-usage-lens-deployer-role.sh` (which also adds
+the account's GitHub OIDC provider when missing), so the first deploy can run
+from GitHub. Its trust is pinned to `repo:<owner/repo>:environment:<env>` and
+to this workflow on `refs/heads/main`, so GitHub environments named `dev` and
+`prod` **must exist** (add required-reviewer protection rules on `prod`). It
+can assume the CDK bootstrap roles, push to the environment's ECR repository
+and read that repository's name, nothing else; CloudFormation runs as the
+bootstrap roles, so run `cdk bootstrap` with a scoped
+`--cloudformation-execution-policies`, not `AdministratorAccess`; otherwise CI
+inherits that breadth (recorded residual risk). Source:
+[Platform spec — *Deploy from GitHub*](../docs/specs/2026-11-10-platform.md).
 
 ---
 

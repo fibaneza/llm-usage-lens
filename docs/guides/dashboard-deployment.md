@@ -5,6 +5,9 @@ Operational runbook for building and deploying the Next.js dashboard
 This replaces the Netlify runbook (retired 2026-11-10, Phase 4R.P).
 
 > Source of truth: the [Platform spec](../specs/2026-11-10-platform.md).
+> **To deploy from GitHub Actions instead of your machine**, follow
+> [github-deploy.md](github-deploy.md) (Platform — GD-D1 to GD-D7); this guide
+> stays the reference for the inputs, secrets and sign-in.
 > Day-two procedures (alarms, rotation, undeploy) are in
 > [operations.md](operations.md). **Deploying is always a user action**;
 > agents run `cdk synth` only and never call AWS.
@@ -138,9 +141,9 @@ Order: FoundationStack, then DashboardServiceStack.
 2. Create the two secrets (section 4).
 3. Build and push the image, then deploy the DashboardServiceStack. Locally:
    `docker build -f apps/dashboard/Dockerfile -t <repo-uri>:<tag> .`, `docker push`, then
-   `cdk deploy LlmUsageLens-<env>-App --exclusively -c imageTag=<tag> ...`. The first DashboardServiceStack deploy
-   also creates the CI deploy role; later deploys can run the
-   `llm-usage-lens-deploy.yml` workflow (see [ACTIONS.md](../../.github/ACTIONS.md)).
+   `cdk deploy LlmUsageLens-<env>-App --exclusively -c imageTag=<tag> ...`. Or
+   run every step of this section from GitHub with the
+   `llm-usage-lens-deploy.yml` workflow ([github-deploy.md](github-deploy.md)).
 4. Create the internal DNS record: `<dashboardHostname>` to the ALB
    (CNAME or alias). In create mode the ALB DNS name is a stack output; in
    import mode it is the shared ALB's.
@@ -194,8 +197,8 @@ first (it is on), then delete the table by hand.
 
 ## 9. Deploy workflow variables
 
-The deploy workflow runs only from `main` (it refuses any other ref). Besides
-the variables above, it reads three optional repository variables and passes
-each as CDK context only when set: `LITELLM_ALLOWED_HOSTS` (`litellmAllowedHosts`),
-`LITELLM_USER_SYNC_SCHEDULE` (`litellmUserSyncSchedule`) and `BASE_PATH`
-(`basePath`; also the image's `NEXT_PUBLIC_BASE_PATH` build argument).
+The deploy workflow runs only from `main` (it refuses any other ref). Its
+variables, one per CDK key, are listed in
+[github-deploy.md](github-deploy.md) §2; an optional variable is passed only
+when set, and `BASE_PATH` is also the image's `NEXT_PUBLIC_BASE_PATH` build
+argument.

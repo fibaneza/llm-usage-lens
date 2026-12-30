@@ -34,6 +34,7 @@ The `docs/specs/` directory is the source of truth:
 - `docs/guides/identity-linking-test.md` — end-to-end test of identity linking (SSO session name to app user)
 - `docs/guides/planner-session.md` — start sheet for the `planner` session
 - `docs/guides/dashboard-deployment.md` — operational runbook: building and deploying the dashboard on ECS Fargate (CDK inputs, `cdk synth`, user-run deploy, DNS)
+- `docs/guides/github-deploy.md` — deploying all three stacks from GitHub Actions (one-time deployer role, variables, first-deploy order)
 - `docs/guides/operations.md` — operations runbook: alarms, redeploy, secret rotation, deploy/undeploy order
 - `docs/guides/litellm-admin.md` — LiteLLM runbook: service user and key, `allowed_routes`, SSM, connection, rotation
 - `docs/guides/dynamic-workflows.md` — where Opus 4.8 dynamic workflows fit (and don't fit) the phase plan; piloted per implementation-phases — *Workflow pilots*
@@ -153,7 +154,7 @@ is the source of truth — read it before touching any workflow.
 | Workflow | Trigger | Purpose |
 |---|---|---|
 | `llm-usage-lens-build.yml` | push to `main`; pull request | Dashboard CI: `quality` (lint, format, typecheck, gitleaks), `test` (all five Vitest projects against a DynamoDB Local service), `build` (`pnpm build:ci`), `e2e` (Playwright, both projects, production servers, against DynamoDB Local), `e2e-dev` (the dev-login specs on `next dev`) |
-| `llm-usage-lens-deploy.yml` | `workflow_dispatch` (user action) | Builds the dashboard image, pushes it to ECR via OIDC and deploys the DashboardServiceStack only |
+| `llm-usage-lens-deploy.yml` | `workflow_dispatch` (user action) | Deploys through GitHub OIDC: `foundation` (FoundationStack + CollectorStack), `dashboard` (image to ECR + DashboardServiceStack) or `all` ([runbook](docs/guides/github-deploy.md)) |
 | `claude-pr-review.yml` | PR opened / synchronize / ready / reopened | Inline review + security findings; HIGH findings submit a `REQUEST_CHANGES` review |
 | `claude-code-review.yml` | release tag push / `workflow_dispatch` | Release audit scoped to commits since the previous tag; files issues |
 | `github-pr-title-lint.yml` | PR opened / edited / reopened | Conventional-Commits check on the PR title (the squash-merge commit on `main`) |

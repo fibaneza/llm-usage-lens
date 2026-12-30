@@ -1476,7 +1476,9 @@ Owns `.github/dependabot.yml`, `.github/workflows/llm-usage-lens-build.yml`,
   from repository variables when they are set. The workflow test lists
   every `AppInputs` key and fails when one is neither passed nor named in
   the test's "not set by CI" list with its reason. Reason: a CI redeploy
-  silently removed inputs a manual deploy had set.
+  silently removed inputs a manual deploy had set. *(Amended 2026-12-30,
+  unit GD1: the deploy script now passes every key and the list is gone;
+  Platform — GD-D3.)*
 - **SC2-D4 — a deploy runs from `main` only.** The deploy job refuses any
   other ref. The GitHub environment's branch policy and reviewers stay the
   user's setting.
@@ -1630,6 +1632,19 @@ lcov, and the artifact upload with `if: always()` and no threshold.
 - [x] TH1 built: TH1-D1 to TH1-D3
 - [x] Verify: T-TH1-1 green; no assertion changed by the retitle (diff of
   titles only); the branch gate; review APPROVE
+
+## Deploy from GitHub, 2026-12-30 (unit GD1; user)
+
+The user, 2026-12-30, for a deploy on 10 January 2027: "can it be deployed
+via GitHub? If so, do it". Decisions GD-D1 to GD-D7 are in the Platform
+spec — *Deploy from GitHub*. Nothing is deployed by a session; creating the
+role and pressing Run are the user's steps.
+
+- [x] Deploy workflow with `stacks` = `dashboard` / `foundation` / `all` (GD-D1, GD-D2)
+- [x] `cdk-deploy.sh` passes the full context to every deploy (GD-D3)
+- [x] Out-of-band deployer role script and policy (GD-D4); repository name from SSM (GD-D5)
+- [x] Runbook `docs/guides/github-deploy.md` (GD-D7)
+- [ ] Verify: the user creates the role and runs `foundation` then `dashboard` on `dev`; both jobs green
 
 ## Decision policy (decided 2026-11-15, user)
 
@@ -1934,7 +1949,7 @@ Phase 4 (all sub-phases complete).
   - `ce:GetCostAndUsage`, `ce:GetDimensionValues` *(the second added 2026-12-14, unit SC1: the CL4 adapter calls it; template committed at `infra/management/cost-explorer-read-role.yaml`, runbook `docs/guides/collector-deployment.md`; Platform — SC-D1, SC-D2)*
   - Trust: `BedrockCollectorLambdaRole` in the observability account *(renamed `llm-usage-lens-<env>-collector` by unit CL5, 2026-12-09; System Architecture — *IAM Architecture*)*
 - [x] Evaluate Bedrock **model invocation logs** as an attribution source (user sample 2026-11-14, `schemaType: ModelInvocationLog`): each record carries `identity.arn`, `modelId` (inference-profile ARN, e.g. `au.` profiles), input, output and cache token counts and `inferenceRegion` — compare with CloudTrail Lake for per-user attribution and cache-token pricing; adopting it is a System Architecture amendment *(decided 2026-12-15, unit AS1: invocation logs are the attribution source when no Lake store is set, System Architecture — AS-D2; built by AS2)*
-- [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector `CollectorStack`) and deploy permissions in the management account (`CostExplorerReadRole` stack); no static AWS keys in CI *("CD `deploy` job" superseded 2026-12-15: the collector deploy is a user action, `cdk deploy`, with no CD job in the pipeline; System Architecture — *Infrastructure as Code*)*
+- [ ] Create the GitHub Actions OIDC deploy role(s) — one in the observability account (collector `CollectorStack`) and deploy permissions in the management account (`CostExplorerReadRole` stack); no static AWS keys in CI *("CD `deploy` job" superseded 2026-12-15: the collector deploy is a user action, `cdk deploy`, with no CD job in the pipeline; System Architecture — *Infrastructure as Code*)* *(amended 2026-12-30, unit GD1, user: the collector is deployed by the deploy workflow's `foundation` job, run by the user; its role is the out-of-band `llm-usage-lens-<env>-deployer`, Platform — GD-D4. The `CostExplorerReadRole` stays a user-run CloudFormation stack)*
 
 ### Tasks
 
