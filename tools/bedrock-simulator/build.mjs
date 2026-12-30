@@ -4,7 +4,7 @@ await build({
   entryPoints: ['src/handler.ts', 'src/invocation-logging-config.ts'],
   bundle: true,
   platform: 'node',
-  target: 'node22',
+  target: 'node26',
   format: 'esm',
   external: ['@aws-sdk/*'],
   outdir: 'dist',

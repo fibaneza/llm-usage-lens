@@ -98,7 +98,7 @@ export class CollectorStack extends Stack {
       handler: "handler",
       projectRoot: repoPath(""),
       depsLockFilePath: repoPath("pnpm-lock.yaml"),
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 512,
       timeout: Duration.minutes(5),
@@ -128,7 +128,7 @@ export class CollectorStack extends Stack {
       },
       bundling: {
         format: nodejs.OutputFormat.CJS,
-        target: "node24",
+        target: "node26",
         minify: true,
         // The workspace package and the SDK are inlined: workspace:* cannot be
         // resolved at runtime (System Architecture - Monorepo bundling), and

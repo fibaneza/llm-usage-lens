@@ -413,7 +413,7 @@ Not used: **Amazon Security Lake** — a security-operations data lake in OCSF f
 
 ## Lambda Configuration
 
-- **Runtime:** Node.js 24.x on arm64 *(aligned with the dashboard by unit CL5, 2026-12-09: Lambda supports Node.js 24; arm64 is the cheaper architecture and the bundle has no native module)*
+- **Runtime:** Node.js 26.x (`nodejs26.x`) on arm64 *(upgraded 2026-12-30, user: "Update any lambda to node 26.x". Node.js 26 is the Active LTS line, Lambda runs it as a managed runtime with support to April 2029, and `aws-cdk-lib` already has `Runtime.NODEJS_26_X`. The esbuild bundle targets `node26`. Tests and CI still run on the project's Node.js 24 (Rule 40), so a Node 26-only API must not be used until the toolchain moves too. Previously Node.js 24.x, aligned with the dashboard by unit CL5, 2026-12-09; arm64 is the cheaper architecture and the bundle has no native module)*
 - **Timeout:** 5 minutes (CloudTrail Lake SQL polling plus CloudWatch and Cost Explorer queries can take 2-3 minutes for large orgs)
 - **Memory:** 512 MB (sufficient for in-memory merge of all account data)
 - **Concurrency:** Reserved concurrency 1 (single instance, no parallel invocations needed — hourly cron; also the stale-run guard, implementation-phases — CL5)
