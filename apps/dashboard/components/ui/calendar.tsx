@@ -76,9 +76,14 @@ function Calendar({
           defaults.today,
           "bg-accent/60 text-foreground rounded-md font-medium"
         ),
+        // An outside day can be a selected cap (the two-month view repeats the
+        // range end in the next month's first week): the cap is filled
+        // primary, so its text must be primary-foreground for AA contrast
+        // (Design System - Accessibility audit). Muted text stays on the
+        // light range band, where it passes.
         outside: cn(
           defaults.outside,
-          "text-muted-foreground aria-selected:text-muted-foreground"
+          "text-muted-foreground [&.rdp-selected:not(.rdp-range\\_middle)]:text-primary-foreground"
         ),
         disabled: cn(defaults.disabled, "text-muted-foreground opacity-50"),
         hidden: cn(defaults.hidden, "invisible"),

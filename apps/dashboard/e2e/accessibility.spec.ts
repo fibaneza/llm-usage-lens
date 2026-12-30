@@ -194,6 +194,9 @@ type Surface = {
   roles: string[];
   path: string;
   width?: number;
+  // Pins the browser clock before the visit, so a scan that depends on
+  // "today" (the calendar's today cell) does not depend on the run date.
+  now?: string;
   opener: (page: Page) => Locator;
   popup: (page: Page) => Locator;
 };
@@ -223,10 +226,15 @@ const SURFACES: readonly Surface[] = [
     opener: (p) => p.getByRole("button", { name: /^Search/ }),
     popup: (p) => p.getByRole("dialog"),
   },
+  // Design System - Accessibility audit, T-P5A2 (CI red 2026-12-30): the
+  // two-month calendar repeats the range end, also today, as an outside day
+  // in the next month's first week; that cell is selected and must keep AA
+  // contrast. The clock and the range are pinned so every run scans it.
   {
     name: "custom date range popover",
     roles: ["internal-auditor"],
-    path: "/dashboard",
+    path: "/dashboard?dateFrom=2026-12-03&dateTo=2026-12-30",
+    now: "2026-12-30T10:00:00Z",
     opener: (p) => p.getByRole("button", { name: /custom date range/i }),
     popup: (p) => p.getByRole("dialog"),
   },
@@ -287,6 +295,7 @@ test.describe("T-P5A2 / T-P5A6: overlays open by keyboard, axe-clean, focus retu
     test(surface.name, async ({ page, context }) => {
       await signInAsTestUser(context, { roles: surface.roles });
       await page.setViewportSize({ width: surface.width ?? 1280, height: 900 });
+      if (surface.now) await page.clock.setFixedTime(new Date(surface.now));
       await visit(page, surface.path);
 
       const opener = surface.opener(page);
